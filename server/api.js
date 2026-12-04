@@ -172,26 +172,47 @@ export async function getAuthenticatedUser(req) {
       if (isSupabaseCandidate) {
         let verifiedUser = null;
         let verifiedClaims = null;
+        let supabaseAuthClient = null;
+        let supabaseVerificationError = null;
 
-        // Verification Strategy A: Supabase Auth server verification via auth.getUser(token)
+        // Verify Supabase JWTs against the project's signing keys first. This avoids
+        // requiring a round trip to Auth for every API request when asymmetric
+        // signing keys are enabled.
         const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
         const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
         if (supabaseUrl && supabaseAnonKey) {
           try {
-            const sbAuthClient = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
-              auth: { autoRefreshToken: false, persistSession: false }
+            supabaseAuthClient = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+              auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
             });
-            const { data: authData, error: authError } = await sbAuthClient.auth.getUser(token);
-            if (!authError && authData?.user) {
-              verifiedUser = authData.user;
+            const { data: claimsData, error: claimsError } = await supabaseAuthClient.auth.getClaims(token);
+            if (!claimsError && claimsData?.claims) {
+              verifiedClaims = claimsData.claims;
+            } else if (claimsError) {
+              supabaseVerificationError = claimsError;
             }
-          } catch (getUserErr) {
-            // Network/service error or offline environment
+          } catch (claimsErr) {
+            supabaseVerificationError = claimsErr;
           }
         }
 
-        // Verification Strategy B: Cryptographic HMAC signature check if SUPABASE_JWT_SECRET is configured
+        // Symmetric signing keys cannot be checked against a JWKS. Verify those
+        // tokens through Auth if getClaims did not already validate them.
+        if (!verifiedClaims && supabaseAuthClient) {
+          try {
+            const { data: authData, error: authError } = await supabaseAuthClient.auth.getUser(token);
+            if (!authError && authData?.user) {
+              verifiedUser = authData.user;
+            } else if (authError) {
+              supabaseVerificationError = authError;
+            }
+          } catch (getUserErr) {
+            supabaseVerificationError = getUserErr;
+          }
+        }
+
+        // Verification Strategy C: legacy HS256 secret for projects still using it.
         if (!verifiedUser && process.env.SUPABASE_JWT_SECRET) {
           try {
             const [h, b, s] = parts;
@@ -208,7 +229,7 @@ export async function getAuthenticatedUser(req) {
 
         // If neither cryptographic verification passed, REJECT the candidate Supabase token
         if (!verifiedUser && !verifiedClaims) {
-          // Token claimed to be Supabase auth but failed cryptographic verification
+          console.warn('[Auth] Supabase token verification failed:', supabaseVerificationError?.message || 'No verification method succeeded.');
           return null;
         }
 
@@ -355,6 +376,53 @@ export function sendJson(res, statusCode, data) {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization'
   });
   res.end(JSON.stringify(data));
+}
+
+function createNexaUserClient(req, authUser) {
+  if (!authUser?.supabaseUid) return null;
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const authHeader = req.headers.authorization || '';
+  const cookieToken = req.headers.cookie?.match(/(?:^|;\s*)auth_token=([^;]+)/)?.[1];
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : cookieToken;
+  if (!supabaseUrl || !supabaseKey || !token) {
+    const error = new Error('NEXA storage is not configured for this signed-in account.');
+    error.statusCode = 503;
+    error.code = 'NEXA_STORAGE_NOT_CONFIGURED';
+    throw error;
+  }
+  return createSupabaseClient(supabaseUrl, supabaseKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
+  });
+}
+
+function assertSupabaseResult(result, action) {
+  if (result?.error) {
+    console.error(`[NEXA] ${action} failed:`, result.error.message);
+    const error = new Error('NEXA could not save or load your discussion. Please try again.');
+    error.statusCode = 503;
+    error.code = 'NEXA_STORAGE_ERROR';
+    throw error;
+  }
+  return result?.data;
+}
+
+async function consumeNexaUsage(client) {
+  const result = await client.rpc('consume_feature_usage', { p_feature_code: 'AI_TUTOR' });
+  if (result.error) {
+    const quotaReached = result.error.code === '22023';
+    const featureUnavailable = result.error.code === '42501';
+    const error = new Error(quotaReached
+      ? 'Your monthly NEXA message limit has been reached.'
+      : featureUnavailable
+        ? 'NEXA is not included in your current plan.'
+        : 'NEXA could not record your usage. Please try again.');
+    error.statusCode = quotaReached ? 429 : featureUnavailable ? 403 : 503;
+    error.code = quotaReached ? 'USAGE_LIMIT_REACHED' : featureUnavailable ? 'FEATURE_NOT_AVAILABLE' : 'NEXA_USAGE_ERROR';
+    throw error;
+  }
+  return result.data;
 }
 
 // API router
@@ -1609,47 +1677,88 @@ export async function handleApiRequest(req, res) {
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
 
       const body = await parseJsonBody(req);
-      const { prompt, conversationId, history, stream } = body;
+      const { prompt, conversationId, stream } = body;
 
       if (!prompt || !prompt.trim()) {
         return sendJson(res, 400, { error: 'Prompt is required.' });
       }
+      if (prompt.trim().length > 8000) {
+        return sendJson(res, 413, { error: 'NEXA messages must be 8,000 characters or fewer.' });
+      }
+
+      let streamController = null;
+      let streamClientDisconnected = false;
+      if (stream) {
+        streamController = new AbortController();
+        res.on('close', () => {
+          if (!res.writableEnded) {
+            streamClientDisconnected = true;
+            streamController.abort();
+          }
+        });
+      }
 
       try {
-        // Enforce AI_TUTOR entitlement and atomically increment monthly usage
-        const usage = await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
-
+        const nexaClient = createNexaUserClient(req, authUser);
         let convId = conversationId;
         let convTitle = '';
 
         // Create or fetch conversation
         if (!convId) {
-          convId = 'conv_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
           convTitle = prompt.trim().slice(0, 32) + (prompt.length > 32 ? '…' : '');
-          await db.query(`
-            INSERT INTO ai_chat_conversations (id, user_id, title)
-            VALUES ($1, $2, $3);
-          `, [convId, authUser.userId, convTitle]);
-        } else {
-          const check = await db.query(`SELECT title FROM ai_chat_conversations WHERE id = $1 AND user_id = $2;`, [convId, authUser.userId]);
-          if (check.rows.length === 0) {
-            return sendJson(res, 404, { error: 'Conversation not found.' });
+          if (nexaClient) {
+            const created = assertSupabaseResult(await nexaClient.from('ai_chat_conversations')
+              .insert({ user_id: authUser.supabaseUid, title: convTitle })
+              .select('id, title').single(), 'create conversation');
+            convId = created.id;
+            convTitle = created.title;
+          } else {
+            convId = crypto.randomUUID();
+            await db.query(`
+              INSERT INTO ai_chat_conversations (id, user_id, title)
+              VALUES ($1, $2, $3);
+            `, [convId, authUser.userId, convTitle]);
           }
-          convTitle = check.rows[0].title;
+        } else {
+          if (nexaClient) {
+            const conversation = assertSupabaseResult(await nexaClient.from('ai_chat_conversations')
+              .select('id, title').eq('id', convId).eq('user_id', authUser.supabaseUid).maybeSingle(), 'load conversation');
+            if (!conversation) return sendJson(res, 404, { error: 'Conversation not found.' });
+            convTitle = conversation.title;
+          } else {
+            const check = await db.query(`SELECT title FROM ai_chat_conversations WHERE id = $1 AND user_id = $2;`, [convId, authUser.userId]);
+            if (check.rows.length === 0) {
+              return sendJson(res, 404, { error: 'Conversation not found.' });
+            }
+            convTitle = check.rows[0].title;
+          }
         }
 
-        // Save user message
-        const userMsgId = 'msg_' + Date.now() + '_user';
-        await db.query(`
-          INSERT INTO ai_chat_messages (id, conversation_id, user_id, sender, content)
-          VALUES ($1, $2, $3, 'user', $4);
-        `, [userMsgId, convId, authUser.userId, prompt.trim()]);
-
-        // Build multi-turn context
-        let msgHistory = Array.isArray(history) ? history : [];
-        if (msgHistory.length === 0) {
-          msgHistory = [{ role: 'user', content: prompt.trim() }];
+        // Build context from server-owned messages. Browser-supplied history
+        // can be edited and must never be treated as a trusted transcript.
+        let msgHistory;
+        if (nexaClient) {
+          const storedHistory = assertSupabaseResult(await nexaClient.from('ai_chat_messages')
+            .select('sender, content').eq('conversation_id', convId).eq('user_id', authUser.supabaseUid)
+            .order('created_at', { ascending: false }).limit(40), 'load message history');
+          msgHistory = (storedHistory || []).reverse().map((message) => ({
+            role: message.sender === 'assistant' ? 'assistant' : 'user',
+            content: message.content,
+          }));
+        } else {
+          const storedHistory = await db.query(`
+            SELECT sender, content
+            FROM ai_chat_messages
+            WHERE conversation_id = $1 AND user_id = $2
+            ORDER BY created_at DESC
+            LIMIT 40;
+          `, [convId, authUser.userId]);
+          msgHistory = storedHistory.rows.reverse().map((message) => ({
+            role: message.sender === 'assistant' ? 'assistant' : 'user',
+            content: message.content,
+          }));
         }
+        msgHistory.push({ role: 'user', content: prompt.trim() });
 
         // Phase 2, 3, 4 & Phase C: Ground AI context with Academic Intelligence, Daily Plan, Document Knowledge, and Verified Video Recommendations
         let academicContextBrief = null;
@@ -1677,39 +1786,75 @@ export async function handleApiRequest(req, res) {
           console.warn('[api.js] Notice: Could not compute academic analysis brief:', analysisErr.message);
         }
 
-        // Call AI Service (Grok API or Academic Fallback with Grounded Context)
-        const aiResult = await generateAiTutorResponse(msgHistory, academicContextBrief);
-        const fullAnswer = aiResult.answer;
-
-        // Save AI response message
-        const aiMsgId = 'msg_' + Date.now() + '_ai';
-        await db.query(`
-          INSERT INTO ai_chat_messages (id, conversation_id, user_id, sender, content)
-          VALUES ($1, $2, $3, 'assistant', $4);
-        `, [aiMsgId, convId, authUser.userId, fullAnswer]);
-
-        // Touch conversation updated_at timestamp
-        await db.query(`UPDATE ai_chat_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1;`, [convId]);
-
-        // If client requested word-by-word streaming (Server-Sent Events)
+        // Stream provider deltas as they arrive. A disconnected client aborts the
+        // upstream request; persistence and quota consumption happen on success.
         if (stream) {
+          if (streamClientDisconnected) return;
           res.writeHead(200, {
             'Content-Type': 'text/event-stream; charset=utf-8',
             'Cache-Control': 'no-cache, no-transform',
             'Connection': 'keep-alive',
-            'Access-Control-Allow-Origin': '*'
+            'X-Accel-Buffering': 'no',
           });
+          res.write(`data: ${JSON.stringify({ type: 'start', conversationId: convId, title: convTitle })}\n\n`);
+        }
+        const aiResult = await generateAiTutorResponse(msgHistory, academicContextBrief, stream ? {
+          signal: streamController.signal,
+          onToken: (token) => {
+            if (!streamClientDisconnected && !res.writableEnded) {
+              res.write(`data: ${JSON.stringify({ type: 'token', token })}\n\n`);
+            }
+          },
+        } : null);
+        if (streamClientDisconnected) return;
+        const fullAnswer = aiResult.answer;
 
-          // Send metadata event first
-          res.write(`data: ${JSON.stringify({ type: 'start', conversationId: convId, title: convTitle, messageId: aiMsgId, usage })}\n\n`);
+        // Charge usage only after the provider returned a usable answer. The
+        // atomic quota gate still prevents concurrent requests exceeding plan.
+        let usage;
+        let userMessage;
+        let userMsgId;
+        let aiMsgId;
+        if (nexaClient) {
+          usage = await consumeNexaUsage(nexaClient);
+          const userMessageTime = new Date();
+          const savedMessages = assertSupabaseResult(await nexaClient.from('ai_chat_messages').insert([
+            { conversation_id: convId, user_id: authUser.supabaseUid, sender: 'user', content: prompt.trim(), created_at: userMessageTime.toISOString() },
+            { conversation_id: convId, user_id: authUser.supabaseUid, sender: 'assistant', content: fullAnswer, created_at: new Date(userMessageTime.getTime() + 1).toISOString() },
+          ]).select('id, sender, content, created_at'), 'save messages');
+          userMessage = savedMessages.find((message) => message.sender === 'user');
+          userMsgId = userMessage?.id;
+          aiMsgId = savedMessages.find((message) => message.sender === 'assistant')?.id;
+          assertSupabaseResult(await nexaClient.from('ai_chat_conversations')
+            .update({ updated_at: new Date().toISOString() }).eq('id', convId).eq('user_id', authUser.supabaseUid)
+            .select('id'), 'update conversation');
+        } else {
+          usage = await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
+          userMsgId = crypto.randomUUID();
+          await db.query(`
+            INSERT INTO ai_chat_messages (id, conversation_id, user_id, sender, content)
+            VALUES ($1, $2, $3, 'user', $4);
+          `, [userMsgId, convId, authUser.userId, prompt.trim()]);
 
-          // Split by words/whitespace preserving pacing
-          const tokens = fullAnswer.split(/(\s+)/);
-          for (let i = 0; i < tokens.length; i++) {
-            res.write(`data: ${JSON.stringify({ type: 'token', token: tokens[i] })}\n\n`);
+          aiMsgId = crypto.randomUUID();
+          await db.query(`
+            INSERT INTO ai_chat_messages (id, conversation_id, user_id, sender, content)
+            VALUES ($1, $2, $3, 'assistant', $4);
+          `, [aiMsgId, convId, authUser.userId, fullAnswer]);
+          await db.query(`UPDATE ai_chat_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1;`, [convId]);
+          userMessage = {
+            id: userMsgId,
+            sender: 'user',
+            content: prompt.trim(),
+            created_at: new Date().toISOString()
+          };
+        }
+
+        // Complete the SSE only after the full response and its history are saved.
+        if (stream) {
+          if (!streamClientDisconnected && !res.writableEnded) {
+            res.write(`data: ${JSON.stringify({ type: 'done', fullContent: fullAnswer, messageId: aiMsgId, usage })}\n\n`);
           }
-
-          res.write(`data: ${JSON.stringify({ type: 'done', fullContent: fullAnswer })}\n\n`);
           return res.end();
         }
 
@@ -1717,6 +1862,7 @@ export async function handleApiRequest(req, res) {
           success: true,
           conversationId: convId,
           title: convTitle,
+          userMessage,
           message: {
             id: aiMsgId,
             sender: 'assistant',
@@ -1728,6 +1874,13 @@ export async function handleApiRequest(req, res) {
           usage
         });
       } catch (err) {
+        if (stream && res.headersSent) {
+          if (!res.writableEnded && !res.destroyed) {
+            res.write(`data: ${JSON.stringify({ type: 'error', error: err.message || 'NEXA could not complete this response.' })}\n\n`);
+            return res.end();
+          }
+          return;
+        }
         return sendJson(res, err.statusCode || 403, { error: err.message, code: err.code });
       }
     }
@@ -1736,15 +1889,24 @@ export async function handleApiRequest(req, res) {
     if (pathname === '/api/ai/conversations' && method === 'GET') {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
-
-      const convs = await db.query(`
-        SELECT id, title, created_at, updated_at
-        FROM ai_chat_conversations
-        WHERE user_id = $1
-        ORDER BY updated_at DESC;
-      `, [authUser.userId]);
-
-      return sendJson(res, 200, { conversations: convs.rows });
+      try {
+        const nexaClient = createNexaUserClient(req, authUser);
+        if (nexaClient) {
+          const conversations = assertSupabaseResult(await nexaClient.from('ai_chat_conversations')
+            .select('id, title, created_at, updated_at').eq('user_id', authUser.supabaseUid)
+            .order('updated_at', { ascending: false }), 'list conversations');
+          return sendJson(res, 200, { conversations: conversations || [] });
+        }
+        const convs = await db.query(`
+          SELECT id, title, created_at, updated_at
+          FROM ai_chat_conversations
+          WHERE user_id = $1
+          ORDER BY updated_at DESC;
+        `, [authUser.userId]);
+        return sendJson(res, 200, { conversations: convs.rows });
+      } catch (err) {
+        return sendJson(res, err.statusCode || 503, { error: err.message, code: err.code });
+      }
     }
 
     // GET /api/ai/conversations/:id/messages — load messages for a chat
@@ -1753,14 +1915,24 @@ export async function handleApiRequest(req, res) {
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
 
       const convId = pathname.replace('/api/ai/conversations/', '').replace('/messages', '');
-      const msgs = await db.query(`
-        SELECT id, sender, content, created_at
-        FROM ai_chat_messages
-        WHERE conversation_id = $1 AND user_id = $2
-        ORDER BY created_at ASC;
-      `, [convId, authUser.userId]);
-
-      return sendJson(res, 200, { messages: msgs.rows });
+      try {
+        const nexaClient = createNexaUserClient(req, authUser);
+        if (nexaClient) {
+          const messages = assertSupabaseResult(await nexaClient.from('ai_chat_messages')
+            .select('id, sender, content, created_at').eq('conversation_id', convId).eq('user_id', authUser.supabaseUid)
+            .order('created_at', { ascending: true }), 'load messages');
+          return sendJson(res, 200, { messages: messages || [] });
+        }
+        const msgs = await db.query(`
+          SELECT id, sender, content, created_at
+          FROM ai_chat_messages
+          WHERE conversation_id = $1 AND user_id = $2
+          ORDER BY created_at ASC;
+        `, [convId, authUser.userId]);
+        return sendJson(res, 200, { messages: msgs.rows });
+      } catch (err) {
+        return sendJson(res, err.statusCode || 503, { error: err.message, code: err.code });
+      }
     }
 
     // DELETE /api/ai/conversations/:id — delete a chat

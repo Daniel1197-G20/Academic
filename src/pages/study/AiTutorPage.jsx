@@ -7,6 +7,30 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
+import oneDark from 'react-syntax-highlighter/dist/esm/styles/prism/one-dark';
+import javascript from 'react-syntax-highlighter/dist/esm/languages/prism/javascript';
+import jsx from 'react-syntax-highlighter/dist/esm/languages/prism/jsx';
+import typescript from 'react-syntax-highlighter/dist/esm/languages/prism/typescript';
+import tsx from 'react-syntax-highlighter/dist/esm/languages/prism/tsx';
+import python from 'react-syntax-highlighter/dist/esm/languages/prism/python';
+import bash from 'react-syntax-highlighter/dist/esm/languages/prism/bash';
+import json from 'react-syntax-highlighter/dist/esm/languages/prism/json';
+import css from 'react-syntax-highlighter/dist/esm/languages/prism/css';
+
+SyntaxHighlighter.registerLanguage('javascript', javascript);
+SyntaxHighlighter.registerLanguage('js', javascript);
+SyntaxHighlighter.registerLanguage('jsx', jsx);
+SyntaxHighlighter.registerLanguage('typescript', typescript);
+SyntaxHighlighter.registerLanguage('ts', typescript);
+SyntaxHighlighter.registerLanguage('tsx', tsx);
+SyntaxHighlighter.registerLanguage('python', python);
+SyntaxHighlighter.registerLanguage('bash', bash);
+SyntaxHighlighter.registerLanguage('json', json);
+SyntaxHighlighter.registerLanguage('css', css);
+const SUPPORTED_CODE_LANGUAGES = new Set(['javascript', 'js', 'jsx', 'typescript', 'ts', 'tsx', 'python', 'bash', 'json', 'css']);
 import {
   Sparkles,
   Send,
@@ -44,6 +68,45 @@ const STARTER_PROMPTS = [
   { label: 'Organic Reactions', prompt: 'Summarize key nucleophilic substitution (SN1 vs SN2) mechanisms.' },
 ];
 
+function AssistantMarkdown({ content, streaming = false }) {
+  if (streaming && !content) {
+    return <div className="flex items-center gap-2 py-2 text-sm text-muted" role="status" aria-live="polite"><span className="inline-flex gap-1" aria-hidden="true"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic motion-reduce:animate-none" /><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic [animation-delay:150ms] motion-reduce:animate-none" /><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic [animation-delay:300ms] motion-reduce:animate-none" /></span>NEXA is thinking…</div>;
+  }
+  return (
+    <div className="nexa-markdown min-w-0 text-sm leading-7 text-ink dark:text-navy-100">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: ({ children }) => <h1 className="mt-6 mb-3 text-2xl font-bold leading-tight first:mt-0">{children}</h1>,
+          h2: ({ children }) => <h2 className="mt-6 mb-3 text-xl font-bold leading-tight first:mt-0">{children}</h2>,
+          h3: ({ children }) => <h3 className="mt-5 mb-2 text-lg font-semibold leading-tight first:mt-0">{children}</h3>,
+          p: ({ children }) => <p className="my-3 first:mt-0 last:mb-0">{children}</p>,
+          ul: ({ children }) => <ul className="my-3 list-disc space-y-1 pl-6">{children}</ul>,
+          ol: ({ children }) => <ol className="my-3 list-decimal space-y-1 pl-6">{children}</ol>,
+          li: ({ children }) => <li className="pl-1">{children}</li>,
+          blockquote: ({ children }) => <blockquote className="my-4 border-l-4 border-academic/50 pl-4 text-muted dark:text-navy-300">{children}</blockquote>,
+          a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" className="text-academic underline underline-offset-2 break-words">{children}</a>,
+          hr: () => <hr className="my-5 border-border dark:border-navy-700" />,
+          table: ({ children }) => <div className="my-4 max-w-full overflow-x-auto rounded-xl border border-border dark:border-navy-700"><table className="w-full min-w-max border-collapse text-left text-xs">{children}</table></div>,
+          th: ({ children }) => <th className="bg-academic/10 px-3 py-2 font-semibold dark:bg-academic/20">{children}</th>,
+          td: ({ children }) => <td className="border-t border-border px-3 py-2 align-top dark:border-navy-700">{children}</td>,
+          code: ({ className, children, ...props }) => {
+            const language = /language-([\w-]+)/.exec(className || '')?.[1]?.toLowerCase();
+            if (language && SUPPORTED_CODE_LANGUAGES.has(language)) {
+              return <SyntaxHighlighter language={language} style={oneDark} customStyle={{ margin: 0, padding: '1rem', background: 'transparent', fontSize: '0.75rem', lineHeight: '1.5rem' }} PreTag="div">{String(children).replace(/\n$/, '')}</SyntaxHighlighter>;
+            }
+            return <code className={`${className || ''} rounded bg-black/5 px-1.5 py-0.5 font-mono text-[0.9em] text-academic dark:bg-white/10 dark:text-emerald-300`} {...props}>{children}</code>;
+          },
+          pre: ({ children }) => <div className="my-4 max-w-full overflow-x-auto rounded-xl border border-navy-800 bg-[#101820] text-slate-100 [&_code]:block [&_code]:whitespace-pre [&_code]:p-4 [&_code]:text-xs [&_code]:leading-5">{children}</div>,
+        }}
+      >
+        {content || ''}
+      </ReactMarkdown>
+      {streaming && <span aria-hidden="true" className="ml-1 inline-block h-4 w-1 animate-pulse rounded-full bg-academic align-middle motion-reduce:animate-none" />}
+    </div>
+  );
+}
+
 export function AiTutorPage({ onNavigate, showToast }) {
   const [activeTab, setActiveTab] = useState('tutor'); // 'tutor' | 'analysis' | 'documents'
   const [conversations, setConversations] = useState([]);
@@ -55,12 +118,14 @@ export function AiTutorPage({ onNavigate, showToast }) {
   const [loading, setLoading] = useState(false);
   const [fetchingMsgs, setFetchingMsgs] = useState(false);
   const [error, setError] = useState(null);
+  const [failedPrompt, setFailedPrompt] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [usageInfo, setUsageInfo] = useState(null);
 
   const messagesContainerRef = useRef(null);
   const isAutoScrollEnabledRef = useRef(true);
   const conversationsRequestIdRef = useRef(0);
+  const streamAbortRef = useRef(null);
 
   // Scroll only the messages container, never the window or outer page
   const scrollToBottom = (behavior = 'smooth') => {
@@ -87,6 +152,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
       scrollToBottom('smooth');
     }
   }, [messages, loading]);
+
+  useEffect(() => () => streamAbortRef.current?.abort(), []);
 
   // Fetch conversation list
   const fetchConversations = useCallback(async () => {
@@ -157,6 +224,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
 
     setInputPrompt('');
     setError(null);
+    setFailedPrompt('');
 
     // Optimistically add user message
     const tempUserMsg = {
@@ -168,6 +236,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
 
     setMessages((prev) => [...prev, tempUserMsg]);
     setLoading(true);
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
 
     try {
       // Format multi-turn history for AI context
@@ -182,6 +252,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
       // Setup placeholder streaming assistant message
       const streamAssistantId = 'stream_' + Date.now();
       let streamedContent = '';
+      let streamConversationId = activeConvId;
 
       setMessages((prev) => [
         ...prev.filter((m) => m.id !== tempUserMsg.id),
@@ -196,6 +267,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
+        signal: controller.signal,
         body: JSON.stringify({
           prompt: text,
           conversationId: activeConvId || null,
@@ -212,6 +284,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
+      let streamFailure = null;
+      let receivedFinal = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -226,10 +300,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
             try {
               const event = JSON.parse(trimmed.slice(6));
               if (event.type === 'start') {
-                if (!activeConvId && event.conversationId) {
-                  setActiveConvId(event.conversationId);
-                  fetchConversations();
-                }
+                if (event.conversationId) streamConversationId = event.conversationId;
                 if (event.usage) setUsageInfo(event.usage);
               } else if (event.type === 'token') {
                 streamedContent += event.token;
@@ -237,9 +308,15 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   prev.map((m) => (m.id === streamAssistantId ? { ...m, content: streamedContent } : m))
                 );
               } else if (event.type === 'done') {
+                receivedFinal = true;
+                if (!activeConvId && streamConversationId) setActiveConvId(streamConversationId);
                 setMessages((prev) =>
-                  prev.map((m) => (m.id === streamAssistantId ? { ...m, content: event.fullContent } : m))
+                  prev.map((m) => (m.id === streamAssistantId ? { ...m, id: event.messageId || m.id, content: event.fullContent } : m))
                 );
+                if (event.usage) setUsageInfo(event.usage);
+                fetchConversations();
+              } else if (event.type === 'error') {
+                streamFailure = event.error || 'NEXA could not complete this response.';
               }
             } catch (parseErr) {
               // Ignore non-json lines
@@ -247,12 +324,19 @@ export function AiTutorPage({ onNavigate, showToast }) {
           }
         }
       }
+      if (streamFailure) throw new Error(streamFailure);
+      if (!receivedFinal) throw new Error('The NEXA connection ended before the response was saved. Please retry.');
     } catch (err) {
+      if (err.name === 'AbortError') {
+        setMessages((prev) => prev.filter((m) => !m.id.startsWith('stream_')));
+        return;
+      }
+      setFailedPrompt(text);
       setError(err.message || 'AI request failed');
       showToast?.({ type: 'error', title: 'AI Limit or Error', message: err.message });
-      // Remove optimistic user msg on failure
-      setMessages((prev) => prev.filter((m) => m.id !== tempUserMsg.id));
+      setMessages((prev) => prev.filter((m) => m.id !== tempUserMsg.id && !m.id.startsWith('stream_')));
     } finally {
+      streamAbortRef.current = null;
       setLoading(false);
     }
   };
@@ -443,7 +527,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
             <div
               ref={messagesContainerRef}
               onScroll={handleScroll}
-              className="flex-1 p-5 overflow-y-auto space-y-4 overscroll-contain"
+              className="flex-1 min-w-0 p-5 overflow-y-auto space-y-5 overscroll-contain"
             >
               {messages.length === 0 && !loading ? (
                 <div className="py-12 text-center space-y-6 max-w-lg mx-auto">
@@ -488,16 +572,16 @@ export function AiTutorPage({ onNavigate, showToast }) {
                     </div>
 
                     <div
-                      className={`max-w-[85%] rounded-card p-4 text-xs leading-relaxed shadow-tactile-surface relative ${m.sender === 'user'
-                          ? 'bg-navy text-white'
-                          : 'bg-canvas border border-border text-ink'
+                      className={`min-w-0 max-w-[92%] relative ${m.sender === 'user'
+                          ? 'rounded-2xl rounded-tr-sm bg-navy px-4 py-3 text-sm leading-6 text-white shadow-tactile-surface'
+                          : 'flex-1 py-1 text-ink dark:text-white'
                         }`}
                     >
                       {m.sender === 'assistant' && (
                         <button
                           type="button"
                           onClick={() => handleCopyCode(m.content, m.id)}
-                          className="absolute top-3 right-3 text-muted hover:text-ink transition-colors p-1"
+                          className="absolute -top-1 right-0 z-10 text-muted hover:text-ink transition-colors p-1"
                           title="Copy text"
                         >
                           {copiedMsgId === m.id ? (
@@ -508,7 +592,9 @@ export function AiTutorPage({ onNavigate, showToast }) {
                         </button>
                       )}
 
-                      <div className="whitespace-pre-wrap font-sans space-y-2">{m.content}</div>
+                      {m.sender === 'assistant'
+                        ? <AssistantMarkdown content={m.content} streaming={loading && m.id.startsWith('stream_')} />
+                        : <div className="whitespace-pre-wrap break-words font-sans">{m.content}</div>}
 
                       <span className={`block text-[10px] font-mono mt-2 ${m.sender === 'user' ? 'text-white/60 text-right' : 'text-muted'}`}>
                         {new Date(m.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -518,22 +604,23 @@ export function AiTutorPage({ onNavigate, showToast }) {
                 ))
               )}
 
-              {loading && (
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-academic text-white flex items-center justify-center shrink-0 shadow-tactile-surface">
-                    <Sparkles className="w-4 h-4 animate-spin" />
-                  </div>
-                  <div className="bg-canvas border border-border rounded-card p-3.5 text-xs text-muted flex items-center gap-2 shadow-tactile-surface">
-                    <Loader2 className="w-4 h-4 animate-spin text-academic" />
-                    <span>NEXA is thinking…</span>
-                  </div>
+              {loading && !messages.some((m) => m.id.startsWith('stream_')) && (
+                <div className="flex items-center gap-2 text-xs text-muted" role="status" aria-live="polite">
+                  <Loader2 className="h-4 w-4 animate-spin text-academic motion-reduce:animate-none" /> NEXA is thinking…
                 </div>
               )}
 
               {error && (
                 <div className="p-3 rounded-btn bg-danger-50 border border-danger-200 text-xs text-danger flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                  <span className="flex-1">{error}</span>
+                  {failedPrompt && <button type="button" onClick={() => {
+                    setMessages((prev) => {
+                      const lastFailed = [...prev].reverse().find((message) => message.sender === 'user' && message.content === failedPrompt);
+                      return lastFailed ? prev.filter((message) => message.id !== lastFailed.id) : prev;
+                    });
+                    handleSendMessage(failedPrompt);
+                  }} className="shrink-0 font-semibold underline underline-offset-2">Retry</button>}
                 </div>
               )}
             </div>
@@ -565,6 +652,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                 >
                   Send
                 </Button>
+                {loading && <button type="button" onClick={() => streamAbortRef.current?.abort()} className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted hover:text-ink dark:border-navy-700" aria-label="Stop generation">Stop</button>}
               </form>
             </div>
           </div>

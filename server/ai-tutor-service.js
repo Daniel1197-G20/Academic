@@ -1,20 +1,22 @@
 /**
  * ai-tutor-service.js
  *
- * Server-side AI Academic Tutor Service supporting xAI Grok API.
+ * Server-side AI Academic Tutor Service supporting Groq chat completions.
  *
  * Responsibilities:
- *  1. Call xAI Responses API (https://api.x.ai/v1/responses) with System Instructions
+ *  1. Call Groq's OpenAI-compatible chat completions API with system instructions
  *  2. Support multi-turn conversation context
- *  3. Fallback gracefully to smart academic response generator if GROK_API_KEY is not configured
+ *  3. Use the local academic engine only when no provider key is configured
  *  4. Keep API keys 100% server-side
  */
 
 import https from 'https';
 
-const GROK_API_KEY = process.env.GROK_API_KEY || process.env.XAI_API_KEY || null;
-const GROK_API_URL = process.env.GROK_API_URL || 'https://api.x.ai/v1/responses';
-const GROK_MODEL   = process.env.GROK_MODEL   || 'grok-4.7';
+const GROQ_API_KEY = process.env.GROQ_API_KEY || process.env.GROK_API_KEY || process.env.XAI_API_KEY || null;
+const GROQ_API_URL = process.env.GROQ_API_URL || process.env.GROK_API_URL || 'https://api.groq.com/openai/v1/chat/completions';
+// Do not inherit GROK_MODEL: deployments may still have the old xAI model ID
+// (for example, grok-4.7) set there, which Groq correctly rejects with 404.
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
 const SYSTEM_INSTRUCTION = `You are NEXA by Studora, a personal academic intelligence and learning companion for university and college students. You are patient, rigorous, conversational, and honest about uncertainty. You have two modes of operation:
 
@@ -60,14 +62,14 @@ If that section IS NOT present:
 - When in doubt, recommend more practice rather than making claims without data.`;
 
 /**
- * Sends a multi-turn chat request to Grok API or fallback provider,
+ * Sends a multi-turn chat request to Groq or the local fallback provider,
  * with optional grounded academic intelligence context.
  *
  * @param {Array<{role: string, content: string}>} messages - Conversation history
  * @param {string} [academicContextBrief=null] - Verified academic context string
  * @returns {Promise<{answer: string, model: string, provider: string}>}
  */
-export async function generateAiTutorResponse(messages = [], academicContextBrief = null) {
+export async function generateAiTutorResponse(messages = [], academicContextBrief = null, streamOptions = null) {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw new Error('Messages array cannot be empty');
   }
@@ -86,24 +88,38 @@ export async function generateAiTutorResponse(messages = [], academicContextBrie
     })),
   ];
 
-  // If GROK_API_KEY / XAI_API_KEY is available, call Grok HTTP API
-  if (GROK_API_KEY) {
+  // If a provider key is available, call Groq. Do not hide provider failures
+  // behind the local fallback: that makes a broken production integration look healthy.
+  if (GROQ_API_KEY) {
     try {
-      const result = await callGrokApi(fullMessages);
+      const result = await callGroqApi(fullMessages, streamOptions);
       return {
         answer: result.content,
-        model: GROK_MODEL,
-        provider: 'xAI Grok',
+        model: result.model || GROQ_MODEL,
+        provider: 'Groq',
       };
     } catch (err) {
-      console.error('[ai-tutor-service] Grok API call failed, falling back to internal engine:', err.message);
-      // Fall through to fallback
+      if (streamOptions?.signal?.aborted) throw err;
+      console.error('[ai-tutor-service] Groq API call failed:', err.message);
+      const providerError = new Error(`NEXA could not reach Groq: ${err.message}`);
+      providerError.statusCode = 502;
+      throw providerError;
     }
+  }
+
+  // A local placeholder answer is useful during development, but production
+  // must not silently present it as an AI-generated response.
+  if (process.env.NODE_ENV === 'production') {
+    const error = new Error('NEXA is temporarily unavailable because the AI provider is not configured.');
+    error.statusCode = 503;
+    error.code = 'AI_PROVIDER_NOT_CONFIGURED';
+    throw error;
   }
 
   // Fallback engine (Dev/Test mode when no key configured)
   const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
   const fallbackAnswer = generateFallbackAcademicAnswer(lastUserMsg, academicContextBrief);
+  if (streamOptions?.onToken) streamOptions.onToken(fallbackAnswer);
 
   return {
     answer: fallbackAnswer,
@@ -113,16 +129,23 @@ export async function generateAiTutorResponse(messages = [], academicContextBrie
 }
 
 /**
- * Calls the xAI Responses API via Node https module.
+ * Calls Groq's OpenAI-compatible chat completions API via Node https module.
  */
-function callGrokApi(messages) {
+function callGroqApi(messages, streamOptions = null) {
   return new Promise((resolve, reject) => {
-    const url = new URL(GROK_API_URL);
+    const configuredUrl = new URL(GROQ_API_URL);
+    // Accept either the complete endpoint or Groq's base URL in environment config.
+    const basePath = configuredUrl.pathname.replace(/\/$/, '');
+    configuredUrl.pathname = basePath.endsWith('/chat/completions')
+      ? basePath
+      : `${basePath}/chat/completions`;
+    const url = configuredUrl;
     const bodyStr = JSON.stringify({
-      model: GROK_MODEL,
-      input: messages,
+      model: GROQ_MODEL,
+      messages,
       temperature: 0.5,
-      max_output_tokens: 2048,
+      max_completion_tokens: 2048,
+      ...(streamOptions?.onToken ? { stream: true } : {}),
     });
 
     const options = {
@@ -130,9 +153,9 @@ function callGrokApi(messages) {
       port: 443,
       path: url.pathname + url.search,
       method: 'POST',
-      timeout: 10000, // 10s strict outside API timeout
+      timeout: 120000,
       headers: {
-        'Authorization': `Bearer ${GROK_API_KEY}`,
+        'Authorization': `Bearer ${GROQ_API_KEY}`,
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(bodyStr),
       },
@@ -140,38 +163,74 @@ function callGrokApi(messages) {
 
     const req = https.request(options, (res) => {
       let raw = '';
+      if (streamOptions?.onToken) {
+        let pending = '';
+        let content = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          pending += chunk;
+          const events = pending.split(/\r?\n\r?\n/);
+          pending = events.pop() || '';
+          for (const eventText of events) {
+            for (const line of eventText.split(/\r?\n/)) {
+              if (!line.startsWith('data:')) continue;
+              const payload = line.slice(5).trim();
+              if (payload === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(payload);
+                const delta = parsed.choices?.[0]?.delta?.content;
+                if (typeof delta === 'string' && delta) {
+                  content += delta;
+                  streamOptions.onToken(delta);
+                }
+              } catch (_) {
+                // Ignore incomplete or non-JSON provider event lines.
+              }
+            }
+          }
+        });
+        res.on('end', () => {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            reject(new Error(`Groq HTTP ${res.statusCode}`));
+          } else if (content) {
+            resolve({ content, model: GROQ_MODEL });
+          } else {
+            reject(new Error('Groq API returned empty completion content'));
+          }
+        });
+      } else {
       res.on('data', (chunk) => { raw += chunk; });
       res.on('end', () => {
         try {
           const parsed = JSON.parse(raw);
           if (res.statusCode >= 200 && res.statusCode < 300) {
-            const content = parsed.output_text || parsed.output
-              ?.filter((item) => item.type === 'message')
-              .flatMap((item) => item.content || [])
-              .filter((item) => item.type === 'output_text' || item.type === 'text')
-              .map((item) => item.text || '')
-              .join('');
+            const content = parsed.choices?.[0]?.message?.content;
             if (content) {
-              resolve({ content });
+              resolve({ content, model: parsed.model });
             } else {
-              reject(new Error('Grok API returned empty completion content'));
+              reject(new Error('Groq API returned empty completion content'));
             }
           } else {
-            const msg = parsed.error?.message || parsed.message || `Grok HTTP ${res.statusCode}`;
-            reject(new Error(`Grok API Error: ${msg}`));
+            const msg = parsed.error?.message || parsed.message || `Groq HTTP ${res.statusCode}`;
+            reject(new Error(`Groq API Error: ${msg}`));
           }
         } catch (e) {
-          reject(new Error(`Failed to parse Grok API response: ${raw.slice(0, 200)}`));
+          reject(new Error(`Failed to parse Groq API response: ${raw.slice(0, 200)}`));
         }
       });
+      }
     });
 
     req.on('timeout', () => {
       req.destroy();
-      reject(new Error('Grok API request timed out after 10000ms'));
+      reject(new Error('Groq API request timed out after 120000ms'));
     });
 
     req.on('error', reject);
+    if (streamOptions?.signal) {
+      if (streamOptions.signal.aborted) req.destroy(new Error('Generation stopped'));
+      else streamOptions.signal.addEventListener('abort', () => req.destroy(new Error('Generation stopped')), { once: true });
+    }
     req.write(bodyStr);
     req.end();
   });
