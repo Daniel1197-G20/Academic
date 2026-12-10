@@ -29,7 +29,7 @@ import { BillingProvider } from './context/BillingContext';
 import { FeatureGate } from './components/billing/FeatureGate';
 import { CampusBackground } from './components/ui/CampusBackground';
 import { PWAExperience } from './components/common/PWAExperience';
-import { NotificationCenter } from './components/notifications/NotificationCenter';
+import { NotificationCenter } from './components/notifications/NotificationCenter.jsx';
 
 // Lazy-loaded routes & heavy pages to code-split bundles
 const AuthPage = React.lazy(() => import('./pages/auth/AuthPage').then(m => ({ default: m.AuthPage })));
