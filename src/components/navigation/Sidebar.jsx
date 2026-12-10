@@ -51,7 +51,7 @@ export function Sidebar({
     { id: 'ai', label: 'NEXA AI', icon: BrainCircuit, activeFor: ['ai'] },
     { id: 'test-prep', label: 'Assessments', icon: FileCheck2, activeFor: ['test-prep', 'prep'] },
     { id: 'messages', label: 'Messages', icon: MessageSquare, activeFor: ['messages', 'community'], badge: unreadMessages > 0 ? unreadMessages : null },
-    { id: 'messages', label: 'Calls', icon: PhoneCall, activeFor: [] },
+    { id: 'calls', label: 'Calls', icon: PhoneCall, activeFor: ['calls'] },
     { id: 'dashboard', label: 'My Bookings', icon: CalendarCheck, activeFor: [] },
     { id: 'ai', label: 'Resources', icon: LibraryBig, activeFor: [] },
     { id: 'cgpa', label: 'Progress', icon: TrendingUp, activeFor: [] },

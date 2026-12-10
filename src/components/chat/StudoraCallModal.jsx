@@ -1,12 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import {
   StreamCall,
   StreamTheme,
   SpeakerLayout,
-  CallControls,
-  RingingCall,
   CallingState,
-  useCallStateHooks
+  ToggleAudioOutputButton,
+  useCallStateHooks,
 } from '@stream-io/video-react-sdk';
 import {
   Mic,
@@ -16,35 +15,59 @@ import {
   PhoneOff,
   Loader2,
   Users,
-  AlertCircle,
   Phone,
+  Minus,
   Maximize2,
-  Minimize2
+  Minimize2,
+  WifiOff,
+  RotateCw,
 } from 'lucide-react';
 
-/**
- * Inner call UI rendered inside StreamCall context
- */
-function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', onLeave }) {
+function getInitials(name = '') {
+  return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'S';
+}
+
+const StudoraVideoPlaceholder = forwardRef(function StudoraVideoPlaceholder({ participant, style, className, ...rest }, ref) {
+  const name = participant?.name || participant?.userId || 'Studora participant';
+  return (
+    <div ref={ref} className={`studora-video-placeholder ${className || ''}`} style={style} aria-label={`${name} camera is off`} {...rest}>
+      <div className="studora-video-placeholder-avatar">
+        {participant?.image
+          ? <img src={participant.image} alt="" />
+          : <span>{getInitials(name)}</span>}
+      </div>
+      <span className="studora-video-placeholder-name">{name}</span>
+      <span className="studora-video-placeholder-state">Camera off</span>
+    </div>
+  );
+});
+
+function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, onLeave, isMinimized, onMinimize, onRestore }) {
   const {
     useCallCallingState,
     useMicrophoneState,
     useCameraState,
-    useParticipantCount
+    useParticipantCount,
   } = useCallStateHooks();
 
   const callingState = useCallCallingState();
   const micState = useMicrophoneState();
   const camState = useCameraState();
   const participantCount = useParticipantCount();
-
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const callStartedAt = useRef(null);
+  const stageRef = useRef(null);
   const isJoined = callingState === CallingState.JOINED;
   const isRinging = callingState === CallingState.RINGING;
   const isJoining = callingState === CallingState.JOINING;
+  const isReconnecting = callingState === CallingState.RECONNECTING || callingState === CallingState.MIGRATING;
+  const isReconnectFailed = callingState === CallingState.RECONNECTING_FAILED || callingState === CallingState.OFFLINE;
   const isLeft = callingState === CallingState.LEFT;
+  const isConnected = isJoined && participantCount > 1;
+  const outgoingRinging = isJoined && call.isCreatedByMe && participantCount < 2;
+  const isMicMuted = micState?.status === 'disabled';
+  const isCamMuted = camState?.status === 'disabled';
 
   useEffect(() => {
     callStartedAt.current = null;
@@ -52,228 +75,220 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   }, [call]);
 
   useEffect(() => {
-    if (isLeft) return undefined;
-    if (!isJoined && !callStartedAt.current) {
+    if (!isConnected) {
+      callStartedAt.current = null;
       setCallDuration(0);
       return undefined;
     }
-
-    if (isJoined && !callStartedAt.current) callStartedAt.current = Date.now();
-    const updateDuration = () => {
-      if (callStartedAt.current) setCallDuration(Math.floor((Date.now() - callStartedAt.current) / 1000));
-    };
+    if (!callStartedAt.current) callStartedAt.current = Date.now();
+    const updateDuration = () => setCallDuration(Math.floor((Date.now() - callStartedAt.current) / 1000));
     updateDuration();
     const timer = window.setInterval(updateDuration, 1000);
     return () => window.clearInterval(timer);
-  }, [isJoined, callingState]);
+  }, [isConnected]);
+
+  useEffect(() => {
+    const updateFullscreen = () => setIsFullscreen(document.fullscreenElement === stageRef.current);
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen);
+  }, []);
 
   const durationLabel = `${String(Math.floor(callDuration / 60)).padStart(2, '0')}:${String(callDuration % 60).padStart(2, '0')}`;
 
-  // Track mic and camera toggling
-  const isMicMuted = micState?.status === 'disabled';
-  const isCamMuted = camState?.status === 'disabled';
-
   const toggleMic = async () => {
+    try { await call.microphone?.toggle(); }
+    catch (error) { console.warn('[CallModal] Microphone toggle failed:', error); }
+  };
+
+  const toggleCamera = async () => {
+    try { await call.camera?.toggle(); }
+    catch (error) { console.warn('[CallModal] Camera toggle failed:', error); }
+  };
+
+  const toggleFullscreen = async () => {
     try {
-      if (call.microphone) {
-        await call.microphone.toggle();
-      }
-    } catch (e) {
-      console.warn('[CallModal] Error toggling mic:', e);
+      if (document.fullscreenElement) await document.exitFullscreen?.();
+      else await stageRef.current?.requestFullscreen?.();
+    } catch (error) {
+      setIsFullscreen((value) => !value);
     }
   };
 
-  const toggleCam = async () => {
-    try {
-      if (call.camera) {
-        await call.camera.toggle();
-      }
-    } catch (e) {
-      console.warn('[CallModal] Error toggling cam:', e);
+  const minimizeCall = async () => {
+    if (document.fullscreenElement === stageRef.current) {
+      try { await document.exitFullscreen?.(); }
+      catch (error) { console.warn('[CallModal] Could not leave fullscreen before minimizing:', error); }
     }
+    onMinimize?.();
   };
 
   const handleEndCall = async () => {
     try {
-      if (call.isCreatedByMe) {
-        await call.endCall();
-      } else {
-        await call.leave();
-      }
-    } catch (e) {
-      console.warn('[CallModal] Error ending call:', e);
+      if (call.isCreatedByMe) await call.endCall();
+      else await call.leave();
+    } catch (error) {
+      console.warn('[CallModal] Call termination failed:', error);
     } finally {
       onLeave?.();
     }
   };
 
   useEffect(() => {
-    if (isLeft) {
-      const timer = setTimeout(() => {
-        onLeave?.();
-      }, 800);
-      return () => clearTimeout(timer);
-    }
+    if (!isLeft) return undefined;
+    const timer = window.setTimeout(() => onLeave?.(), 350);
+    return () => window.clearTimeout(timer);
   }, [isLeft, onLeave]);
 
+  const stateLabel = isReconnectFailed
+    ? 'Connection lost'
+    : isReconnecting
+      ? 'Reconnecting'
+      : isConnected
+        ? 'Connected'
+        : isRinging || outgoingRinging
+          ? 'Ringing'
+          : isJoining
+            ? 'Connecting'
+            : isLeft
+              ? 'Call ended'
+              : 'Preparing call';
+  const stageState = isReconnectFailed ? 'failed'
+    : isReconnecting ? 'reconnecting'
+      : isConnected ? 'connected'
+        : outgoingRinging || isRinging ? 'ringing'
+          : isJoining ? 'connecting'
+            : isLeft ? 'ended' : 'preparing';
+
   return (
-    <div className={`flex flex-col h-full w-full bg-slate-950 text-white rounded-2xl overflow-hidden shadow-2xl ${
-      isFullscreen ? 'fixed inset-0 z-50 rounded-none' : 'relative'
-    }`}>
-      {/* Header bar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-slate-900/80 backdrop-blur-md border-b border-white/10 z-10 shrink-0">
-        <div className="flex items-center gap-2">
-          <div className={`w-2.5 h-2.5 rounded-full ${isJoined ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-          <span className="text-xs font-semibold text-slate-200">
-            {callType === 'audio' ? 'Voice Call' : 'Video Call'} • {recipientName}
-          </span>
-          {isJoined && <span className="text-[10px] font-mono text-slate-300">{durationLabel}</span>}
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-mono">
-            {callingState.toUpperCase()}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center gap-1 text-[11px] text-slate-400 mr-2">
-            <Users className="w-3.5 h-3.5" />
-            <span>{participantCount || 1}</span>
+    <section ref={stageRef} data-call-state={stageState} className={`studora-active-call ${isFullscreen ? 'is-fullscreen' : ''} ${isMinimized ? 'is-minimized' : ''}`} role="dialog" aria-modal={!isMinimized} aria-label={`${callType === 'audio' ? 'Voice' : 'Video'} call with ${recipientName}`}>
+      <header className="studora-active-call-header">
+        <div className="studora-call-identity">
+          <span className={`studora-call-state-dot ${isConnected ? 'is-connected' : isReconnectFailed ? 'is-error' : ''}`} />
+          <div>
+            <strong>{callType === 'audio' ? 'Voice call' : 'Video call'}</strong>
+            <span>{recipientName}</span>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setIsFullscreen(prev => !prev)}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        </div>
+        <div className="studora-call-header-meta">
+          <span className={`studora-call-state-label ${isReconnectFailed ? 'is-error' : ''}`} role="status" aria-live="polite">
+            {isReconnecting && <RotateCw size={13} className="animate-spin" />}
+            {isReconnectFailed && <WifiOff size={13} />}
+            {stateLabel}
+          </span>
+          {isConnected && <span className="studora-call-duration">{durationLabel}</span>}
+          <span className="studora-call-participant-count"><Users size={15} />{participantCount || 1}</span>
+          <button type="button" className="studora-call-icon-control studora-call-minimize-control" onClick={isMinimized ? onRestore : minimizeCall} aria-label={isMinimized ? 'Restore call window' : 'Minimize call window'} title={isMinimized ? 'Restore call window' : 'Minimize call window'}>
+            {isMinimized ? <Maximize2 size={17} /> : <Minus size={17} />}
+          </button>
+          <button type="button" className="studora-call-icon-control studora-call-fullscreen-control" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'} title={isFullscreen ? 'Exit full screen' : 'Enter full screen'}>
+            {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Main stage */}
-      <div className="flex-1 relative min-h-0 bg-slate-950 flex items-center justify-center overflow-hidden">
+      <main className="studora-call-stage" data-call-state={stageState}>
         {isRinging && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/90 p-6 text-center">
-            <div className="w-20 h-20 rounded-full bg-academic/20 border-2 border-academic flex items-center justify-center animate-bounce mb-4">
-              <Phone className="w-8 h-8 text-academic animate-pulse" />
-            </div>
-            <h3 className="text-lg font-bold text-white mb-1">Ringing {recipientName}…</h3>
-            <p className="text-xs text-slate-400 mb-6">Waiting for participant to join</p>
-            <button
-              type="button"
-              onClick={handleEndCall}
-              className="px-6 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors flex items-center gap-2 shadow-lg"
-            >
-              <PhoneOff className="w-4 h-4" />
-              <span>Cancel Call</span>
-            </button>
+          <div className="studora-call-ringing-state">
+            <span className="studora-call-ringing-icon"><Phone size={26} /></span>
+            <h2>Incoming call</h2>
+            <p>{recipientName} is calling</p>
+            <span className="studora-call-ringing-caption">Answer from the incoming call prompt to join.</span>
           </div>
         )}
 
         {isJoining && (
-          <div className="flex flex-col items-center justify-center space-y-3">
-            <Loader2 className="w-8 h-8 text-academic animate-spin" />
-            <p className="text-xs text-slate-300">Connecting to the call…</p>
+          <div className="studora-call-progress-state">
+            <Loader2 size={28} className="animate-spin" />
+            <strong>Connecting your call</strong>
+            <span>Waiting for Stream Video to connect…</span>
           </div>
         )}
 
         {isJoined && (
           <StreamTheme>
-            <div className="w-full h-full flex flex-col">
-              <SpeakerLayout participantsBarPosition="bottom" />
+            <div className="studora-call-participant-layout">
+              <SpeakerLayout participantsBarPosition="bottom" VideoPlaceholder={StudoraVideoPlaceholder} participantsBarLimit="dynamic" />
             </div>
           </StreamTheme>
         )}
 
-        {isLeft && (
-          <div className="flex flex-col items-center justify-center space-y-2 p-6 text-center">
-            <AlertCircle className="w-8 h-8 text-slate-400" />
-            <p className="text-sm font-semibold text-slate-200">Call has ended</p>
-            <p className="text-xs text-slate-400">Closing window…</p>
+        {outgoingRinging && (
+          <div className="studora-outgoing-call-overlay" aria-live="polite">
+            <span className="studora-outgoing-avatar-rings">
+              {recipientImage ? <img src={recipientImage} alt="" /> : <span>{getInitials(recipientName)}</span>}
+            </span>
+            <h2>Calling {recipientName}</h2>
+            <p>Waiting for them to answer…</p>
           </div>
         )}
-      </div>
 
-      {/* Call controls footer */}
-      {isJoined && (
-        <div className="px-4 py-3 bg-slate-900/90 backdrop-blur-md border-t border-white/10 flex items-center justify-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={toggleMic}
-            className={`p-3 rounded-full transition-all shadow-md ${
-              isMicMuted
-                ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30'
-                : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
-            }`}
-            title={isMicMuted ? 'Unmute microphone' : 'Mute microphone'}
-            aria-label="Toggle microphone"
-          >
-            {isMicMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+        {isReconnecting && (
+          <div className="studora-call-reconnect-banner" role="status"><RotateCw size={15} className="animate-spin" /> Restoring your connection…</div>
+        )}
+
+        {isReconnectFailed && (
+          <div className="studora-call-progress-state is-error" role="alert">
+            <WifiOff size={28} />
+            <strong>Call connection lost</strong>
+            <span>End the call and try again when your connection is stable.</span>
+          </div>
+        )}
+
+        {isLeft && (
+          <div className="studora-call-progress-state">
+            <PhoneOff size={26} />
+            <strong>Call ended</strong>
+          </div>
+        )}
+      </main>
+
+      <footer className="studora-call-controls" aria-label="Call controls">
+        <button type="button" className={`studora-call-control ${isMicMuted ? 'is-off' : ''}`} onClick={toggleMic} disabled={!isJoined} aria-label={isMicMuted ? 'Turn microphone on' : 'Mute microphone'} aria-pressed={!isMicMuted}>
+          {isMicMuted ? <MicOff size={20} /> : <Mic size={20} />}<span>{isMicMuted ? 'Unmute' : 'Mute'}</span>
+        </button>
+        {callType === 'video' && (
+          <button type="button" className={`studora-call-control ${isCamMuted ? 'is-off' : ''}`} onClick={toggleCamera} disabled={!isJoined} aria-label={isCamMuted ? 'Turn camera on' : 'Turn camera off'} aria-pressed={!isCamMuted}>
+            {isCamMuted ? <VideoOff size={20} /> : <VideoIcon size={20} />}<span>{isCamMuted ? 'Camera on' : 'Camera off'}</span>
           </button>
-
-          {callType === 'video' && (
-            <button
-              type="button"
-              onClick={toggleCam}
-              className={`p-3 rounded-full transition-all shadow-md ${
-                isCamMuted
-                  ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30'
-                  : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
-              }`}
-              title={isCamMuted ? 'Turn on camera' : 'Turn off camera'}
-              aria-label="Toggle camera"
-            >
-              {isCamMuted ? <VideoOff className="w-5 h-5" /> : <VideoIcon className="w-5 h-5" />}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleEndCall}
-            className="p-3 rounded-full bg-rose-600 hover:bg-rose-700 text-white transition-all shadow-lg hover:scale-105 active:scale-95"
-            title="End call"
-            aria-label="End call"
-          >
-            <PhoneOff className="w-5 h-5" />
-          </button>
+        )}
+        <div className="studora-call-control studora-audio-output-control" aria-label="Choose audio output">
+          <ToggleAudioOutputButton caption="Audio" />
         </div>
-      )}
-    </div>
+        <button type="button" className="studora-call-end-control" onClick={handleEndCall} aria-label={outgoingRinging ? 'Cancel outgoing call' : 'End call'}>
+          <PhoneOff size={20} /><span>{outgoingRinging ? 'Cancel call' : 'End call'}</span>
+        </button>
+      </footer>
+    </section>
   );
 }
 
-/**
- * StudoraCallModal
- *
- * Full-featured calling modal wrapping GetStream's StreamCall context provider.
- * Supports:
- * - One-to-one voice calls
- * - One-to-one video calls
- * - Microphone / camera toggles & permissions
- * - Ringing & connection states
- * - Graceful leave & end call handling
- */
 export function StudoraCallModal({
   isOpen,
   call,
   callType = 'video',
   recipientName = 'Participant',
-  onClose
+  recipientImage = null,
+  onClose,
 }) {
+  const [isMinimized, setIsMinimized] = useState(false);
+  useEffect(() => { setIsMinimized(false); }, [call]);
+
   if (!isOpen || !call) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-4xl h-[85vh] max-h-[720px] flex flex-col">
-        <StreamCall call={call}>
-          <ActiveCallContent
-            call={call}
-            callType={callType}
-            recipientName={recipientName}
-            onLeave={onClose}
-          />
-        </StreamCall>
-      </div>
+    <div className={`studora-call-modal-backdrop ${isMinimized ? 'is-minimized' : ''}`}>
+      <StreamCall call={call}>
+        <ActiveCallContent
+          call={call}
+          callType={callType}
+          recipientName={recipientName}
+          recipientImage={recipientImage}
+          isMinimized={isMinimized}
+          onMinimize={() => setIsMinimized(true)}
+          onRestore={() => setIsMinimized(false)}
+          onLeave={onClose}
+        />
+      </StreamCall>
     </div>
   );
 }

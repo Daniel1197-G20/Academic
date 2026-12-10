@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CallingState, StreamVideo, useCalls } from '@stream-io/video-react-sdk';
+import { Phone, PhoneOff, Video } from 'lucide-react';
 import { getStreamVideoClient } from '../../lib/stream/client';
 import { StudoraCallModal } from './StudoraCallModal';
 
@@ -12,25 +13,22 @@ function IncomingCallPrompt({ onAccept, onDecline, hidden }) {
   if (!incomingCall || hidden) return null;
 
   const callerName = incomingCall.state.createdBy?.name || 'Studora user';
+  const callerImage = incomingCall.state.createdBy?.image || null;
   const callType = incomingCall.state.custom?.callType === 'audio' ? 'audio' : 'video';
 
   return (
-    <div
-      role="alertdialog"
-      aria-live="assertive"
-      aria-label={`Incoming ${callType} call`}
-      className="fixed inset-x-4 top-4 z-[70] mx-auto flex max-w-sm items-center gap-3 rounded-2xl border border-white/15 bg-navy-950/95 p-4 text-white shadow-2xl backdrop-blur-xl"
-    >
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">Incoming {callType === 'audio' ? 'voice' : 'video'} call</p>
-        <p className="mt-0.5 truncate text-xs text-white/70">{callerName} is calling</p>
-      </div>
-      <button type="button" onClick={() => onDecline(incomingCall)} className="rounded-full px-3 py-2 text-xs font-semibold text-white/80 hover:bg-white/10">
-        Decline
-      </button>
-      <button type="button" onClick={() => onAccept(incomingCall, callType, callerName)} className="rounded-full bg-academic px-4 py-2 text-xs font-semibold text-white hover:bg-academic-700">
-        Answer
-      </button>
+    <div role="alertdialog" aria-modal="true" aria-live="assertive" aria-label={`Incoming ${callType} call`} className="studora-incoming-call-backdrop">
+      <section className="studora-incoming-call-card">
+        <div className="studora-incoming-call-heading"><span>{callType === 'audio' ? <Phone size={16} /> : <Video size={16} />} Incoming {callType === 'audio' ? 'voice' : 'video'} call</span><span className="studora-incoming-call-ringing">Ringing</span></div>
+        <div className="studora-incoming-caller">
+          {callerImage ? <img src={callerImage} alt="" /> : <span>{callerName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>}
+          <div><strong>{callerName}</strong><p>is calling you</p></div>
+        </div>
+        <div className="studora-incoming-call-actions">
+          <button type="button" onClick={() => onDecline(incomingCall)} className="studora-incoming-decline"><PhoneOff size={18} />Decline</button>
+          <button type="button" onClick={() => onAccept(incomingCall, callType, callerName, callerImage)} className="studora-incoming-answer"><Phone size={18} />Answer</button>
+        </div>
+      </section>
     </div>
   );
 }
@@ -43,6 +41,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
   const [activeCall, setActiveCall] = useState(null);
   const [callType, setCallType] = useState('video');
   const [callerName, setCallerName] = useState('Studora user');
+  const [callerImage, setCallerImage] = useState(null);
 
   useEffect(() => {
     const userId = currentUser?.id || currentUser?.uid;
@@ -68,12 +67,14 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     return () => { cancelled = true; };
   }, [currentUser?.id, currentUser?.uid, currentUser?.displayName, currentUser?.photoURL, userProfile?.full_name, userProfile?.avatar_url]);
 
-  const acceptCall = async (call, type, name) => {
+  const acceptCall = async (call, type, name, image) => {
     try {
+      if (type === 'audio') await call.camera?.disable();
       await call.join();
       setActiveCall(call);
       setCallType(type);
       setCallerName(name);
+      setCallerImage(image || null);
     } catch (error) {
       showToast?.({ type: 'error', title: 'Call Error', message: error.message || 'Unable to answer the call.' });
     }
@@ -113,6 +114,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
           call={activeCall}
           callType={callType}
           recipientName={callerName}
+          recipientImage={callerImage}
           onClose={closeCall}
         />
       )}

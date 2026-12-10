@@ -85,6 +85,7 @@ const PROTECTED_ROUTES = new Set([
   'prep',
   'tutors',
   'messages',
+  'calls',
   'community',
   'profile',
   'notifications',
@@ -105,6 +106,7 @@ export function normalizeRoute(path) {
   if (clean === 'dashboard' || clean === 'overview') return 'dashboard';
   if (clean === 'test-prep' || clean === 'prep' || clean === 'test' || clean === 'tests' || clean === 'assessment' || clean === 'assessments') return 'test-prep';
   if (clean === 'messages' || clean === 'community') return 'messages';
+  if (clean === 'calls') return 'calls';
   if (clean === 'settings' || clean === 'settings/subscription' || clean === 'settings-subscription') return 'settings/subscription';
   if (clean === 'billing-callback' || clean === 'billing/callback' || clean === 'billing/success' || clean === 'billing/failed') return 'billing-callback';
   if (clean === 'login') return 'login';
@@ -759,6 +761,7 @@ function AppContent() {
     prep: 'Test Preparation & Drills',
     tutors: 'Tutor Marketplace & Sessions',
     messages: 'Messages & Peer Groups',
+    calls: 'Calls',
     community: 'Messages & Peer Groups',
     ai: 'AI Academic Assistant',
     learning: 'NEXA Learning Workspace',
@@ -776,6 +779,7 @@ function AppContent() {
     'tutor-dashboard': 'Tutor Dashboard',
     404: 'Page Not Found'
   };
+  const isCommunicationTab = ['messages', 'community', 'calls'].includes(activeTab);
 
   return (
     <BillingProvider currentUser={currentUser} showToast={addToast}>
@@ -785,7 +789,7 @@ function AppContent() {
         </React.Suspense>
         {/* Campus background — visible across overview/dashboard, hidden on focused study, sessions & tutor tools */}
         {activeTab !== 'tutor-dashboard' && activeTab !== 'study' && activeTab !== 'study-session' && !activePracticeDrill && (
-          <CampusBackground />
+          <CampusBackground className={isCommunicationTab ? 'communication-background' : ''} />
         )}
         {/* Background color — used on focused pages and as fallback */}
         <div
@@ -810,12 +814,12 @@ function AppContent() {
 
         {/* Main Content Workspace */}
         <div className={`flex-1 flex flex-col min-w-0 ${
-          (activeTab === 'messages' || activeTab === 'community')
+          isCommunicationTab
             ? 'h-dvh max-h-dvh pb-[calc(92px+env(safe-area-inset-bottom,0px))] xl:pb-0'
             : 'min-h-0 xl:min-h-[100dvh] responsive-scroll-area'
         }`}>
           {/* Top Header - hidden on desktop Messages route to match reference 1:1 */}
-          {activeTab !== 'messages' && activeTab !== 'community' && (
+          {!isCommunicationTab && (
             <TopHeader
               userProfile={userProfile}
               cgpaMetrics={null}
@@ -836,11 +840,11 @@ function AppContent() {
           )}
 
           {/* Page Container */}
-          <main className={`flex-1 w-full mx-auto ${(activeTab === 'messages' || activeTab === 'community')
+          <main className={`flex-1 w-full mx-auto ${isCommunicationTab
               ? 'relative z-10 p-0 sm:p-3 md:p-5 lg:p-6 max-w-[1520px] flex flex-col min-h-0 h-full'
               : 'relative z-10 p-4 sm:p-6 lg:p-8 max-w-7xl mobile-nav-pb'
             }`}>
-            <div key={activeTab} className="route-transition" data-route={activeTab}>
+            <div key={activeTab} className={`route-transition ${isCommunicationTab ? 'is-communication-route' : ''}`} data-route={activeTab}>
             <ErrorBoundary key={activeTab} onGoHome={() => navigateRoute('dashboard')}>
               <Suspense fallback={<PageLoader message="Loading Studora..." />}>
                 {(activeTab === 'dashboard' || activeTab === 'overview') && (
@@ -1249,7 +1253,7 @@ function AppContent() {
 
 
                 {/* Messages & Tutor-Student Chat (GetStream) */}
-                {(activeTab === 'messages' || activeTab === 'community') && (
+                {isCommunicationTab && (
                   <div className="flex-1 min-h-0 flex flex-col w-full h-full">
                     <React.Suspense
                       fallback={
@@ -1266,6 +1270,7 @@ function AppContent() {
                         onNavigate={navigateRoute}
                         onToggleDark={handleToggleDark}
                         isDark={isDark}
+                        initialView={activeTab === 'calls' ? 'calls' : 'messages'}
                       />
                     </React.Suspense>
                   </div>
@@ -1293,7 +1298,7 @@ function AppContent() {
           </main>
 
           {/* Universal Footer - Conditionally excluded on Messages route to give full responsive height */}
-          {activeTab !== 'messages' && activeTab !== 'community' && (
+          {!isCommunicationTab && (
             <Footer
               onNavigate={navigateRoute}
               onOpenCookieSettings={() => setShowCookieModal(true)}

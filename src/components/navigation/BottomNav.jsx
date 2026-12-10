@@ -32,7 +32,7 @@ export function BottomNav({ activeTab, onSelectTab, userProfile, unreadMessages 
           label: 'Chat',
           icon: MessageSquare,
           badge: unreadMessages > 0 ? unreadMessages : null,
-          isActive: (tab) => tab === 'messages' || tab === 'community'
+          isActive: (tab) => tab === 'messages' || tab === 'community' || tab === 'calls'
         },
         {
           id: 'tutors',

@@ -21,11 +21,18 @@ import {
   RefreshCw,
   Search,
   ArrowLeft,
+  ArrowUpRight,
   User,
   AlertCircle,
   WifiOff,
+  Wifi,
   Phone,
+  PhoneCall,
+  PhoneIncoming,
+  PhoneOutgoing,
+  PhoneMissed,
   Video,
+  Clock3,
   Plus,
   X,
   Users,
@@ -83,6 +90,125 @@ function formatRelativeTime(date) {
   return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+function formatCallDuration(session) {
+  const start = session?.started_at ? new Date(session.started_at).getTime() : 0;
+  const end = session?.ended_at ? new Date(session.ended_at).getTime() : 0;
+  if (!start || !end || end < start) return null;
+  const totalSeconds = Math.floor((end - start) / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes ? `${minutes}m ${String(seconds).padStart(2, '0')}s` : `${seconds}s`;
+}
+
+function getCallRecordDetails(call, currentUserId) {
+  const session = call?.state?.session || {};
+  const missedBy = session.missed_by || {};
+  const rejectedBy = session.rejected_by || {};
+  const wasMissed = Object.prototype.hasOwnProperty.call(missedBy, currentUserId);
+  const wasDeclined = Object.keys(rejectedBy).length > 0;
+  const ended = Boolean(call?.state?.endedAt || session.ended_at);
+  const started = Boolean(session.started_at);
+  const status = wasMissed
+    ? 'Missed'
+    : wasDeclined
+      ? 'Declined'
+      : started
+        ? ended ? 'Completed' : 'Connected'
+        : ended ? 'No answer' : 'Call placed';
+  const members = call?.state?.members || [];
+  const other = members.find((member) => member.user_id !== currentUserId && member.user?.id !== currentUserId);
+  const participant = other?.user || (call?.state?.createdBy?.id !== currentUserId ? call?.state?.createdBy : null);
+  const callType = call?.state?.custom?.callType === 'audio' ? 'audio' : 'video';
+
+  return {
+    session,
+    status,
+    wasMissed,
+    participant,
+    callType,
+    isOutgoing: Boolean(call?.isCreatedByMe),
+    duration: formatCallDuration(session),
+    channelId: call?.state?.custom?.channelId,
+    createdAt: call?.state?.createdAt || call?.state?.updatedAt,
+  };
+}
+
+function CallsDashboard({ calls, loading, error, currentUserId, onRefresh, onCallBack, onOpenMessages }) {
+  const [filter, setFilter] = useState('all');
+  const filteredCalls = filter === 'missed'
+    ? calls.filter((call) => getCallRecordDetails(call, currentUserId).wasMissed)
+    : calls;
+
+  return (
+    <section className="studora-calls-page" aria-labelledby="calls-heading">
+      <header className="studora-calls-heading">
+        <div>
+          <p className="studora-eyebrow">YOUR COMMUNICATION</p>
+          <h1 id="calls-heading">Calls</h1>
+          <p>Voice and video activity from your Stream conversations.</p>
+        </div>
+        <button type="button" onClick={onRefresh} disabled={loading} className="studora-icon-button" aria-label="Refresh call history">
+          <RefreshCw className={loading ? 'animate-spin' : ''} size={18} />
+        </button>
+      </header>
+
+      <div className="studora-call-filters" role="tablist" aria-label="Call history filters">
+        {[
+          { id: 'all', label: 'All calls' },
+          { id: 'missed', label: 'Missed' },
+        ].map((item) => (
+          <button key={item.id} type="button" role="tab" aria-selected={filter === item.id}
+            className={filter === item.id ? 'is-selected' : ''} onClick={() => setFilter(item.id)}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="studora-call-history" aria-live="polite">
+        {loading ? (
+          <div className="studora-call-empty"><Loader2 className="animate-spin" size={22} /><span>Loading call history…</span></div>
+        ) : error ? (
+          <div className="studora-call-empty is-error"><AlertCircle size={22} /><span>{error}</span><button type="button" onClick={onRefresh}>Try again</button></div>
+        ) : filteredCalls.length === 0 ? (
+          <div className="studora-call-empty">
+            <span className="studora-call-empty-icon"><PhoneCall size={22} /></span>
+            <strong>{filter === 'missed' ? 'No missed calls' : 'No calls yet'}</strong>
+            <span>{filter === 'missed' ? 'Missed calls from Stream will appear here.' : 'Calls you place or receive through Studora will appear here.'}</span>
+            {filter === 'all' && <button type="button" onClick={onOpenMessages}>Start from a conversation <ArrowUpRight size={15} /></button>}
+          </div>
+        ) : (
+          filteredCalls.map((call) => {
+            const details = getCallRecordDetails(call, currentUserId);
+            const Icon = details.isOutgoing ? PhoneOutgoing : details.wasMissed ? PhoneMissed : PhoneIncoming;
+            const name = details.participant?.name || 'Studora participant';
+            const callDate = details.createdAt ? new Date(details.createdAt) : null;
+            const dateLabel = callDate && !Number.isNaN(callDate.getTime())
+              ? `${callDate.toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${callDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+              : 'Recent call';
+            return (
+              <article className="studora-call-row" key={call.cid || call.id}>
+                <Avatar name={name} src={details.participant?.image || null} size="lg" />
+                <div className="studora-call-row-main">
+                  <strong>{name}</strong>
+                  <div className="studora-call-row-meta">
+                    <span className={`studora-call-direction ${details.wasMissed ? 'is-missed' : ''}`}><Icon size={14} />{details.isOutgoing ? 'Outgoing' : 'Incoming'} · {details.callType === 'audio' ? 'Voice' : 'Video'}</span>
+                    <span>{dateLabel}</span>
+                    {details.duration && <span><Clock3 size={13} />{details.duration}</span>}
+                  </div>
+                </div>
+                <span className={`studora-call-status ${details.wasMissed ? 'is-missed' : ''}`}>{details.status}</span>
+                <button type="button" className="studora-call-back" onClick={() => onCallBack(call, details)} disabled={!details.channelId} aria-label={`Call ${name} back`} title={details.channelId ? 'Call back' : 'This call has no linked conversation'}>
+                  <Phone size={17} /><span>Call back</span>
+                </button>
+              </article>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}
+
 // ─── Studora Conversation Header ─────────────────────────────────────────────
 /**
  * Custom header rendered above Stream's Window.
@@ -112,13 +238,13 @@ function StudoraConversationHeader({
   const displayName = other?.name || channel?.data?.name || 'Studora Chat';
 
   return (
-    <div className="px-4 py-3 border-b border-border/60 dark:border-navy-800/80 flex items-center justify-between bg-white dark:bg-navy-900 shrink-0 z-10 shadow-[0_1px_0_0_rgba(17,24,39,0.05)]">
+    <div className="studora-conversation-header">
       <div className="flex items-center gap-3 min-w-0">
         {/* Mobile Back Button */}
         <button
           type="button"
           onClick={onBack}
-          className="md:hidden p-1.5 -ml-1 text-muted dark:text-navy-300 hover:text-ink dark:hover:text-white hover:bg-canvas dark:hover:bg-navy-800 rounded-lg transition-colors"
+          className="studora-icon-button md:hidden"
           aria-label="Back to conversations"
         >
           <ArrowLeft className="w-5 h-5" />
@@ -144,7 +270,7 @@ function StudoraConversationHeader({
             <h3 className="text-sm font-bold text-ink dark:text-white truncate leading-tight">
               {displayName}
             </h3>
-            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5 font-medium truncate">
+            <p className="studora-participant-subtitle">
               {subject
                 ? `Subject: ${subject}`
                 : isOnline
@@ -166,7 +292,7 @@ function StudoraConversationHeader({
           type="button"
           onClick={onVoiceCall}
           disabled={startingCall}
-          className="w-9 h-9 flex items-center justify-center rounded-full text-muted dark:text-navy-300 hover:text-academic hover:bg-academic-50 dark:hover:bg-academic-950/60 border border-border/60 dark:border-navy-700/60 hover:border-academic/30 transition-all disabled:opacity-50"
+          className="studora-header-call-button"
           title="Start voice call (Stream Video)"
           aria-label="Start voice call"
         >
@@ -177,7 +303,7 @@ function StudoraConversationHeader({
           type="button"
           onClick={onVideoCall}
           disabled={startingCall}
-          className="w-9 h-9 flex items-center justify-center rounded-full text-muted dark:text-navy-300 hover:text-academic hover:bg-academic-50 dark:hover:bg-academic-950/60 border border-border/60 dark:border-navy-700/60 hover:border-academic/30 transition-all disabled:opacity-50"
+          className="studora-header-call-button is-video"
           title={
             isBookingChannel
               ? 'Join Live Video Tutoring Room'
@@ -199,9 +325,11 @@ export function StudoraChat({
   userProfile,
   initialChannelId = null,
   initialRecipientId = null,
+  initialView = 'messages',
   showToast,
   onNavigate,
 }) {
+  const [activeView, setActiveView] = useState(initialView);
   const [chatClient, setChatClient] = useState(null);
   const [channels, setChannels] = useState([]);
   const [activeChannel, setActiveChannel] = useState(null);
@@ -209,6 +337,10 @@ export function StudoraChat({
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isMobileThreadOpen, setIsMobileThreadOpen] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState(() => (navigator.onLine ? 'online' : 'offline'));
+  const [callHistory, setCallHistory] = useState([]);
+  const [callHistoryLoading, setCallHistoryLoading] = useState(false);
+  const [callHistoryError, setCallHistoryError] = useState('');
 
   // Find People (directory) — shown via modal/overlay triggered from sidebar header
   const [showFindPeople, setShowFindPeople] = useState(false);
@@ -228,6 +360,7 @@ export function StudoraChat({
   const [activeCall, setActiveCall] = useState(null);
   const [activeCallType, setActiveCallType] = useState('video');
   const [activeCallRecipientName, setActiveCallRecipientName] = useState('Participant');
+  const [activeCallRecipientImage, setActiveCallRecipientImage] = useState(null);
   const [showCallModal, setShowCallModal] = useState(false);
   const [startingCall, setStartingCall] = useState(false);
   const [streamVideoClient, setStreamVideoClient] = useState(null);
@@ -240,6 +373,18 @@ export function StudoraChat({
   const searchDebounceRef = useRef(null);
   const currentUserId = userProfile?.id || currentUser?.id || currentUser?.uid;
   const { canAccess, loading: billingLoading } = useBilling();
+
+  useEffect(() => { setActiveView(initialView); }, [initialView]);
+
+  useEffect(() => {
+    const updateNetwork = () => setConnectionStatus(navigator.onLine ? 'online' : 'offline');
+    window.addEventListener('online', updateNetwork);
+    window.addEventListener('offline', updateNetwork);
+    return () => {
+      window.removeEventListener('online', updateNetwork);
+      window.removeEventListener('offline', updateNetwork);
+    };
+  }, []);
 
   // Observe dark-mode class changes on the html element
   useEffect(() => {
@@ -396,6 +541,47 @@ export function StudoraChat({
       sub2?.unsubscribe?.();
     };
   }, [chatClient]);
+
+  useEffect(() => {
+    if (!chatClient) return undefined;
+    const subscription = chatClient.on('connection.changed', (event) => {
+      setConnectionStatus(!navigator.onLine ? 'offline' : event.online ? 'online' : 'reconnecting');
+    });
+    return () => subscription?.unsubscribe?.();
+  }, [chatClient]);
+
+  const loadCallHistory = useCallback(async () => {
+    if (!currentUserId) return;
+    if (!streamVideoClient) {
+      setCallHistory([]);
+      setCallHistoryError('Stream Video is unavailable. Reconnect to load call history.');
+      return;
+    }
+    setCallHistoryLoading(true);
+    setCallHistoryError('');
+    try {
+      const response = await streamVideoClient.queryCalls({
+        filter_conditions: {
+          $or: [
+            { created_by_user_id: currentUserId },
+            { members: { $in: [currentUserId] } },
+          ],
+        },
+        sort: [{ field: 'created_at', direction: -1 }],
+        limit: 50,
+      });
+      setCallHistory(response.calls || []);
+    } catch (err) {
+      console.error('[chat] Call history query failed:', err);
+      setCallHistoryError('Call history could not be loaded. Check your connection and retry.');
+    } finally {
+      setCallHistoryLoading(false);
+    }
+  }, [streamVideoClient, currentUserId]);
+
+  useEffect(() => {
+    if (activeView === 'calls') loadCallHistory();
+  }, [activeView, streamVideoClient, loadCallHistory]);
 
   // ── 3. Helper: other participant ──────────────────────────────────────────
   const getOtherParticipant = useCallback(
@@ -585,8 +771,8 @@ export function StudoraChat({
   };
 
   // ── 7. Call handlers ───────────────────────────────────────────────────────
-  const startStreamCall = async (type = 'video') => {
-    if (!activeChannel) {
+  const startStreamCall = async (type = 'video', channelToCall = activeChannel) => {
+    if (!channelToCall) {
       showToast?.({
         type: 'warning',
         title: 'No Conversation Selected',
@@ -598,9 +784,9 @@ export function StudoraChat({
     if (startingCall) return;
     setStartingCall(true);
 
-    const other = getOtherParticipant(activeChannel);
+    const other = getOtherParticipant(channelToCall);
     const targetUserId = other?.id;
-    const recipientDisplayName = other?.name || activeChannel.data?.name || 'Participant';
+    const recipientDisplayName = other?.name || channelToCall.data?.name || 'Participant';
 
     if (!targetUserId) {
       showToast?.({
@@ -612,8 +798,9 @@ export function StudoraChat({
       return;
     }
 
+    let call;
     try {
-      if (activeChannel.data?.booking_id) {
+      if (channelToCall.data?.booking_id) {
         if (billingLoading) throw new Error('Checking your tutoring access. Please try again in a moment.');
         if (!canAccess('VIDEO_TUTORING')) {
           throw new Error('Live tutoring calls require the Video Tutoring plan entitlement.');
@@ -623,7 +810,7 @@ export function StudoraChat({
         const { data: booking, error: bookingError } = await supabase
           .from('tutor_bookings')
           .select('id, student_id, tutor_id, status, payment_status')
-          .eq('id', activeChannel.data.booking_id)
+          .eq('id', channelToCall.data.booking_id)
           .maybeSingle();
         if (bookingError) throw new Error('Unable to verify this tutoring booking. Please try again later.');
         const isParticipant = booking?.student_id === currentUserId || booking?.tutor_id === currentUserId;
@@ -648,7 +835,7 @@ export function StudoraChat({
       const rawCallId = `call-${activeChannel.id || 'direct'}-${uniqueCallId}`;
       const callId = rawCallId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 
-      const call = videoClient.call('default', callId);
+      call = videoClient.call('default', callId);
       await call.getOrCreate({
         ring: true,
         data: {
@@ -657,7 +844,7 @@ export function StudoraChat({
             { user_id: targetUserId, role: 'call_member' },
           ],
           custom: {
-            channelId: activeChannel.id,
+            channelId: channelToCall.id,
             callType: type,
             startedBy: currentUserId,
           },
@@ -673,6 +860,7 @@ export function StudoraChat({
       setActiveCall(call);
       setActiveCallType(type);
       setActiveCallRecipientName(recipientDisplayName);
+      setActiveCallRecipientImage(other?.image || null);
       setShowCallModal(true);
 
       showToast?.({
@@ -682,6 +870,9 @@ export function StudoraChat({
       });
     } catch (callErr) {
       console.error('[StudoraChat] Failed to initiate call:', callErr);
+      if (call) {
+        try { await call.endCall(); } catch (endError) { console.warn('[chat] Could not clean up failed call:', endError); }
+      }
       showToast?.({
         type: 'error',
         title: 'Call Error',
@@ -692,33 +883,41 @@ export function StudoraChat({
     }
   };
 
+  const handleCallBack = async (_callRecord, details) => {
+    if (!chatClient || !details?.channelId) return;
+    try {
+      const matches = await chatClient.queryChannels({
+        type: 'messaging',
+        id: { $eq: details.channelId },
+        members: { $in: [currentUserId] },
+      }, [], { watch: true, state: true, presence: true, limit: 1 });
+      const channel = matches[0];
+      if (!channel) throw new Error('The original conversation is no longer available to this account.');
+      setChannels((previous) => [channel, ...previous.filter((item) => item.id !== channel.id)]);
+      setActiveChannel(channel);
+      setIsMobileThreadOpen(true);
+      await startStreamCall(details.callType === 'audio' ? 'audio' : 'video', channel);
+    } catch (err) {
+      showToast?.({ type: 'error', title: 'Call back unavailable', message: err.message || 'Could not reopen the conversation for this call.' });
+    }
+  };
+
   const handleVoiceCallClick = () => startStreamCall('audio');
 
   const handleVideoCallClick = () => startStreamCall('video');
 
-  const handleCallModalClose = async () => {
+  const handleCallModalClose = () => {
     setShowCallModal(false);
-    if (activeCall) {
-      try {
-        await activeCall.leave();
-      } catch (e) {}
-      setActiveCall(null);
-    }
+    setActiveCall(null);
+    window.setTimeout(loadCallHistory, 700);
   };
 
   // ── 8. Loading state ───────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="bg-surface dark:bg-navy-900 border border-border dark:border-navy-800 rounded-card p-12 shadow-tactile-surface flex flex-col items-center justify-center space-y-4 m-auto max-w-md w-full">
-        <Loader2 className="w-8 h-8 text-academic animate-spin" />
-        <div className="text-center">
-          <h3 className="text-sm font-bold text-ink dark:text-navy-100 font-sans">
-            Connecting to Studora Chat
-          </h3>
-          <p className="text-xs text-muted dark:text-navy-400 mt-1">
-            Establishing authenticated real-time stream…
-          </p>
-        </div>
+      <div className="studora-chat-loading" role="status" aria-live="polite">
+        <div className="studora-chat-loading-sidebar"><span /><span /><span /><span /></div>
+        <div className="studora-chat-loading-main"><Loader2 className="animate-spin" size={24} /><strong>Connecting your messages</strong><span>Securely opening your conversations…</span></div>
       </div>
     );
   }
@@ -726,25 +925,13 @@ export function StudoraChat({
   // ── 9. Error state ─────────────────────────────────────────────────────────
   if (error) {
     return (
-      <div className="bg-surface dark:bg-navy-900 border border-border dark:border-navy-800 rounded-card p-8 shadow-tactile-surface text-center space-y-4 max-w-xl mx-auto my-auto w-full">
-        <div className="w-12 h-12 rounded-2xl bg-academic-50 dark:bg-academic-950/60 border border-academic-200 dark:border-academic-800 flex items-center justify-center mx-auto text-academic">
-          <WifiOff className="w-6 h-6" />
-        </div>
-        <div>
-          <h3 className="text-base font-bold text-ink dark:text-navy-100">
-            Chat Connection Unavailable
-          </h3>
-          <p className="text-xs text-muted dark:text-navy-400 mt-1 leading-relaxed">{error}</p>
-        </div>
-        <div className="flex items-center justify-center gap-3 pt-2">
-          <Button variant="academic" size="sm" icon={RefreshCw} onClick={initChat}>
-            Retry Connection
-          </Button>
-          {onNavigate && (
-            <Button variant="ghost" size="sm" onClick={() => onNavigate('dashboard')}>
-              Back to Overview
-            </Button>
-          )}
+      <div className="studora-chat-error" role="alert">
+        <span className="studora-chat-error-icon"><WifiOff size={23} /></span>
+        <h2>Messages can’t connect right now</h2>
+        <p>{error}</p>
+        <div className="studora-chat-error-actions">
+          <Button variant="academic" size="sm" icon={RefreshCw} onClick={initChat}>Retry connection</Button>
+          {onNavigate && <Button variant="ghost" size="sm" onClick={() => onNavigate('dashboard')}>Back to overview</Button>}
         </div>
       </div>
     );
@@ -756,21 +943,44 @@ export function StudoraChat({
       client={chatClient}
       theme={isDark ? 'str-chat__theme-dark' : 'str-chat__theme-light'}
     >
-      {/* Shell: two-panel layout on desktop, single-panel stack on mobile */}
-      <div className="relative bg-white dark:bg-navy-900 border-0 md:border md:border-border/60 dark:md:border-navy-800 rounded-none md:rounded-2xl shadow-none md:shadow-[0_1px_3px_0_rgba(17,24,39,0.06),0_4px_12px_0_rgba(17,24,39,0.04)] overflow-hidden flex flex-col md:flex-row flex-1 min-h-0 h-full transition-colors duration-150">
+      <div className="studora-communications">
+        <header className="studora-communications-toolbar">
+          <div className="studora-communications-title">
+            <p className="studora-eyebrow">STUDORA COMMUNICATIONS</p>
+            <h1>{activeView === 'calls' ? 'Calls' : 'Messages'}</h1>
+          </div>
+          <nav className="studora-communications-tabs" aria-label="Messages and calls">
+            <button type="button" aria-current={activeView === 'messages' ? 'page' : undefined}
+              className={activeView === 'messages' ? 'is-active' : ''}
+              onClick={() => { setActiveView('messages'); onNavigate?.('messages'); }}>
+              <MessageSquare size={16} /> Messages
+            </button>
+            <button type="button" aria-current={activeView === 'calls' ? 'page' : undefined}
+              className={activeView === 'calls' ? 'is-active' : ''}
+              onClick={() => { setActiveView('calls'); onNavigate?.('calls'); }}>
+              <PhoneCall size={16} /> Calls
+            </button>
+          </nav>
+          <div className={`studora-connection-status is-${connectionStatus}`} role="status" aria-live="polite">
+            {connectionStatus === 'online' ? <Wifi size={14} /> : <WifiOff size={14} />}
+            <span>{connectionStatus === 'online' ? 'Connected' : connectionStatus === 'offline' ? 'Offline' : 'Reconnecting'}</span>
+          </div>
+        </header>
+
+        {/* Stream remains the source of truth for messages, typing, receipts and attachments. */}
+        <div className={`studora-messages-shell ${activeView === 'calls' ? 'is-hidden' : ''}`}>
 
         {/* ── LEFT: Conversation Sidebar ──────────────────────────────────── */}
         <div
-          className={`w-full md:w-[300px] lg:w-[320px] border-r border-border/60 dark:border-navy-800 flex flex-col h-full min-h-0 bg-white dark:bg-navy-900 shrink-0 ${
-            isMobileThreadOpen ? 'hidden md:flex' : 'flex'
-          }`}
+          className={`studora-conversation-sidebar ${isMobileThreadOpen ? 'is-mobile-hidden' : ''}`}
         >
           {/* Sidebar Header */}
-          <div className="px-4 py-4 border-b border-border/60 dark:border-navy-800/80 bg-white dark:bg-navy-900 shrink-0">
-            <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-base font-bold text-ink dark:text-navy-100 tracking-tight">
-                Messages
-              </h2>
+          <div className="studora-conversation-sidebar-header">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h2 className="text-lg font-bold text-ink dark:text-white tracking-tight">Inbox</h2>
+                <p className="mt-0.5 text-xs text-muted dark:text-navy-400">Your conversations</p>
+              </div>
 
               <div className="flex items-center gap-1.5">
                 <button
@@ -778,7 +988,7 @@ export function StudoraChat({
                     setShowFindPeople(false);
                     setShowNewChatModal(true);
                   }}
-                  className="w-8 h-8 flex items-center justify-center rounded-full text-muted dark:text-navy-300 hover:text-academic hover:bg-academic-50 dark:hover:bg-academic-950/60 border border-border/60 dark:border-navy-700/60 hover:border-academic/30 transition-all"
+                  className="studora-icon-button"
                   title="New message"
                   aria-label="Start a new chat"
                 >
@@ -787,7 +997,7 @@ export function StudoraChat({
 
                 <button
                   onClick={initChat}
-                  className="w-8 h-8 flex items-center justify-center rounded-full text-muted dark:text-navy-300 hover:text-ink dark:hover:text-white hover:bg-canvas dark:hover:bg-navy-800 border border-border/60 dark:border-navy-700/60 transition-all"
+                  className="studora-icon-button"
                   title="Refresh conversations"
                   aria-label="Refresh conversations"
                 >
@@ -804,7 +1014,7 @@ export function StudoraChat({
                 placeholder="Search conversations..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 text-xs bg-canvas/80 dark:bg-navy-950 border border-border/50 dark:border-navy-800 rounded-full text-ink dark:text-white placeholder:text-muted/50 dark:placeholder:text-navy-500 focus:outline-none focus:border-academic/50 focus:ring-2 focus:ring-academic/10 transition-all"
+                className="studora-conversation-search"
               />
               {searchQuery && (
                 <button
@@ -820,17 +1030,17 @@ export function StudoraChat({
           </div>
 
           {/* Conversation List */}
-          <div className="flex-1 overflow-y-auto overscroll-contain">
+          <div className="studora-conversation-list">
             {filteredChannels.length === 0 ? (
-              <div className="p-8 text-center space-y-3 mt-4">
-                <div className="w-12 h-12 rounded-full bg-canvas dark:bg-navy-800 flex items-center justify-center mx-auto text-muted dark:text-navy-400">
+              <div className="studora-list-empty">
+                <div className="studora-list-empty-icon">
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-semibold text-ink dark:text-navy-200">
+                  <p className="text-sm font-semibold text-ink dark:text-navy-100">
                     {searchQuery ? 'No results found' : 'No conversations yet'}
                   </p>
-                  <p className="text-[11px] text-muted dark:text-navy-400 mt-1 max-w-xs mx-auto leading-relaxed">
+                  <p className="text-xs text-muted dark:text-navy-400 mt-1 max-w-xs mx-auto leading-relaxed">
                     {searchQuery
                       ? 'Try a different search or find someone new.'
                       : 'Start a conversation with a tutor or peer student.'}
@@ -839,7 +1049,7 @@ export function StudoraChat({
                 {!searchQuery && (
                   <button
                     onClick={() => setShowNewChatModal(true)}
-                    className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-academic bg-academic-50 dark:bg-academic-950 hover:bg-academic-100 dark:hover:bg-academic-900 rounded-full border border-academic-200/60 dark:border-academic-800 transition-colors"
+                    className="studora-primary-button mt-2"
                   >
                     <Users className="w-3.5 h-3.5" />
                     Find people
@@ -855,8 +1065,10 @@ export function StudoraChat({
                   const lastMsg = ch.state?.messages?.[ch.state.messages.length - 1];
                   const isGroupChannel = ch.data?.member_count > 2 || ch.data?.type === 'group';
                   const isOnline = other?.online === true;
-                  const displayName = other?.name || ch.data?.name || 'Direct Conversation';
-                  const memberCount = isGroupChannel ? ch.data?.member_count : null;
+                  const displayName = isGroupChannel
+                    ? ch.data?.name || 'Study group'
+                    : other?.name || ch.data?.name || 'Direct conversation';
+                  const preview = lastMsg?.text || (lastMsg?.attachments?.length ? 'Attachment' : '');
 
                   return (
                     <button
@@ -865,15 +1077,12 @@ export function StudoraChat({
                         setActiveChannel(ch);
                         setIsMobileThreadOpen(true);
                       }}
-                      className={`w-full text-left px-4 py-3 flex items-center gap-3 transition-all relative ${
-                        isActive
-                          ? 'bg-academic-50/70 dark:bg-academic-950/40'
-                          : 'hover:bg-canvas/80 dark:hover:bg-navy-800/50'
-                      }`}
+                      aria-current={isActive ? 'true' : undefined}
+                      className={`studora-conversation-row ${isActive ? 'is-active' : ''}`}
                     >
                       {/* Active indicator */}
                       {isActive && (
-                        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-8 bg-academic rounded-r-full" />
+                        <span className="studora-conversation-active-mark" />
                       )}
 
                       {/* Avatar with online dot */}
@@ -884,7 +1093,7 @@ export function StudoraChat({
                           size="md"
                         />
                         {isOnline && (
-                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white dark:border-navy-900" />
+                          <span className="studora-online-indicator" aria-label="Online" />
                         )}
                       </div>
 
@@ -892,11 +1101,8 @@ export function StudoraChat({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2 mb-0.5">
                           <p
-                            className={`text-sm truncate ${
-                              unreadCount > 0
-                                ? 'font-bold text-ink dark:text-white'
-                                : 'font-semibold text-ink dark:text-navy-100'
-                            }`}
+                            className={`studora-conversation-name truncate ${unreadCount > 0 ? 'font-bold' : 'font-semibold'}`}
+                            title={displayName}
                           >
                             {displayName}
                           </p>
@@ -915,34 +1121,18 @@ export function StudoraChat({
 
                         <div className="flex items-center justify-between gap-2">
                           <p
-                            className={`text-[11px] truncate leading-snug ${
-                              unreadCount > 0
-                                ? 'font-medium text-ink/80 dark:text-navy-200'
-                                : 'text-muted/70 dark:text-navy-400'
-                            }`}
+                            className={`studora-conversation-preview truncate ${unreadCount > 0 ? 'font-medium' : ''}`}
                           >
-                            {memberCount
-                              ? `${memberCount} members`
-                              : lastMsg
-                                ? (lastMsg.text || '📎 Attachment')
-                                : isOnline
-                                  ? 'Online'
-                                  : 'No messages yet'}
+                            {preview || (isGroupChannel ? `${ch.data?.member_count || 'Group'} members` : isOnline ? 'Online' : 'No messages yet')}
                           </p>
 
                           {unreadCount > 0 && (
-                            <span className="shrink-0 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-academic text-white text-[10px] font-bold">
+                            <span className="studora-unread-badge">
                               {unreadCount > 99 ? '99+' : unreadCount}
                             </span>
                           )}
                         </div>
 
-                        {/* Keep latest-message context visible for group and direct conversations. */}
-                        {lastMsg && unreadCount === 0 && (
-                          <p className="text-[10px] text-muted/60 dark:text-navy-500 truncate mt-0.5">
-                            {lastMsg.text || '📎 Attachment'}
-                          </p>
-                        )}
                       </div>
                     </button>
                   );
@@ -952,10 +1142,10 @@ export function StudoraChat({
           </div>
 
           {/* Find People footer button */}
-          <div className="px-4 py-3 border-t border-border/60 dark:border-navy-800 bg-white dark:bg-navy-900 shrink-0">
+          <div className="studora-conversation-sidebar-footer">
             <button
               onClick={() => setShowNewChatModal(true)}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-academic bg-academic-50 dark:bg-academic-950/70 hover:bg-academic-100 dark:hover:bg-academic-950 border border-academic-200/60 dark:border-academic-800/60 rounded-full transition-colors"
+              className="studora-new-conversation-button"
             >
               <Plus className="w-3.5 h-3.5" />
               New conversation
@@ -965,9 +1155,7 @@ export function StudoraChat({
 
         {/* ── RIGHT: Stream-native conversation panel ──────────────────────── */}
         <div
-          className={`flex-1 flex flex-col h-full min-h-0 bg-[#FAFBF8] dark:bg-navy-900 transition-colors ${
-            !isMobileThreadOpen ? 'hidden md:flex' : 'flex'
-          }`}
+          className={`studora-conversation-panel ${!isMobileThreadOpen ? 'is-mobile-hidden' : ''}`}
         >
           {activeChannel ? (
             <Channel channel={activeChannel}>
@@ -1002,21 +1190,21 @@ export function StudoraChat({
             </Channel>
           ) : (
             /* Empty state: no conversation selected */
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-academic-50 dark:bg-academic-950/60 border border-academic-200/60 dark:border-academic-800 flex items-center justify-center text-academic">
+            <div className="studora-message-empty">
+              <div className="studora-message-empty-icon">
                 <MessageSquare className="w-7 h-7" />
               </div>
               <div className="max-w-sm">
-                <h3 className="text-base font-bold text-ink dark:text-navy-100">
-                  Select a Conversation
+                <h3 className="text-lg font-bold text-ink dark:text-white">
+                  Your next conversation starts here
                 </h3>
-                <p className="text-xs text-muted dark:text-navy-400 mt-1.5 leading-relaxed">
-                  Choose an existing chat from the left panel, or start a new conversation with a tutor or peer.
+                <p className="text-sm text-muted dark:text-navy-400 mt-2 leading-relaxed">
+                  Select a conversation or find a student or tutor to message.
                 </p>
               </div>
               <button
                 onClick={() => setShowNewChatModal(true)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-academic hover:bg-academic-700 rounded-full shadow-sm transition-colors"
+                className="studora-primary-button"
               >
                 <Plus className="w-4 h-4" />
                 Start New Chat
@@ -1166,13 +1354,27 @@ export function StudoraChat({
           </div>
         )}
 
-        {/* ── Stream Video Calling Modal (separate from Chat) ──────────────── */}
+        </div>
+
+        {activeView === 'calls' && (
+          <CallsDashboard
+            calls={callHistory}
+            loading={callHistoryLoading}
+            error={callHistoryError}
+            currentUserId={currentUserId}
+            onRefresh={loadCallHistory}
+            onCallBack={handleCallBack}
+            onOpenMessages={() => { setActiveView('messages'); onNavigate?.('messages'); }}
+          />
+        )}
+
         {showCallModal && activeCall && streamVideoClient && (
           <StudoraCallModal
             isOpen={showCallModal}
             call={activeCall}
             callType={activeCallType}
             recipientName={activeCallRecipientName}
+            recipientImage={activeCallRecipientImage}
             onClose={handleCallModalClose}
           />
         )}
