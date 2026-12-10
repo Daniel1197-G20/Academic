@@ -30,6 +30,7 @@ import {
 import { Button, Input, Badge, Modal, Avatar, PageHeader, Tabs } from '../../components/ui';
 import { api } from '../../services/api/client';
 import { safeStorage, supabase } from '../../lib/supabase/client';
+import { EmailPreferencesPanel } from '../../components/notifications/EmailPreferencesPanel';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { SubscriptionSettingsSection } from '../billing/SubscriptionSettingsSection';
 
@@ -810,6 +811,8 @@ export function ProfilePage({
               </button>
             </div>
           </div>
+
+          <EmailPreferencesPanel userId={userProfile?.id || userProfile?.user_id} />
 
           {/* Account Privacy & Security Controls */}
           <div className="glass-panel rounded-2xl p-6 shadow-sm space-y-4">

@@ -245,31 +245,11 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const handleBookingResponse = async (bookingId, action) => {
     setRespondingBookingId(bookingId);
     try {
-      // First try RPC if available
-      let handled = false;
-      try {
-        const { error: rpcErr } = await supabase.rpc('tutor_respond_booking', {
-          p_booking_id: bookingId,
-          p_action: action,
-        });
-        if (!rpcErr) handled = true;
-      } catch (e) {
-        // Fallback to updating tutor_bookings directly
-      }
-
-      if (!handled) {
-        const newStatus = action === 'accept' ? 'confirmed' : 'cancelled';
-        const { error: updateErr } = await supabase
-          .from('tutor_bookings')
-          .update({
-            status: newStatus,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', bookingId)
-          .eq('tutor_id', tutorId);
-
-        if (updateErr) throw new Error(updateErr.message);
-      }
+      const { error: rpcErr } = await supabase.rpc('tutor_respond_booking', {
+        p_booking_id: bookingId,
+        p_action: action,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
 
       showToast?.({
         type: 'success',
@@ -310,14 +290,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
 
       const resData = await res.json();
       if (!res.ok) {
-        // If endpoint fails (e.g. unpaid session), fallback to updating booking status if permitted
-        const { error: bkErr } = await supabase
-          .from('tutor_bookings')
-          .update({ status: 'completed', updated_at: new Date().toISOString() })
-          .eq('id', bookingId)
-          .eq('tutor_id', tutorId);
-
-        if (bkErr) throw new Error(resData.error || bkErr.message);
+        throw new Error(resData.error || 'Failed to complete booking session.');
       }
 
       showToast?.({

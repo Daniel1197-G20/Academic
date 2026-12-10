@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'studora-static-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = [
   '/offline.html',
   '/manifest.webmanifest',
@@ -16,6 +16,23 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(APP_SHELL);
+    // The worker is registered after the first page has loaded. Discover the
+    // current Vite entry bundles during installation so the first controlled
+    // visit can also start offline. Lazy chunks are cached as they are used.
+    try {
+      const shellResponse = await fetch('/', { cache: 'no-store' });
+      if (shellResponse.ok) {
+        const markup = await shellResponse.text();
+        const assets = [...markup.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)]
+          .map((match) => match[1]);
+        await Promise.all(assets.map(async (asset) => {
+          try {
+            const response = await fetch(asset, { cache: 'no-store' });
+            if (response.ok && response.type === 'basic') await cache.put(asset, response);
+          } catch { /* One optional bundle must not prevent worker installation. */ }
+        }));
+      }
+    } catch { /* Offline fallback and icons remain available if shell fetch fails. */ }
     // First install can activate immediately; updates wait for the user.
     if (!self.registration.active) await self.skipWaiting();
   })());

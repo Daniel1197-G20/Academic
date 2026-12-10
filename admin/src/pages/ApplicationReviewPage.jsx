@@ -262,33 +262,19 @@ export function ApplicationReviewPage() {
     try {
       const { data: sessData } = await supabase.auth.getSession();
       const token = sessData?.session?.access_token;
-      if (token && app?.profiles) {
-        // Resolve applicant email
-        let targetEmail = null;
-        if (app.user_id) {
-          const { data: userData } = await supabase
-            .from('users')
-            .select('email')
-            .eq('id', app.user_id)
-            .maybeSingle();
-          targetEmail = userData?.email;
-        }
-
-        if (targetEmail) {
-          fetch('/api/admin/tutor-applications/notify', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              email: targetEmail,
-              applicantName: app.profiles.full_name || 'Applicant',
-              decision: modal,
-              reason: reason || null
-            })
-          }).catch(mailErr => console.error('Failed to dispatch tutor decision email:', mailErr));
-        }
+      if (token && app?.id) {
+        fetch('/api/admin/tutor-applications/notify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            decision: modal,
+            reason: reason || null,
+            applicationId: app.id
+          })
+        }).catch(mailErr => console.error('Failed to dispatch tutor decision email:', mailErr));
       }
     } catch (e) {
       // Non-blocking for UI state

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StreamCall,
   StreamTheme,
@@ -39,10 +39,35 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const participantCount = useParticipantCount();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [callDuration, setCallDuration] = useState(0);
+  const callStartedAt = useRef(null);
   const isJoined = callingState === CallingState.JOINED;
   const isRinging = callingState === CallingState.RINGING;
   const isJoining = callingState === CallingState.JOINING;
   const isLeft = callingState === CallingState.LEFT;
+
+  useEffect(() => {
+    callStartedAt.current = null;
+    setCallDuration(0);
+  }, [call]);
+
+  useEffect(() => {
+    if (isLeft) return undefined;
+    if (!isJoined && !callStartedAt.current) {
+      setCallDuration(0);
+      return undefined;
+    }
+
+    if (isJoined && !callStartedAt.current) callStartedAt.current = Date.now();
+    const updateDuration = () => {
+      if (callStartedAt.current) setCallDuration(Math.floor((Date.now() - callStartedAt.current) / 1000));
+    };
+    updateDuration();
+    const timer = window.setInterval(updateDuration, 1000);
+    return () => window.clearInterval(timer);
+  }, [isJoined, callingState]);
+
+  const durationLabel = `${String(Math.floor(callDuration / 60)).padStart(2, '0')}:${String(callDuration % 60).padStart(2, '0')}`;
 
   // Track mic and camera toggling
   const isMicMuted = micState?.status === 'disabled';
@@ -98,10 +123,11 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
       {/* Header bar */}
       <div className="flex items-center justify-between px-4 py-3 bg-slate-900/80 backdrop-blur-md border-b border-white/10 z-10 shrink-0">
         <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+          <div className={`w-2.5 h-2.5 rounded-full ${isJoined ? 'bg-emerald-500' : 'bg-amber-400'}`} />
           <span className="text-xs font-semibold text-slate-200">
             {callType === 'audio' ? 'Voice Call' : 'Video Call'} • {recipientName}
           </span>
+          {isJoined && <span className="text-[10px] font-mono text-slate-300">{durationLabel}</span>}
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-mono">
             {callingState.toUpperCase()}
           </span>
@@ -147,7 +173,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
         {isJoining && (
           <div className="flex flex-col items-center justify-center space-y-3">
             <Loader2 className="w-8 h-8 text-academic animate-spin" />
-            <p className="text-xs text-slate-300">Connecting to secure encrypted media room…</p>
+            <p className="text-xs text-slate-300">Connecting to the call…</p>
           </div>
         )}
 

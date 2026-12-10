@@ -128,7 +128,9 @@ export function verifySessionToken(token) {
   if (parts.length !== 3) return null;
   const [header, body, signature] = parts;
   const expectedSig = crypto.createHmac('sha256', secret).update(`${header}.${body}`).digest('base64url');
-  if (signature !== expectedSig) return null;
+  const sigBuf = Buffer.from(signature);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
   
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
@@ -217,7 +219,9 @@ export async function getAuthenticatedUser(req) {
           try {
             const [h, b, s] = parts;
             const expected = crypto.createHmac('sha256', process.env.SUPABASE_JWT_SECRET).update(`${h}.${b}`).digest('base64url');
-            if (s === expected) {
+            const sBuf = Buffer.from(s);
+            const expBuf = Buffer.from(expected);
+            if (sBuf.length === expBuf.length && crypto.timingSafeEqual(sBuf, expBuf)) {
               const nowSec = Math.floor(Date.now() / 1000);
               if (unverifiedPayload.exp && nowSec > unverifiedPayload.exp) {
                 return null; // Expired
@@ -238,6 +242,32 @@ export async function getAuthenticatedUser(req) {
         const supabaseEmail = ((verifiedUser ? verifiedUser.email : verifiedClaims.email) || '').toLowerCase().trim();
         const userMetadata = verifiedUser ? verifiedUser.user_metadata : (verifiedClaims.user_metadata || {});
 
+        // Resolve authoritative role from Supabase public.profiles (never from JWT claims)
+        let authoritativeRole = null;
+        try {
+          const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+          const profileClient = serviceKey && supabaseUrl
+            ? createSupabaseClient(supabaseUrl, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
+            : (supabaseUrl && supabaseAnonKey
+              ? createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+                  global: { headers: { Authorization: `Bearer ${token}` } },
+                  auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
+                })
+              : null);
+          if (profileClient) {
+            const { data: sbProfile } = await profileClient
+              .from('profiles')
+              .select('role')
+              .eq('id', supabaseUserId)
+              .maybeSingle();
+            if (sbProfile?.role) {
+              authoritativeRole = String(sbProfile.role).toLowerCase();
+            }
+          }
+        } catch (roleErr) {
+          // Non-blocking: fall back to local DB or 'student'
+        }
+
         // Lookup in local database
         const res = await db.query(
           `SELECT id, firebase_uid, email, role FROM users WHERE id = $1 OR email = $2;`,
@@ -246,16 +276,21 @@ export async function getAuthenticatedUser(req) {
 
         if (res.rows.length > 0) {
           const u = res.rows[0];
-          return { userId: u.id, supabaseUid: supabaseUserId, email: u.email, role: u.role || 'student' };
+          const resolvedRole = authoritativeRole || u.role || 'student';
+          if (authoritativeRole && u.role !== authoritativeRole) {
+            await db.query(`UPDATE users SET role = $1 WHERE id = $2;`, [authoritativeRole, u.id]).catch(() => {});
+          }
+          return { userId: u.id, supabaseUid: supabaseUserId, email: u.email, role: resolvedRole };
         }
 
         // Bridge newly authenticated Supabase user into local PGlite to support existing API endpoints
         const displayName = userMetadata?.full_name || userMetadata?.fullName || supabaseEmail.split('@')[0] || 'Student';
+        const resolvedRole = authoritativeRole || 'student';
         await db.query(`
           INSERT INTO users (id, email, display_name, role, status)
-          VALUES ($1, $2, $3, 'student', 'active')
+          VALUES ($1, $2, $3, $4, 'active')
           ON CONFLICT (id) DO NOTHING;
-        `, [supabaseUserId, supabaseEmail || `${supabaseUserId}@studora.local`, displayName]);
+        `, [supabaseUserId, supabaseEmail || `${supabaseUserId}@studora.local`, displayName, resolvedRole]);
 
         await db.query(`
           INSERT INTO profiles (user_id, full_name, institution, department, academic_level, bio, academic_interests, study_preferences, is_public)
@@ -275,63 +310,52 @@ export async function getAuthenticatedUser(req) {
           ON CONFLICT (user_id) DO NOTHING;
         `, [supabaseUserId]);
 
-        return { userId: supabaseUserId, supabaseUid: supabaseUserId, email: supabaseEmail, role: 'student' };
+        return { userId: supabaseUserId, supabaseUid: supabaseUserId, email: supabaseEmail, role: resolvedRole };
       }
     }
   } catch (sbErr) {
-    // If not a valid Supabase token, fall through to Firebase and legacy checks
+    // If not a valid Supabase token, fall through to legacy checks
   }
 
-  // 2. Try Firebase ID Token verification
-  try {
-    const fbPayload = await verifyFirebaseIdToken(token);
-    if (fbPayload && fbPayload.uid) {
-      // Lookup in PostgreSQL users table
-      const res = await db.query(
-        `SELECT id, firebase_uid, email, role FROM users WHERE firebase_uid = $1 OR email = $2;`,
-        [fbPayload.uid, fbPayload.email ? fbPayload.email.toLowerCase().trim() : '']
-      );
-
-      if (res.rows.length > 0) {
-        const u = res.rows[0];
-        if (!u.firebase_uid) {
-          await db.query(`UPDATE users SET firebase_uid = $1 WHERE id = $2;`, [fbPayload.uid, u.id]);
+  // 2. Firebase ID Token verification (strictly disabled unless explicitly opted in; never trusts JWT role or auto-provisions)
+  if (process.env.ALLOW_FIREBASE_AUTH === 'true') {
+    try {
+      const fbPayload = await verifyFirebaseIdToken(token);
+      if (fbPayload && fbPayload.uid) {
+        const res = await db.query(
+          `SELECT id, firebase_uid, email, role FROM users WHERE firebase_uid = $1;`,
+          [fbPayload.uid]
+        );
+        if (res.rows.length > 0) {
+          const u = res.rows[0];
+          return { userId: u.id, firebaseUid: fbPayload.uid, email: u.email, role: u.role || 'student' };
         }
-        return { userId: u.id, firebaseUid: fbPayload.uid, email: u.email, role: u.role };
       }
-
-      // Auto-provision user record and profile for newly registered Firebase user
-      const newUserId = 'usr_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
-      await db.query(`
-        INSERT INTO users (id, firebase_uid, email, role)
-        VALUES ($1, $2, $3, $4);
-      `, [newUserId, fbPayload.uid, fbPayload.email ? fbPayload.email.toLowerCase().trim() : `${fbPayload.uid}@academicplatform.local`, fbPayload.role || 'STUDENT']);
-
-      await db.query(`
-        INSERT INTO profiles (user_id, full_name, institution, department, academic_level, bio, academic_interests, study_preferences, is_public)
-        VALUES ($1, $2, 'General Academy', 'General Studies', 'Year 1', 'Student on Academic Platform', '[]', '[]', true);
-      `, [newUserId, fbPayload.email ? fbPayload.email.split('@')[0] : 'Student']);
-
-      await db.query(`
-        INSERT INTO user_settings (user_id, selected_scale)
-        VALUES ($1, '5.0');
-      `, [newUserId]);
-
-      return { userId: newUserId, firebaseUid: fbPayload.uid, email: fbPayload.email, role: fbPayload.role || 'STUDENT' };
+    } catch (fbErr) {
+      // Invalid or disabled Firebase token
     }
-  } catch (fbErr) {
-    // If not a Firebase token or verification error, fallback to legacy token
   }
 
-  // 2. Fallback to Legacy HMAC Session Token verification (Transition Window)
+  // 3. Fallback to Legacy HMAC Session Token verification (requires APP_SECRET)
   const legacyPayload = verifySessionToken(token);
   if (legacyPayload && legacyPayload.userId) {
     try {
-      const uRes = await db.query(`SELECT firebase_uid FROM users WHERE id = $1;`, [legacyPayload.userId]);
-      if (uRes.rows.length > 0 && uRes.rows[0].firebase_uid) {
-        legacyPayload.firebaseUid = uRes.rows[0].firebase_uid;
+      const uRes = await db.query(`SELECT id, firebase_uid, email, role FROM users WHERE id = $1;`, [legacyPayload.userId]);
+      if (uRes.rows.length > 0) {
+        const u = uRes.rows[0];
+        return {
+          ...legacyPayload,
+          email: u.email || legacyPayload.email,
+          role: u.role || 'student',
+          ...(u.firebase_uid ? { firebaseUid: u.firebase_uid } : {})
+        };
       }
-    } catch (e) {}
+      if (process.env.NODE_ENV === 'production') {
+        return null;
+      }
+    } catch (e) {
+      if (process.env.NODE_ENV === 'production') return null;
+    }
     return legacyPayload;
   }
 
@@ -508,15 +532,6 @@ export async function handleApiRequest(req, res) {
 
       // Initialize email preferences with unsubscribe token
       await getOrCreateEmailPreferences(userId, email.toLowerCase().trim());
-
-      // Send branded welcome email asynchronously without blocking registration response
-      sendStudentWelcomeEmail({
-        email: email.toLowerCase().trim(),
-        firstName: fullName.trim().split(' ')[0],
-        userId
-      }).catch(err => {
-        console.error('[AuthRegister] Failed to send welcome email:', err.message);
-      });
 
       const token = createSessionToken({ userId, email: email.toLowerCase().trim(), role: 'STUDENT' });
       return sendJson(res, 201, {
@@ -1655,10 +1670,14 @@ export async function handleApiRequest(req, res) {
 
       const { prompt } = await parseJsonBody(req);
       if (!prompt) return sendJson(res, 400, { error: 'Prompt is required.' });
+      if (prompt.trim().length > 8000) return sendJson(res, 413, { error: 'NEXA messages must be 8,000 characters or fewer.' });
 
       try {
-        const usage = await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
         const aiResult = await generateAiTutorResponse([{ role: 'user', content: prompt }]);
+        const nexaClient = createNexaUserClient(req, authUser);
+        const usage = nexaClient
+          ? await consumeNexaUsage(nexaClient)
+          : await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
         return sendJson(res, 200, {
           success: true,
           answer: aiResult.answer,
@@ -1805,6 +1824,11 @@ export async function handleApiRequest(req, res) {
               res.write(`data: ${JSON.stringify({ type: 'token', token })}\n\n`);
             }
           },
+          onComplete: (fullContent) => {
+            if (!streamClientDisconnected && !res.writableEnded) {
+              res.write(`data: ${JSON.stringify({ type: 'complete', fullContent })}\n\n`);
+            }
+          },
         } : null);
         if (streamClientDisconnected) return;
         const fullAnswer = aiResult.answer;
@@ -1941,8 +1965,18 @@ export async function handleApiRequest(req, res) {
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
 
       const convId = pathname.replace('/api/ai/conversations/', '');
-      await db.query(`DELETE FROM ai_chat_conversations WHERE id = $1 AND user_id = $2;`, [convId, authUser.userId]);
-      return sendJson(res, 200, { success: true });
+      try {
+        const nexaClient = createNexaUserClient(req, authUser);
+        if (nexaClient) {
+          assertSupabaseResult(await nexaClient.from('ai_chat_conversations').delete()
+            .eq('id', convId).eq('user_id', authUser.supabaseUid).select('id'), 'delete conversation');
+        } else {
+          await db.query(`DELETE FROM ai_chat_conversations WHERE id = $1 AND user_id = $2;`, [convId, authUser.userId]);
+        }
+        return sendJson(res, 200, { success: true });
+      } catch (err) {
+        return sendJson(res, err.statusCode || 503, { error: err.message, code: err.code });
+      }
     }
 
     if (pathname === '/api/prep/start' && method === 'POST') {
@@ -2027,7 +2061,9 @@ export async function handleApiRequest(req, res) {
       if (!reference) return sendJson(res, 400, { error: 'Payment reference is required.' });
 
       try {
-        const result = await verifyAndConfirmTutorPayment(reference);
+        const result = await verifyAndConfirmTutorPayment(reference, {
+          expectedUserId: authUser.supabaseUid || authUser.userId
+        });
 
         // Send booking notification emails asynchronously if confirmed
         if (result && result.booking) {
@@ -2043,7 +2079,10 @@ export async function handleApiRequest(req, res) {
             tutorEmail,
             tutorName,
             subject: b.subject,
-            bookingTime: b.slot_time
+            bookingTime: b.slot_time,
+            bookingId: b.id,
+            studentUserId: b.student_id,
+            tutorUserId: b.tutor_id
           }).catch(mailErr => {
             console.error('[BookingVerify] Failed to dispatch booking emails:', mailErr.message);
           });
@@ -2178,6 +2217,88 @@ export async function handleApiRequest(req, res) {
       }
     }
 
+    // POST /api/email/welcome — send the account's role-specific welcome once.
+    if (pathname === '/api/email/welcome' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser?.userId || !authUser.email) return sendJson(res, 401, { error: 'Authenticated recipient required.' });
+      try {
+        const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+        const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
+        const client = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+          global: { headers: { Authorization: req.headers.authorization || '' } },
+          auth: { autoRefreshToken: false, persistSession: false }
+        });
+        const { data: profile } = await client.from('profiles').select('full_name, role').eq('id', authUser.userId).maybeSingle();
+        const firstName = (profile?.full_name || authUser.email.split('@')[0]).split(' ')[0];
+        const role = String(profile?.role || authUser.role || 'student').toLowerCase();
+        const sendWelcome = role === 'admin'
+          ? sendAdminWelcomeEmail
+          : role === 'tutor' ? sendTutorWelcomeEmail : sendStudentWelcomeEmail;
+        const result = await sendWelcome({ email: authUser.email, firstName, userId: authUser.userId });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 500, { error: 'Welcome email could not be queued.' });
+      }
+    }
+
+    // Keep the legacy Node/PGlite sender's preference mirror aligned with the
+    // authenticated preference row saved by the Supabase UI.
+    if (pathname === '/api/email/preferences/sync' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser?.userId) return sendJson(res, 401, { error: 'Authenticated user required.' });
+      const { key, value } = await parseJsonBody(req);
+      const allowedKeys = new Set([
+        'promotional_opt_in', 'academic_digest_opt_in', 'booking_notifications_opt_in',
+        'payment_notifications_opt_in', 'tutor_updates_opt_in', 'general_announcements_opt_in'
+      ]);
+      if (!allowedKeys.has(key) || typeof value !== 'boolean') {
+        return sendJson(res, 400, { error: 'Invalid email preference update.' });
+      }
+      try {
+        await getOrCreateEmailPreferences(authUser.userId, authUser.email);
+        await db.query(
+          `UPDATE user_email_preferences SET ${key} = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2;`,
+          [value, authUser.userId]
+        );
+        return sendJson(res, 200, { success: true });
+      } catch (err) {
+        return sendJson(res, 500, { error: 'Could not synchronize the email preference.' });
+      }
+    }
+
+    // Send the received template only after the authenticated user's submitted row exists.
+    if (pathname === '/api/tutors/applications/notify-received' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser?.userId || !authUser.email) return sendJson(res, 401, { error: 'Authenticated applicant required.' });
+      const { applicationId } = await parseJsonBody(req);
+      if (!applicationId) return sendJson(res, 400, { error: 'Application ID is required.' });
+      try {
+        const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+        const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
+        const client = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+          global: { headers: { Authorization: req.headers.authorization || '' } },
+          auth: { autoRefreshToken: false, persistSession: false }
+        });
+        const { data: application, error } = await client.from('tutor_applications')
+          .select('id, user_id, status').eq('id', applicationId).eq('user_id', authUser.userId).maybeSingle();
+        if (error || !application || !['submitted', 'pending_review'].includes(application.status)) {
+          return sendJson(res, 404, { error: 'Submitted application not found for this account.' });
+        }
+        const profile = await db.query('SELECT full_name FROM profiles WHERE user_id = $1 LIMIT 1;', [authUser.userId]);
+        const result = await sendTutorApplicationStatusEmail({
+          email: authUser.email,
+          applicantName: profile.rows[0]?.full_name || 'Applicant',
+          decision: 'received',
+          userId: authUser.userId,
+          applicationId: application.id
+        });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        console.error('[TutorApplication] Received email dispatch failed:', err.message);
+        return sendJson(res, 500, { error: 'Application email could not be queued.' });
+      }
+    }
+
     // GET /api/email/unsubscribe — user one-click unsubscribe endpoint
     if (pathname === '/api/email/unsubscribe' && method === 'GET') {
       const token = url.searchParams.get('token');
@@ -2186,12 +2307,24 @@ export async function handleApiRequest(req, res) {
       }
 
       try {
-        await db.query(
+        const localUpdate = await db.query(
           `UPDATE user_email_preferences 
            SET promotional_opt_in = false, unsubscribed_at = CURRENT_TIMESTAMP
-           WHERE unsubscribe_token = $1 OR user_id = $1;`,
+           WHERE unsubscribe_token = $1 RETURNING user_id;`,
           [token]
         );
+        const userId = localUpdate.rows[0]?.user_id;
+        if (!userId) return sendJson(res, 400, { error: 'Invalid unsubscribe token.' });
+        if (userId && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+          const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+          const adminClient = createSupabaseClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+            auth: { autoRefreshToken: false, persistSession: false }
+          });
+          const { error: syncError } = await adminClient.from('user_email_preferences')
+            .update({ promotional_opt_in: false, unsubscribed_at: new Date().toISOString() })
+            .eq('user_id', userId);
+          if (syncError) throw syncError;
+        }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return res.end(`
           <!DOCTYPE html>
@@ -2201,7 +2334,7 @@ export async function handleApiRequest(req, res) {
               <h1 style="color: #176B4D;">Preferences Updated</h1>
               <p>You have successfully unsubscribed from Studora promotional emails.</p>
               <p style="font-size: 13px; color: #667085;">You will still receive critical account security and booking notifications.</p>
-              <a href="https://studora.app" style="color: #176B4D; font-weight: bold;">Return to Studora</a>
+              <a href="https://studora.online" style="color: #176B4D; font-weight: bold;">Return to Studora</a>
             </body>
           </html>
         `);
@@ -2217,17 +2350,46 @@ export async function handleApiRequest(req, res) {
         return sendJson(res, 403, { error: 'Forbidden. Administrator authorization required.' });
       }
 
-      const { email, applicantName, decision, reason } = await parseJsonBody(req);
-      if (!email || !decision) {
-        return sendJson(res, 400, { error: 'Applicant email and decision are required.' });
+      const { decision, reason, applicationId } = await parseJsonBody(req);
+      if (!applicationId || !['approve', 'reject', 'approved', 'rejected'].includes(decision)) {
+        return sendJson(res, 400, { error: 'Application ID and a valid decision are required.' });
       }
 
       try {
+        const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+        const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
+        const client = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+          global: { headers: { Authorization: req.headers.authorization || '' } },
+          auth: { autoRefreshToken: false, persistSession: false }
+        });
+        const { data: application, error: appError } = await client.from('tutor_applications')
+          .select('id, user_id, status').eq('id', applicationId).maybeSingle();
+        const expectedStatus = ['approve', 'approved'].includes(decision) ? 'approved' : 'rejected';
+        if (appError || !application || application.status !== expectedStatus) {
+          return sendJson(res, 409, { error: 'Email decision does not match the saved application status.' });
+        }
+        const recipient = await db.query('SELECT u.email, p.full_name FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 LIMIT 1;', [application.user_id]);
+        let recipientEmail = recipient.rows[0]?.email || null;
+        let applicantName = recipient.rows[0]?.full_name || 'Applicant';
+        if (!recipientEmail && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+          const adminClient = createSupabaseClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+            auth: { autoRefreshToken: false, persistSession: false }
+          });
+          const [{ data: authRecord }, { data: profileRecord }] = await Promise.all([
+            adminClient.auth.admin.getUserById(application.user_id),
+            adminClient.from('profiles').select('full_name').eq('id', application.user_id).maybeSingle()
+          ]);
+          recipientEmail = authRecord?.user?.email || null;
+          applicantName = profileRecord?.full_name || applicantName;
+        }
+        if (!recipientEmail) return sendJson(res, 503, { error: 'Application recipient could not be resolved; configure server-side Supabase admin access.' });
         const result = await sendTutorApplicationStatusEmail({
-          email,
+          email: recipientEmail,
           applicantName,
           decision,
-          reason
+          reason,
+          userId: application.user_id,
+          applicationId: application.id
         });
         return sendJson(res, 200, result);
       } catch (err) {
@@ -2289,7 +2451,8 @@ export async function handleApiRequest(req, res) {
 
       // Pre-calculate audience count
       const isPromotional = campaignType === 'promotional';
-      const recipients = await resolveCampaignAudience(targetAudience, isPromotional);
+      const preferenceKey = campaignType === 'general_announcement' ? 'general_announcements_opt_in' : null;
+      const recipients = await resolveCampaignAudience(targetAudience, isPromotional, preferenceKey);
 
       const id = crypto.randomUUID();
       const insertRes = await db.query(
@@ -2543,54 +2706,67 @@ export async function handleApiRequest(req, res) {
 
       // Case 1: Channel requested for a confirmed booking
       if (bookingId) {
+        // ASVS V2.3 (Business Logic Security): never turn a failed booking lookup into a caller-chosen booking conversation.
         const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
         const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
-        let booking = null;
-        if (supabaseUrl && (supabaseServiceKey || supabaseAnonKey)) {
-          try {
-            const client = createSupabaseClient(supabaseUrl, supabaseServiceKey || supabaseAnonKey, {
-              auth: { autoRefreshToken: false, persistSession: false }
-            });
-            const { data, error } = await client
-              .from('tutor_bookings')
-              .select('id, student_id, tutor_id, subject, status, payment_status')
-              .eq('id', bookingId)
-              .maybeSingle();
-            if (!error && data) {
-              booking = data;
-            }
-          } catch (e) {
-            // fallback if supabase unavailable
-          }
+        if (!supabaseUrl || !(supabaseServiceKey || supabaseAnonKey)) {
+          return sendJson(res, 503, {
+            error: 'Booking verification is unavailable. Please try again later.',
+            code: 'BOOKING_VERIFICATION_UNAVAILABLE'
+          });
         }
 
-        if (booking) {
-          // Authorize: Current user MUST be either the student or the tutor for this booking
-          const isStudent = booking.student_id === currentUserId;
-          const isTutor = booking.tutor_id === currentUserId;
-          if (!isStudent && !isTutor) {
-            return sendJson(res, 403, {
-              error: 'Forbidden: You are not an authorized participant for this booking.',
-              code: 'FORBIDDEN_BOOKING_PARTICIPANT'
-            });
+        let bookingResult;
+        try {
+          const bookingClientOptions = {
+            auth: { autoRefreshToken: false, persistSession: false }
+          };
+          if (!supabaseServiceKey && req.headers.authorization?.startsWith('Bearer ')) {
+            // Use the verified caller's JWT so booking SELECT is evaluated by participant RLS.
+            bookingClientOptions.global = { headers: { Authorization: req.headers.authorization } };
           }
-
-          participantA = booking.student_id;
-          participantB = booking.tutor_id;
-          conversationSubject = booking.subject;
-        } else {
-          // If no remote booking record found (or in test environment), validate targetUserId
-          if (!targetUserId) {
-            return sendJson(res, 404, {
-              error: 'Booking not found or recipientId/tutorId required.',
-              code: 'BOOKING_NOT_FOUND'
-            });
-          }
-          participantA = currentUserId;
-          participantB = targetUserId;
+          const client = createSupabaseClient(supabaseUrl, supabaseServiceKey || supabaseAnonKey, bookingClientOptions);
+          bookingResult = await client
+            .from('tutor_bookings')
+            .select('id, student_id, tutor_id, subject, status, payment_status')
+            .eq('id', bookingId)
+            .maybeSingle();
+        } catch (error) {
+          return sendJson(res, 503, {
+            error: 'Booking verification is unavailable. Please try again later.',
+            code: 'BOOKING_VERIFICATION_UNAVAILABLE'
+          });
         }
+
+        if (bookingResult?.error) {
+          return sendJson(res, 503, {
+            error: 'Booking verification is unavailable. Please try again later.',
+            code: 'BOOKING_VERIFICATION_UNAVAILABLE'
+          });
+        }
+        const booking = bookingResult?.data;
+        if (!booking) {
+          return sendJson(res, 404, {
+            error: 'Booking not found.',
+            code: 'BOOKING_NOT_FOUND'
+          });
+        }
+
+        // A booking channel is created only from the persisted booking participants.
+        const isStudent = booking.student_id === currentUserId;
+        const isTutor = booking.tutor_id === currentUserId;
+        if (!isStudent && !isTutor) {
+          return sendJson(res, 403, {
+            error: 'Forbidden: You are not an authorized participant for this booking.',
+            code: 'FORBIDDEN_BOOKING_PARTICIPANT'
+          });
+        }
+
+        participantA = booking.student_id;
+        participantB = booking.tutor_id;
+        conversationSubject = booking.subject;
       } else {
         // Case 2: App-wide direct user-to-user messaging or pre-booking enquiry
         if (!targetUserId) {
@@ -2601,6 +2777,50 @@ export async function handleApiRequest(req, res) {
         }
         participantA = currentUserId;
         participantB = targetUserId;
+
+        // ASVS V4.1 (Generic Web Service Security): only discoverable profiles may be added to a new direct channel.
+        const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+        const profileKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+          || process.env.SUPABASE_ANON_KEY
+          || process.env.VITE_SUPABASE_ANON_KEY;
+        try {
+          let isPublic = false;
+          if (supabaseUrl && profileKey) {
+            const client = createSupabaseClient(supabaseUrl, profileKey, {
+              auth: { autoRefreshToken: false, persistSession: false }
+            });
+            const { data, error } = await client
+              .from('profiles')
+              .select('id, is_public')
+              .eq('id', targetUserId)
+              .maybeSingle();
+            if (error) {
+              return sendJson(res, 503, {
+                error: 'Recipient access could not be verified. Please try again later.',
+                code: 'RECIPIENT_VERIFICATION_UNAVAILABLE'
+              });
+            }
+            isPublic = data?.is_public === true;
+          } else {
+            const profileResult = await db.query(
+              'SELECT is_public FROM profiles WHERE user_id = $1 LIMIT 1;',
+              [targetUserId]
+            );
+            isPublic = profileResult.rows[0]?.is_public === true;
+          }
+
+          if (!isPublic) {
+            return sendJson(res, 404, {
+              error: 'Recipient not found or unavailable for new conversations.',
+              code: 'RECIPIENT_NOT_AVAILABLE'
+            });
+          }
+        } catch (profileErr) {
+          return sendJson(res, 503, {
+            error: 'Recipient access could not be verified. Please try again later.',
+            code: 'RECIPIENT_VERIFICATION_UNAVAILABLE'
+          });
+        }
       }
 
       if (participantA === participantB) {

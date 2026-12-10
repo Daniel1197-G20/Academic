@@ -14,14 +14,33 @@ import crypto from 'crypto';
 
 const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'studora-a';
 
-// For local testing and development without live Google networks,
-// we support a cryptographic mock token generator and validator.
-const MOCK_FIREBASE_SECRET = process.env.FIREBASE_MOCK_SECRET || 'firebase-dev-mock-secret-studora-2026';
+// Mock Firebase tokens are strictly opt-in for isolated test environments only
+// and NEVER fall back to a hardcoded secret in source control.
+const MOCK_FIREBASE_SECRET = process.env.FIREBASE_MOCK_SECRET || null;
+
+function isMockFirebaseEnabled() {
+  return (
+    process.env.NODE_ENV === 'test' &&
+    process.env.USE_FIREBASE_MOCK === 'true' &&
+    Boolean(MOCK_FIREBASE_SECRET)
+  );
+}
+
+function timingSafeEqualBase64Url(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 /**
  * Generates a mock Firebase ID token for local testing and CI/CD pipelines
  */
-export function createMockFirebaseToken({ uid, email, role = 'student', expSeconds = 3600 }) {
+export function createMockFirebaseToken({ uid, email, expSeconds = 3600 }) {
+  if (!isMockFirebaseEnabled()) {
+    throw new Error('Mock Firebase token generation is disabled outside test mode.');
+  }
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid: 'mock-firebase-key' })).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
   const payload = Buffer.from(JSON.stringify({
@@ -32,7 +51,6 @@ export function createMockFirebaseToken({ uid, email, role = 'student', expSecon
     user_id: uid,
     email: email.toLowerCase().trim(),
     email_verified: true,
-    role,
     iat: now,
     exp: now + expSeconds,
     firebase: {
@@ -95,26 +113,20 @@ export async function verifyFirebaseIdToken(token) {
   }
 
   // Signature check:
-  // In dev / test environment with mock tokens:
-  if (header.kid === 'mock-firebase-key' || process.env.NODE_ENV === 'test' || process.env.USE_FIREBASE_MOCK === 'true') {
+  // Only allow mock HS256 verification in explicit test mode with an injected secret.
+  // Never verify production tokens with a mock/HMAC secret.
+  if (isMockFirebaseEnabled() && header.kid === 'mock-firebase-key' && header.alg === 'HS256') {
     const expectedSig = crypto.createHmac('sha256', MOCK_FIREBASE_SECRET).update(`${headerB64}.${payloadB64}`).digest('base64url');
-    if (signature !== expectedSig) {
+    if (!timingSafeEqualBase64Url(signature, expectedSig)) {
       throw new Error('Invalid token cryptographic signature (signature mismatch)');
     }
   } else {
-    // In live production, Google public certs are retrieved via JWKS
-    // Example: https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com
-    // For now, if no live Google connection, verify development signature
-    const expectedSig = crypto.createHmac('sha256', MOCK_FIREBASE_SECRET).update(`${headerB64}.${payloadB64}`).digest('base64url');
-    if (signature !== expectedSig) {
-      throw new Error('Invalid Firebase token signature');
-    }
+    throw new Error('Firebase ID token verification is not enabled or lacks valid RS256 JWKS verification');
   }
 
   return {
     uid: payload.sub,
     email: payload.email,
-    emailVerified: Boolean(payload.email_verified),
-    role: (payload.role || 'student').toLowerCase()
+    emailVerified: Boolean(payload.email_verified)
   };
 }

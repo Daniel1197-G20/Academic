@@ -389,7 +389,7 @@ export function DashboardPage({
   }).format(new Date());
 
   return (
-    <div className="w-full space-y-5 pb-6 md:pb-12">
+    <div className="dashboard-motion w-full space-y-5 pb-6 md:pb-12">
       <section className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-academic dark:text-[#9FD0B5]">{dashboardDate}</p>

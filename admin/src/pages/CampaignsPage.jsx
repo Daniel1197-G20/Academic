@@ -410,7 +410,7 @@ export function CampaignsPage() {
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-tight ${
                           log.status === 'delivered'
                             ? 'bg-emerald-100 text-emerald-800'
-                            : log.status === 'sent'
+                            : ['sent', 'delayed', 'pending'].includes(log.status)
                             ? 'bg-blue-100 text-blue-800'
                             : 'bg-rose-100 text-rose-800'
                         }`}>

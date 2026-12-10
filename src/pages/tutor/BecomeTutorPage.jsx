@@ -16,6 +16,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { supabase } from '../../lib/supabase/client';
 import {
   GraduationCap,
   BookOpen,
@@ -364,6 +365,14 @@ function OnboardingWizard({ subjects, onComplete, onCancel, showToast }) {
       try {
         await updateApplication(appId, { ...form, current_step: 3 });
         await submitApplication(appId);
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          fetch('/api/tutors/applications/notify-received', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+            body: JSON.stringify({ applicationId: appId })
+          }).catch((mailErr) => console.warn('Tutor application email dispatch notice:', mailErr.message));
+        }
         showToast?.({ type: 'success', title: 'Application Submitted', message: 'Your tutor application has been submitted.' });
         onComplete(appId);
       } catch (err) {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bell, Sun, Moon, Search } from 'lucide-react';
 import { Avatar, StudoraMark } from '../ui';
+import { NotificationCenter } from '../notifications/NotificationCenter';
 
 export function TopHeader({
   userProfile,
@@ -11,15 +12,20 @@ export function TopHeader({
   onOpenPricing,
   onOpenSubscription,
   onOpenNotifications,
+  userId,
+  onNotificationCountChange,
+  onNavigate,
+  showNotifications = true,
   activeTabTitle,
   isDark,
   onToggleDark,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notifCount = Number(unreadNotifications) || 0;
 
   return (
-    <header className="sticky top-0 z-30 px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-5 pb-2.5 sm:pb-3 flex items-center justify-between gap-3 sm:gap-4 pointer-events-auto bg-[#F6F7F3]/80 dark:bg-[#0a1510]/80 backdrop-blur-md transition-colors duration-200">
+    <header className="sticky top-0 z-30 px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-5 pb-2.5 sm:pb-3 flex items-center justify-between gap-3 sm:gap-4 pointer-events-auto bg-transparent">
       {/* Search Input Bar (rounded pill with search icons on both ends) */}
       <div className="flex-1 max-w-lg min-w-0">
         <div className="glass-search-input rounded-full px-3 sm:px-4 py-2 sm:py-2.5 flex items-center gap-2 sm:gap-2.5 transition-all">
@@ -38,12 +44,14 @@ export function TopHeader({
       {/* Right Controls: Notification Bell with Badge & Theme Toggle */}
       <div className="flex items-center gap-3 shrink-0">
         {/* Notification Bell */}
+        {showNotifications && <div className="relative">
         <button
           type="button"
-          onClick={onOpenNotifications}
-          className="relative w-10 h-10 rounded-full glass-icon-btn flex items-center justify-center text-[#111827] dark:text-white transition-all shadow-sm"
+          onClick={() => setNotificationsOpen((open) => !open)}
+          className="relative w-10 h-10 rounded-full glass-icon-btn flex items-center justify-center text-[#111827] dark:text-white transition-all shadow-sm active:scale-[0.96]"
           title="Notifications"
           aria-label="Notifications"
+          aria-expanded={notificationsOpen}
         >
           <Bell className="w-4 h-4" />
           {notifCount > 0 && (
@@ -52,6 +60,8 @@ export function TopHeader({
             </span>
           )}
         </button>
+        <NotificationCenter userId={userId} onCountChange={onNotificationCountChange} onNavigate={onNavigate} open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+        </div>}
 
         {/* Theme Toggle (Moon / Sun) */}
         {onToggleDark && (

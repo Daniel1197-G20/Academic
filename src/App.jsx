@@ -29,6 +29,7 @@ import { BillingProvider } from './context/BillingContext';
 import { FeatureGate } from './components/billing/FeatureGate';
 import { CampusBackground } from './components/ui/CampusBackground';
 import { PWAExperience } from './components/common/PWAExperience';
+import { NotificationCenter } from './components/notifications/NotificationCenter';
 
 // Lazy-loaded routes & heavy pages to code-split bundles
 const AuthPage = React.lazy(() => import('./pages/auth/AuthPage').then(m => ({ default: m.AuthPage })));
@@ -55,6 +56,9 @@ const PracticeDrillRunner = React.lazy(() => import('./components/study/Practice
 // Lazy-load heavy chat widget / GetStream SDK to load strictly after initial page render
 const StudoraChat = React.lazy(() =>
   import('./components/chat/StudoraChat').then(m => ({ default: m.StudoraChat }))
+);
+const StudoraCallPresence = React.lazy(() =>
+  import('./components/chat/StudoraCallPresence').then(m => ({ default: m.StudoraCallPresence }))
 );
 
 const PUBLIC_ROUTES = new Set([
@@ -83,6 +87,7 @@ const PROTECTED_ROUTES = new Set([
   'messages',
   'community',
   'profile',
+  'notifications',
   'settings',
   'settings/subscription',
   'settings-subscription',
@@ -110,6 +115,7 @@ export function normalizeRoute(path) {
   if (clean === 'study') return 'study';
   if (clean === 'tutors') return 'tutors';
   if (clean === 'profile') return 'profile';
+  if (clean === 'notifications') return 'notifications';
   if (clean === 'ai') return 'ai';
   if (clean === 'learning') return 'learning';
   if (clean === 'privacy') return 'privacy';
@@ -158,7 +164,7 @@ function AppContent() {
   // Shell State & Modals
   const [activeTab, setActiveTab] = useState(resolveInitialRoute);
   const [selectedPlanForAuth, setSelectedPlanForAuth] = useState(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [showCookieModal, setShowCookieModal] = useState(false);
   const [activePracticeDrill, setActivePracticeDrill] = useState(null);
   const [assessmentFilterTab, setAssessmentFilterTab] = useState('available'); // 'available' | 'completed'
@@ -451,6 +457,13 @@ function AppContent() {
   useEffect(() => {
     if (currentUser) {
       fetchAllData();
+
+      // Idempotent server-side delivery; failures are logged without blocking sign-in.
+      const activeRole = String(currentUser.role || '').toLowerCase();
+      if (['student', 'tutor', 'admin'].includes(activeRole)) {
+        api.request('/api/email/welcome', { method: 'POST', body: JSON.stringify({}), timeoutMs: 30000 })
+          .catch((err) => console.warn('[Email] Welcome email dispatch notice:', err.message));
+      }
 
       // Initialize Universal Cross-Device Synchronization Hub
       syncEngine.initialize(currentUser.id, {
@@ -750,6 +763,7 @@ function AppContent() {
     ai: 'AI Academic Assistant',
     learning: 'NEXA Learning Workspace',
     profile: 'Student Profile & Settings',
+    notifications: 'Notifications',
     pricing: 'Plans & Feature Entitlements',
     'settings/subscription': 'Subscription & Entitlements',
     'billing-callback': 'Payment Confirmation',
@@ -766,6 +780,9 @@ function AppContent() {
   return (
     <BillingProvider currentUser={currentUser} showToast={addToast}>
       <div className={`app-responsive-shell min-h-[100dvh] flex text-ink antialiased selection:bg-academic-100 selection:text-academic relative ${isDark ? 'dark' : ''}`}>
+        <React.Suspense fallback={null}>
+          <StudoraCallPresence currentUser={currentUser} userProfile={userProfile} showToast={addToast} />
+        </React.Suspense>
         {/* Campus background — visible across overview/dashboard, hidden on focused study, sessions & tutor tools */}
         {activeTab !== 'tutor-dashboard' && activeTab !== 'study' && activeTab !== 'study-session' && !activePracticeDrill && (
           <CampusBackground />
@@ -788,6 +805,7 @@ function AppContent() {
           userProfile={userProfile}
           onLogout={handleLogout}
           unreadMessages={unreadMessages}
+          unreadNotifications={unreadNotifications}
         />
 
         {/* Main Content Workspace */}
@@ -806,17 +824,11 @@ function AppContent() {
               onOpenProfile={() => navigateRoute('profile')}
               onOpenPricing={() => navigateRoute('pricing')}
               onOpenSubscription={() => navigateRoute('settings/subscription')}
-              onOpenNotifications={() => {
-                if (unreadNotifications > 0) {
-                  setUnreadNotifications(0);
-                  syncEngine.broadcastUpdate(SYNC_EVENTS.NOTIFICATION_UPDATED, { unreadCount: 0 });
-                }
-                addToast({
-                  type: 'info',
-                  title: 'Notifications',
-                  message: 'All notifications are caught up.'
-                });
-              }}
+              userId={currentUser?.id}
+              onNotificationCountChange={setUnreadNotifications}
+              onNavigate={navigateRoute}
+              showNotifications={activeTab !== 'notifications'}
+              onOpenNotifications={() => navigateRoute('notifications')}
               activeTabTitle={tabTitles[activeTab] || 'Overview'}
               isDark={isDark}
               onToggleDark={handleToggleDark}
@@ -828,6 +840,7 @@ function AppContent() {
               ? 'relative z-10 p-0 sm:p-3 md:p-5 lg:p-6 max-w-[1520px] flex flex-col min-h-0 h-full'
               : 'relative z-10 p-4 sm:p-6 lg:p-8 max-w-7xl mobile-nav-pb'
             }`}>
+            <div key={activeTab} className="route-transition" data-route={activeTab}>
             <ErrorBoundary key={activeTab} onGoHome={() => navigateRoute('dashboard')}>
               <Suspense fallback={<PageLoader message="Loading Studora..." />}>
                 {(activeTab === 'dashboard' || activeTab === 'overview') && (
@@ -892,6 +905,15 @@ function AppContent() {
                     onNavigatePricing={() => navigateRoute('pricing')}
                     onLogout={handleLogout}
                     showToast={addToast}
+                  />
+                )}
+
+                {activeTab === 'notifications' && (
+                  <NotificationCenter
+                    userId={currentUser?.id}
+                    onCountChange={setUnreadNotifications}
+                    onNavigate={navigateRoute}
+                    fullPage
                   />
                 )}
 
@@ -1267,6 +1289,7 @@ function AppContent() {
                 )}
               </Suspense>
             </ErrorBoundary>
+            </div>
           </main>
 
           {/* Universal Footer - Conditionally excluded on Messages route to give full responsive height */}

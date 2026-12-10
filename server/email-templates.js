@@ -23,6 +23,8 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+const STUDORA_LOGO_URL = 'https://studora.online/icons/studora-192.png';
+
 /**
  * Base layout wrapper wrapping every Studora branded email
  */
@@ -141,17 +143,23 @@ export function renderEmailLayout({
             <td style="background-color: #172033; padding: 24px 32px; border-bottom: 2px solid #176B4D;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td align="left">
-                    <span style="font-size: 22px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.02em; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-                      Studora
-                    </span>
-                    <span style="font-size: 11px; color: #DDEFE5; margin-left: 8px; font-weight: 600; vertical-align: middle; padding: 2px 6px; background-color: rgba(23, 107, 77, 0.4); border-radius: 4px;">
-                      Academic Platform
-                    </span>
+                  <td align="left" valign="middle">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td width="48" height="48" align="center" valign="middle" bgcolor="#DDEFE5" style="width: 48px; height: 48px; background-color: #DDEFE5; border-radius: 10px;">
+                          <img src="${STUDORA_LOGO_URL}" width="38" height="38" border="0" alt="Studora logo" style="display: block; width: 38px; height: 38px; border: 0;" />
+                        </td>
+                        <td valign="middle" style="padding-left: 12px;">
+                          <span style="font-size: 22px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.02em; font-family: Arial, Helvetica, sans-serif;">Studora</span>
+                          <br />
+                          <span style="font-size: 11px; line-height: 16px; color: #DDEFE5; font-weight: 500; font-family: Arial, Helvetica, sans-serif;">Study smarter. Go further.</span>
+                        </td>
+                      </tr>
+                    </table>
                   </td>
                   <td align="right">
-                    <span style="color: #98ACCA; font-size: 11px; font-weight: 500;">
-                      Study smarter. Go further.
+                    <span style="color: #98ACCA; font-size: 11px; font-weight: 500; font-family: Arial, Helvetica, sans-serif;">
+                      Academic Platform
                     </span>
                   </td>
                 </tr>
@@ -175,9 +183,9 @@ export function renderEmailLayout({
               ${recipientEmail ? `<p style="margin: 0 0 8px 0; font-size: 11px; color: #9CA3AF;">This email was sent to <strong style="color: #4B5563;">${escapeHtml(recipientEmail)}</strong>.</p>` : ''}
               
               <p style="margin: 0; font-size: 11px; color: #667085; line-height: 18px;">
-                <a href="https://studora.app/terms" style="color: #667085; text-decoration: underline; font-weight: 500;">Terms</a> • 
-                <a href="https://studora.app/privacy" style="color: #667085; text-decoration: underline; font-weight: 500;">Privacy Policy</a> • 
-                <a href="https://studora.app/support" style="color: #667085; text-decoration: underline; font-weight: 500;">Support</a>
+                <a href="https://studora.online/terms" style="color: #667085; text-decoration: underline; font-weight: 500;">Terms</a> •
+                <a href="https://studora.online/privacy" style="color: #667085; text-decoration: underline; font-weight: 500;">Privacy Policy</a> •
+                <a href="https://studora.online/support" style="color: #667085; text-decoration: underline; font-weight: 500;">Support</a>
                 ${unsubscribeUrl ? ` • <a href="${escapeHtml(unsubscribeUrl)}" style="color: #C24141; text-decoration: underline; font-weight: 600;">Unsubscribe from promotional emails</a>` : ''}
               </p>
               ${isPromotional ? `
@@ -198,7 +206,7 @@ export function renderEmailLayout({
 // 1. WELCOME TEMPLATES
 // -----------------------------------------------------------------------------
 
-export function templateWelcomeStudent({ firstName, destinationUrl = 'https://studora.app/dashboard' }) {
+export function templateWelcomeStudent({ firstName, destinationUrl = 'https://studora.online/dashboard' }) {
   const name = firstName ? escapeHtml(firstName) : 'Student';
   const url = escapeHtml(destinationUrl);
 
@@ -246,7 +254,7 @@ export function templateWelcomeStudent({ firstName, destinationUrl = 'https://st
   };
 }
 
-export function templateWelcomeTutor({ firstName, destinationUrl = 'https://studora.app/tutor-dashboard' }) {
+export function templateWelcomeTutor({ firstName, destinationUrl = 'https://studora.online/tutor-dashboard' }) {
   const name = firstName ? escapeHtml(firstName) : 'Tutor';
   const url = escapeHtml(destinationUrl);
 
@@ -290,7 +298,7 @@ export function templateWelcomeTutor({ firstName, destinationUrl = 'https://stud
   };
 }
 
-export function templateWelcomeAdmin({ firstName, destinationUrl = 'https://studora.app/admin' }) {
+export function templateWelcomeAdmin({ firstName, destinationUrl = 'https://studora.online/admin' }) {
   const name = firstName ? escapeHtml(firstName) : 'Administrator';
   const url = escapeHtml(destinationUrl);
 
@@ -367,7 +375,7 @@ export function templateTutorApplicationReceived({ applicantName }) {
   };
 }
 
-export function templateTutorApplicationApproved({ applicantName, dashboardUrl = 'https://studora.app/tutor-dashboard' }) {
+export function templateTutorApplicationApproved({ applicantName, dashboardUrl = 'https://studora.online/tutor-dashboard' }) {
   const name = applicantName ? escapeHtml(applicantName) : 'Tutor';
   const url = escapeHtml(dashboardUrl);
 
@@ -446,7 +454,7 @@ export function templateBookingConfirmedStudent({
   tutorName,
   subject,
   bookingTime = null,
-  sessionUrl = 'https://studora.app/messages'
+  sessionUrl = 'https://studora.online/messages'
 }) {
   const sName = studentName ? escapeHtml(studentName) : 'Student';
   const tName = tutorName ? escapeHtml(tutorName) : 'your tutor';
@@ -503,7 +511,7 @@ export function templateBookingReceivedTutor({
   studentName,
   subject,
   bookingTime = null,
-  dashboardUrl = 'https://studora.app/tutor-dashboard'
+  dashboardUrl = 'https://studora.online/tutor-dashboard'
 }) {
   const tName = tutorName ? escapeHtml(tutorName) : 'Tutor';
   const sName = studentName ? escapeHtml(studentName) : 'a student';

@@ -292,8 +292,8 @@ export async function initializeBookingPayment(supabaseJwt, {
  * @param {string} reference - Paystack payment reference (must start with STU_)
  * @returns {object} { success, bookingId, status }
  */
-export async function verifyAndConfirmTutorPayment(reference) {
-  if (!reference || !reference.startsWith('STU_')) {
+export async function verifyAndConfirmTutorPayment(reference, { expectedUserId } = {}) {
+  if (!reference || typeof reference !== 'string' || !reference.startsWith('STU_')) {
     const err = new Error('Invalid payment reference format. Must be a Studora session reference.');
     err.statusCode = 400;
     throw err;
@@ -305,6 +305,12 @@ export async function verifyAndConfirmTutorPayment(reference) {
   if (!paystackData.data || paystackData.data.status !== 'success') {
     const err = new Error(`Payment verification failed. Paystack status: ${paystackData.data?.status || 'unknown'}`);
     err.statusCode = 402;
+    throw err;
+  }
+
+  if (paystackData.data.reference && paystackData.data.reference !== reference) {
+    const err = new Error('Paystack transaction reference mismatch.');
+    err.statusCode = 400;
     throw err;
   }
 
@@ -327,6 +333,54 @@ export async function verifyAndConfirmTutorPayment(reference) {
 
   // Confirm in Supabase using service-role (bypasses RLS — only called server-side)
   const client = supabaseAdmin || supabaseAnon;
+
+  // Validate booking, ownership, reference, currency, and amount BEFORE confirming payment
+  const { data: bookingRow, error: bookingLookupError } = await client
+    .from('tutor_bookings')
+    .select('id, student_id, tutor_id, subject, slot_time, payment_status, payment_reference, session_price_kobo, currency')
+    .eq('id', bookingId)
+    .maybeSingle();
+
+  if (bookingLookupError) {
+    const err = new Error(bookingLookupError.message || 'Failed to look up booking');
+    err.statusCode = 500;
+    throw err;
+  }
+
+  if (!bookingRow) {
+    const err = new Error('Booking not found for payment reference.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (expectedUserId && bookingRow.student_id !== expectedUserId) {
+    const err = new Error('Forbidden: booking does not belong to the authenticated user.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (bookingRow.payment_reference && bookingRow.payment_reference !== reference) {
+    const err = new Error('Payment reference does not match the booking record.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const expectedCurrency = (bookingRow.currency || 'NGN').toUpperCase();
+  const paidCurrency = (paystackData.data.currency || '').toUpperCase();
+  if (paidCurrency !== expectedCurrency) {
+    const err = new Error(`Payment currency mismatch: expected ${expectedCurrency}, got ${paidCurrency || 'unknown'}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const expectedAmount = Number(bookingRow.session_price_kobo);
+  const paidAmount = Number(paystackData.data.amount);
+  if (!Number.isFinite(expectedAmount) || expectedAmount <= 0 || !Number.isFinite(paidAmount) || paidAmount < expectedAmount) {
+    const err = new Error('Payment amount does not match the booking session price.');
+    err.statusCode = 400;
+    throw err;
+  }
+
   const { data: result, error } = await client.rpc('confirm_session_payment', {
     p_booking_id:              bookingId,
     p_paystack_transaction_id: paystackTxnId
@@ -338,15 +392,19 @@ export async function verifyAndConfirmTutorPayment(reference) {
     throw err;
   }
 
-  // Idempotently ensure the dedicated GetStream chat channel exists for this confirmed booking
-  if (isStreamConfigured()) {
+  let tutorEmail = null;
+  if (bookingRow?.tutor_id && supabaseAdmin) {
     try {
-      // Query booking details to obtain student_id, tutor_id, subject
-      const { data: bookingRow } = await client
-        .from('tutor_bookings')
-        .select('student_id, tutor_id, subject')
-        .eq('id', bookingId)
-        .maybeSingle();
+      const { data: tutorAuth } = await supabaseAdmin.auth.admin.getUserById(bookingRow.tutor_id);
+      tutorEmail = tutorAuth?.user?.email || null;
+    } catch (lookupErr) {
+      console.warn('[tutor-financial-service] Tutor recipient lookup notice:', lookupErr.message);
+    }
+  }
+
+  // Idempotently ensure the dedicated GetStream chat channel exists for this confirmed booking.
+  if (isStreamConfigured() && bookingRow) {
+    try {
 
       if (bookingRow?.student_id && bookingRow?.tutor_id) {
         await getOrCreateDirectConversation(bookingRow.student_id, bookingRow.tutor_id, {
@@ -365,7 +423,8 @@ export async function verifyAndConfirmTutorPayment(reference) {
     success:    true,
     bookingId,
     status:     'paid',
-    idempotent: result?.idempotent || false
+    idempotent: result?.idempotent || false,
+    booking: bookingRow ? { ...bookingRow, tutor_email: tutorEmail } : null
   };
 }
 

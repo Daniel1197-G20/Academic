@@ -753,6 +753,26 @@ async function runTestSuite() {
   assert(missingTutorRes.status === 400, 'Missing tutorId returns 400 Bad Request');
   assert(missingTutorRes.data.code === 'MISSING_TUTOR_ID', 'Returns code MISSING_TUTOR_ID');
 
+  for (const [id, name, isPublic] of [
+    ['usr_tutor_physics', 'Physics Tutor', true],
+    ['usr_student_peer_maya', 'Maya Peer', true],
+    ['usr_private_profile', 'Private User', false]
+  ]) {
+    await db.query(
+      `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING;`,
+      [id, `${id}@studora.local`, name, id.startsWith('usr_tutor') ? 'tutor' : 'student']
+    );
+    await db.query(
+      `INSERT INTO profiles (user_id, full_name, is_public) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO UPDATE SET is_public = EXCLUDED.is_public;`,
+      [id, name, isPublic]
+    );
+  }
+
+  const privateRecipientRes = await runApi('POST', '/api/stream/conversation', {
+    authorization: `Bearer ${validToken}`
+  }, { recipientId: 'usr_private_profile' });
+  assert(privateRecipientRes.status === 404, 'Private profiles cannot be added to new direct conversations');
+
   // Test 15.4: Authorized direct conversation between student and tutor is created/retrieved
   const validConvRes = await runApi('POST', '/api/stream/conversation', {
     authorization: `Bearer ${validToken}`
@@ -777,7 +797,7 @@ async function runTestSuite() {
   assert(repeatConvRes.status === 200, 'Repeated conversation request returns 200 OK');
   assert(repeatConvRes.data.channelId === validConvRes.data.channelId, 'ChannelId is identical and idempotent across calls');
 
-  // Test 15.6: Booking-based conversation derives channel identifier from booking ID
+  // Test 15.6: A booking channel is never created from a caller-supplied fallback recipient
   const bookingConvRes = await runApi('POST', '/api/stream/conversation', {
     authorization: `Bearer ${validToken}`
   }, {
@@ -785,8 +805,8 @@ async function runTestSuite() {
     tutorId: 'usr_tutor_physics',
     subject: 'Thermodynamics'
   });
-  assert(bookingConvRes.status === 200, 'Booking conversation creates with status 200 OK');
-  assert(bookingConvRes.data.channelId === 'booking_bk_demo_session_101', 'Booking channel derives stable booking_<id> identifier');
+  assert(bookingConvRes.status === 503 || bookingConvRes.status === 404, 'Booking conversation fails closed when the booking cannot be verified');
+  assert(bookingConvRes.data.channelId !== 'booking_bk_demo_session_101', 'Unverified booking never creates a booking channel');
 
   // Test 15.7: Client cannot impersonate participant in conversation body
   const bodySpoofConvRes = await runApi('POST', '/api/stream/conversation', {

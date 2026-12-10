@@ -4,26 +4,25 @@
    ========================================================================== */
 
 :root {
-  /* Light academic-green sidebar; theme state switches these shared tokens. */
-  --glass-sidebar-bg: linear-gradient(180deg, rgba(246, 249, 245, 0.97) 0%, rgba(221, 239, 229, 0.97) 100%);
-  --glass-sidebar-border: rgba(23, 107, 77, 0.14);
-  --glass-sidebar-blur: 18px;
-  --glass-sidebar-text: #172033;
-  --glass-sidebar-muted: #66766D;
+  --glass-sidebar-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.07), transparent 42%), rgba(23, 32, 51, 0.36);
+  --glass-sidebar-border: rgba(255, 255, 255, 0.12);
+  --glass-sidebar-blur: 20px;
+  --glass-sidebar-text: rgba(255, 255, 255, 0.82);
+  --glass-sidebar-muted: rgba(255, 255, 255, 0.56);
   --glass-sidebar-brand-bg: #176B4D;
   --glass-sidebar-brand-border: rgba(23, 107, 77, 0.18);
-  --glass-sidebar-hover-bg: rgba(23, 107, 77, 0.08);
-  --glass-sidebar-hover-text: #104633;
-  --glass-sidebar-icon: #557065;
-  --glass-sidebar-active-bg: #DDEFE5;
-  --glass-sidebar-active-text: #104633;
-  --glass-sidebar-active-shadow: 0 2px 8px rgba(7, 31, 23, 0.10);
+  --glass-sidebar-hover-bg: rgba(255, 255, 255, 0.08);
+  --glass-sidebar-hover-text: #FFFFFF;
+  --glass-sidebar-icon: rgba(255, 255, 255, 0.62);
+  --glass-sidebar-active-bg: rgba(23, 107, 77, 0.32);
+  --glass-sidebar-active-text: #DDEFE5;
+  --glass-sidebar-active-shadow: inset 0 0 0 1px rgba(141, 203, 169, 0.12), 0 2px 8px rgba(0, 0, 0, 0.12);
   --glass-sidebar-badge-bg: #C24141;
   --glass-sidebar-badge-text: #FFFFFF;
-  --glass-sidebar-upgrade-bg: #FDF9F0;
-  --glass-sidebar-upgrade-border: #EBC785;
-  --glass-sidebar-upgrade-text: #583F1B;
-  --glass-sidebar-upgrade-icon: #A97C2B;
+  --glass-sidebar-upgrade-bg: rgba(255, 255, 255, 0.06);
+  --glass-sidebar-upgrade-border: rgba(255, 255, 255, 0.12);
+  --glass-sidebar-upgrade-text: rgba(255, 255, 255, 0.88);
+  --glass-sidebar-upgrade-icon: #D7B86A;
 
   /* Translucent frosted glass panel over campus photograph */
   --glass-panel-bg: rgba(255, 255, 255, 0.72);
@@ -47,8 +46,17 @@
   background: var(--glass-sidebar-bg);
   backdrop-filter: blur(var(--glass-sidebar-blur));
   -webkit-backdrop-filter: blur(var(--glass-sidebar-blur));
-  border-right: 1px solid var(--glass-sidebar-border);
-  box-shadow: 2px 0 16px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--glass-sidebar-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 32px rgba(17, 24, 39, 0.2);
+}
+.glass-sidebar[data-collapsed="true"] {
+  top: max(12px, calc(50dvh - 130px));
+  height: min(221px, calc(100dvh - 24px));
+  margin-block: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-reveal > .glass-nav-item { transition-delay: 0ms !important; }
 }
 
 .glass-sidebar-brand-mark {
@@ -59,6 +67,20 @@
 
 .glass-sidebar-brand-name { color: var(--glass-sidebar-text); }
 .glass-sidebar-muted { color: var(--glass-sidebar-muted); }
+.glass-sidebar-toggle { color: var(--glass-sidebar-icon); }
+.glass-sidebar-toggle:hover { color: #FFFFFF; background: var(--glass-sidebar-hover-bg); }
+.glass-nav-scroll[data-scroll-top="true"][data-scroll-bottom="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+.glass-nav-scroll[data-scroll-top="true"][data-scroll-bottom="false"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px, #000);
+  mask-image: linear-gradient(to bottom, transparent, #000 16px, #000);
+}
+.glass-nav-scroll[data-scroll-top="false"][data-scroll-bottom="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, #000, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, #000, #000 calc(100% - 16px), transparent);
+}
 .glass-nav-indicator {
   background: var(--glass-sidebar-active-bg);
   box-shadow: var(--glass-sidebar-active-shadow);
@@ -76,12 +98,16 @@
 .glass-nav-item.is-active .glass-nav-icon,
 .glass-nav-item:hover .glass-nav-icon { color: currentColor; }
 .glass-nav-item.is-active .glass-nav-icon { transform: scale(1.05); }
+.glass-nav-item.is-active .glass-nav-icon { color: #7DC69D; }
 .glass-sidebar-badge { background: var(--glass-sidebar-badge-bg); color: var(--glass-sidebar-badge-text); }
 .glass-sidebar-upgrade {
   color: var(--glass-sidebar-upgrade-text);
   background: var(--glass-sidebar-upgrade-bg);
   border: 1px solid var(--glass-sidebar-upgrade-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
+.glass-sidebar-upgrade:hover { background: rgba(23, 107, 77, 0.2); border-color: rgba(141, 203, 169, 0.24); }
 .glass-sidebar-upgrade svg { color: var(--glass-sidebar-upgrade-icon); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -237,7 +263,7 @@
 
 /* Dark Theme Adjustments */
 .dark {
-  --glass-sidebar-bg: linear-gradient(180deg, rgba(23, 32, 51, 0.96) 0%, rgba(14, 57, 43, 0.96) 100%);
+  --glass-sidebar-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.07), transparent 42%), rgba(23, 32, 51, 0.36);
   --glass-sidebar-border: rgba(255, 255, 255, 0.08);
   --glass-sidebar-text: rgba(255, 255, 255, 0.82);
   --glass-sidebar-muted: rgba(255, 255, 255, 0.56);
@@ -250,10 +276,10 @@
   --glass-sidebar-active-text: #DDEFE5;
   --glass-sidebar-active-shadow: 0 2px 10px rgba(0, 0, 0, 0.20);
   --glass-sidebar-badge-bg: #C24141;
-  --glass-sidebar-upgrade-bg: rgba(200, 155, 60, 0.18);
-  --glass-sidebar-upgrade-border: rgba(200, 155, 60, 0.42);
-  --glass-sidebar-upgrade-text: #F4DEB3;
-  --glass-sidebar-upgrade-icon: #EBC785;
+  --glass-sidebar-upgrade-bg: rgba(255, 255, 255, 0.06);
+  --glass-sidebar-upgrade-border: rgba(255, 255, 255, 0.12);
+  --glass-sidebar-upgrade-text: rgba(255, 255, 255, 0.88);
+  --glass-sidebar-upgrade-icon: #D7B86A;
 
   --glass-panel-bg: rgba(14, 27, 21, 0.82);
   --glass-panel-border: rgba(255, 255, 255, 0.10);
@@ -269,8 +295,8 @@
 
 .dark .glass-sidebar {
   background: var(--glass-sidebar-bg);
-  border-right-color: var(--glass-sidebar-border);
-  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+  border-color: var(--glass-sidebar-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 32px rgba(0, 0, 0, 0.3);
 }
 
 .dark .glass-search-input {

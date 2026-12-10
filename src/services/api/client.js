@@ -1,4 +1,18 @@
 import { supabase } from '../../lib/supabase/client';
+import { clientConfig } from '../../config/clientConfig';
+
+function safeUUID() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    try {
+      return crypto.randomUUID();
+    } catch (_) {}
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 const TOKEN_KEY = 'academic_platform_token';
 const memoryTokenStore = new Map();
@@ -46,6 +60,65 @@ class ApiClient {
     const { data, error } = await supabase.auth.getSession();
     if (error) throw error;
     return data.session;
+  }
+
+  async streamNexaChat(payload, { signal } = {}) {
+    const session = await this.getSupabaseSession();
+    if (session?.access_token) {
+      return fetch(`${clientConfig.supabase.url}/functions/v1/nexa-ai`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: clientConfig.supabase.anonKey,
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        signal,
+        body: JSON.stringify(payload),
+      });
+    }
+
+    const legacyToken = this.getToken() || localStorage.getItem('academic_platform_token') || localStorage.getItem('token') || '';
+    return fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(legacyToken ? { Authorization: `Bearer ${legacyToken}` } : {}),
+      },
+      signal,
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getNexaConversations() {
+    const session = await this.getSupabaseSession();
+    if (!session?.user?.id) return this.request('/api/ai/conversations');
+    const { data, error } = await supabase.from('ai_chat_conversations')
+      .select('id, title, created_at, updated_at')
+      .eq('user_id', session.user.id)
+      .order('updated_at', { ascending: false });
+    if (error) throw error;
+    return { conversations: data || [] };
+  }
+
+  async getNexaMessages(conversationId) {
+    const session = await this.getSupabaseSession();
+    if (!session?.user?.id) return this.request(`/api/ai/conversations/${conversationId}/messages`);
+    const { data, error } = await supabase.from('ai_chat_messages')
+      .select('id, sender, content, created_at')
+      .eq('conversation_id', conversationId)
+      .eq('user_id', session.user.id)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    return { messages: data || [] };
+  }
+
+  async deleteNexaConversation(conversationId) {
+    const session = await this.getSupabaseSession();
+    if (!session?.user?.id) return this.request(`/api/ai/conversations/${conversationId}`, { method: 'DELETE' });
+    const { data, error } = await supabase.from('ai_chat_conversations')
+      .delete().eq('id', conversationId).eq('user_id', session.user.id).select('id');
+    if (error) throw error;
+    return { success: true, deleted: Boolean(data?.length) };
   }
 
   async request(endpoint, options = {}) {
@@ -286,7 +359,7 @@ class ApiClient {
       if (orderError) throw orderError;
 
       const semester = {
-        id: `sem_${crypto.randomUUID()}`,
+        id: `sem_${safeUUID()}`,
         user_id: userId,
         academic_year: academicYear || 'Year 1',
         semester_name: semesterName || 'First Semester',
@@ -348,7 +421,7 @@ class ApiClient {
       if (!semester) throw new Error('Unauthorized access to semester.');
 
       const course = {
-        id: `crs_${crypto.randomUUID()}`,
+        id: `crs_${safeUUID()}`,
         semester_id: semesterId,
         user_id: userId,
         course_code: courseData.courseCode.toUpperCase().trim(),
@@ -546,14 +619,41 @@ class ApiClient {
 
   // --- Privacy, Consent & Account Management ---
   async recordConsent(consents, context = 'cookie_banner') {
-    return this.request('/api/consent', {
-      method: 'POST',
-      body: JSON.stringify({ consents, context })
-    });
+    const session = await this.getSupabaseSession();
+    if (!session && this.getToken()) {
+      return this.request('/api/consent', {
+        method: 'POST',
+        body: JSON.stringify({ consents, context })
+      });
+    }
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : 'browser';
+    const rows = (Array.isArray(consents) ? consents : [])
+      .filter((item) => item?.type && item?.status)
+      .map((item) => ({
+        id: `c_${safeUUID()}`,
+        user_id: session?.user?.id || null,
+        consent_type: item.type,
+        consent_status: item.status,
+        policy_version: item.version || '1.0',
+        context: context || 'cookie_banner',
+        user_agent: userAgent,
+      }));
+    if (rows.length === 0) throw new Error('Consents array is required.');
+    const { error } = await supabase.from('consent_records').insert(rows);
+    if (error) throw error;
+    return { success: true, recorded: Array.isArray(consents) ? consents.length : rows.length };
   }
 
   async getConsent() {
-    return this.request('/api/consent');
+    const session = await this.getSupabaseSession();
+    if (!session && this.getToken()) return this.request('/api/consent');
+    if (!session?.user?.id) throw new Error('Unauthorized.');
+    const { data, error } = await supabase.from('consent_records')
+      .select('consent_type, consent_status, policy_version, context, created_at')
+      .eq('user_id', session.user.id)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return { records: data || [] };
   }
 
   async exportUserData() {
@@ -709,12 +809,24 @@ class ApiClient {
 
   // --- Real-time Communication (GetStream) ---
   async getStreamToken() {
+    if ((await this.getSupabaseSession())?.user?.id) {
+      const { data, error } = await supabase.functions.invoke('stream', { body: { action: 'token' } });
+      if (error) throw error;
+      return data;
+    }
     return this.request('/api/stream/token', {
       method: 'POST'
     });
   }
 
   async getOrCreateStreamConversation({ tutorId, recipientId, bookingId, subject, channelName } = {}) {
+    if ((await this.getSupabaseSession())?.user?.id) {
+      const { data, error } = await supabase.functions.invoke('stream', {
+        body: { action: 'conversation', tutorId, recipientId, bookingId, subject, channelName }
+      });
+      if (error) throw error;
+      return data;
+    }
     return this.request('/api/stream/conversation', {
       method: 'POST',
       body: JSON.stringify({ tutorId, recipientId, bookingId, subject, channelName })

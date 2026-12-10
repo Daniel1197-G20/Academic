@@ -253,12 +253,24 @@ export async function initializeDatabase() {
       promotional_opt_in BOOLEAN NOT NULL DEFAULT true,
       academic_digest_opt_in BOOLEAN NOT NULL DEFAULT true,
       booking_notifications_opt_in BOOLEAN NOT NULL DEFAULT true,
+      payment_notifications_opt_in BOOLEAN NOT NULL DEFAULT true,
+      tutor_updates_opt_in BOOLEAN NOT NULL DEFAULT true,
+      general_announcements_opt_in BOOLEAN NOT NULL DEFAULT true,
+      in_app_booking_opt_in BOOLEAN NOT NULL DEFAULT true,
+      in_app_payment_opt_in BOOLEAN NOT NULL DEFAULT true,
+      in_app_tutor_opt_in BOOLEAN NOT NULL DEFAULT true,
+      in_app_academic_opt_in BOOLEAN NOT NULL DEFAULT true,
+      in_app_announcements_opt_in BOOLEAN NOT NULL DEFAULT true,
       security_alerts_opt_in BOOLEAN NOT NULL DEFAULT true,
       unsubscribe_token TEXT UNIQUE NOT NULL,
       unsubscribed_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    ALTER TABLE user_email_preferences ADD COLUMN IF NOT EXISTS payment_notifications_opt_in BOOLEAN NOT NULL DEFAULT true;
+    ALTER TABLE user_email_preferences ADD COLUMN IF NOT EXISTS tutor_updates_opt_in BOOLEAN NOT NULL DEFAULT true;
+    ALTER TABLE user_email_preferences ADD COLUMN IF NOT EXISTS general_announcements_opt_in BOOLEAN NOT NULL DEFAULT true;
 
     -- EMAIL SUPPRESSIONS (Bounces, spam complaints, manual exclusions)
     CREATE TABLE IF NOT EXISTS email_suppressions (
@@ -307,6 +319,7 @@ export async function initializeDatabase() {
       template_type TEXT NOT NULL,
       subject TEXT NOT NULL,
       resend_message_id TEXT,
+      idempotency_key TEXT,
       status TEXT NOT NULL DEFAULT 'pending',
       error_message TEXT,
       events_timeline TEXT DEFAULT '[]',
@@ -314,6 +327,16 @@ export async function initializeDatabase() {
       delivered_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    ALTER TABLE email_logs ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_email_logs_idempotency_key
+      ON email_logs (idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS email_webhook_events (
+      event_id TEXT PRIMARY KEY,
+      resend_message_id TEXT,
+      event_type TEXT NOT NULL,
+      received_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
     -- SUBSCRIPTION PLANS (Database-driven pricing and intervals)

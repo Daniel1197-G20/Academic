@@ -63,6 +63,7 @@ import { Avatar, Badge, Button } from '../ui';
 import { rankUserSearchResults } from '../../lib/search/userSearchEngine';
 import { StudoraCallModal } from './StudoraCallModal';
 import { StreamVideo } from '@stream-io/video-react-sdk';
+import { useBilling } from '../../context/BillingContext';
 
 // ─── Relative Time Formatter ──────────────────────────────────────────────────
 function formatRelativeTime(date) {
@@ -105,7 +106,7 @@ function StudoraConversationHeader({
   };
 
   const other = getOtherParticipant();
-  const isOnline = channel?.state?.watcher_count > 1;
+  const isOnline = other?.online === true;
   const isBookingChannel = !!channel?.data?.booking_id;
   const subject = channel?.data?.subject;
   const displayName = other?.name || channel?.data?.name || 'Studora Chat';
@@ -238,6 +239,7 @@ export function StudoraChat({
 
   const searchDebounceRef = useRef(null);
   const currentUserId = userProfile?.id || currentUser?.id || currentUser?.uid;
+  const { canAccess, loading: billingLoading } = useBilling();
 
   // Observe dark-mode class changes on the html element
   useEffect(() => {
@@ -289,7 +291,20 @@ export function StudoraChat({
         const userChannels = await client.queryChannels(filter, sort, {
           watch: true,
           state: true,
+          presence: true,
         });
+
+        // Video stays connected while chat is open so this account can receive rings.
+        try {
+          const videoClient = await getStreamVideoClient({
+            id: userId,
+            name: userProfile?.full_name || currentUser?.displayName || 'Studora User',
+            image: userProfile?.avatar_url || currentUser?.photoURL || '',
+          });
+          if (videoClient) setStreamVideoClient(videoClient);
+        } catch (videoError) {
+          console.warn('[chat] Stream Video unavailable; messaging remains connected:', videoError.message);
+        }
 
         return { client, userChannels };
       })();
@@ -306,19 +321,26 @@ export function StudoraChat({
           setIsMobileThreadOpen(true);
         } else {
           try {
-            const ch = client.channel('messaging', initialChannelId);
-            await ch.watch();
-            setChannels((prev) => [ch, ...prev.filter((c) => c.id !== ch.id)]);
-            setActiveChannel(ch);
-            setIsMobileThreadOpen(true);
+          // ASVS V4.1 (Generic Web Service Security): resolve deep links through a membership-scoped channel query.
+          const matches = await client.queryChannels({
+              type: 'messaging',
+              id: { $eq: initialChannelId },
+              members: { $in: [currentUserId] },
+            }, [], { watch: true, state: true, presence: true, limit: 1 });
+            const authorizedChannel = matches[0];
+            if (authorizedChannel) {
+              setChannels((prev) => [authorizedChannel, ...prev.filter((c) => c.id !== authorizedChannel.id)]);
+              setActiveChannel(authorizedChannel);
+              setIsMobileThreadOpen(true);
+            }
           } catch (e) {
-            console.warn('[chat] Could not watch initialChannelId:', e.message);
+            console.warn('[chat] Could not load authorized initial channel:', e.message);
           }
         }
       } else if (initialRecipientId) {
         const existing = userChannels.find((ch) => {
           const members = Object.values(ch.state?.members || {});
-          return members.some((m) => m.user?.id === initialRecipientId);
+          return members.length === 2 && members.some((m) => m.user?.id === currentUserId) && members.some((m) => m.user?.id === initialRecipientId);
         });
         if (existing) {
           setActiveChannel(existing);
@@ -401,7 +423,8 @@ export function StudoraChat({
   // ── 5. Supabase user directory search ─────────────────────────────────────
   const searchUsersInDatabase = useCallback(
     async (searchTerm = '') => {
-      const normalizedQuery = (searchTerm || '').trim();
+      // ASVS V1.2/V2.2: constrain search input before interpolating it into PostgREST's filter grammar.
+      const normalizedQuery = (searchTerm || '').trim().replace(/[^\p{L}\p{N}\s]/gu, '').slice(0, 80);
       if (normalizedQuery.length < 2) {
         setLoadingDirectory(false);
         setDirectoryError(null);
@@ -510,7 +533,7 @@ export function StudoraChat({
     try {
       const existingChannel = channels.find((ch) => {
         const members = Object.values(ch.state?.members || {});
-        return members.some((m) => m.user?.id === targetUser.id);
+        return members.length === 2 && members.some((m) => m.user?.id === currentUserId) && members.some((m) => m.user?.id === targetUser.id);
       });
 
       if (existingChannel) {
@@ -532,7 +555,7 @@ export function StudoraChat({
 
       if (chatClient) {
         const ch = chatClient.channel('messaging', res.channelId);
-        await ch.watch();
+        await ch.watch({ presence: true });
 
         setChannels((prev) => {
           if (prev.some((c) => c.id === ch.id)) return prev;
@@ -590,6 +613,25 @@ export function StudoraChat({
     }
 
     try {
+      if (activeChannel.data?.booking_id) {
+        if (billingLoading) throw new Error('Checking your tutoring access. Please try again in a moment.');
+        if (!canAccess('VIDEO_TUTORING')) {
+          throw new Error('Live tutoring calls require the Video Tutoring plan entitlement.');
+        }
+
+        // Booking calls require the participant's own persisted, paid and confirmed booking.
+        const { data: booking, error: bookingError } = await supabase
+          .from('tutor_bookings')
+          .select('id, student_id, tutor_id, status, payment_status')
+          .eq('id', activeChannel.data.booking_id)
+          .maybeSingle();
+        if (bookingError) throw new Error('Unable to verify this tutoring booking. Please try again later.');
+        const isParticipant = booking?.student_id === currentUserId || booking?.tutor_id === currentUserId;
+        if (!isParticipant || booking.status !== 'confirmed' || booking.payment_status !== 'paid') {
+          throw new Error('This tutoring call is available only for a paid, confirmed booking.');
+        }
+      }
+
       const videoClient = await getStreamVideoClient({
         id: currentUserId,
         name: userProfile?.full_name || currentUser?.displayName || 'Studora User',
@@ -602,9 +644,8 @@ export function StudoraChat({
 
       setStreamVideoClient(videoClient);
 
-      const rawCallId = activeChannel.id
-        ? `call-${activeChannel.id}`
-        : `call-${Date.now()}`;
+      const uniqueCallId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const rawCallId = `call-${activeChannel.id || 'direct'}-${uniqueCallId}`;
       const callId = rawCallId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 
       const call = videoClient.call('default', callId);
@@ -653,18 +694,7 @@ export function StudoraChat({
 
   const handleVoiceCallClick = () => startStreamCall('audio');
 
-  const handleVideoCallClick = () => {
-    if (activeChannel?.data?.booking_id) {
-      onNavigate?.('dashboard');
-      showToast?.({
-        type: 'info',
-        title: 'Join Live Tutoring Room',
-        message: 'Opening Live Video Tutoring Room for this booked session.',
-      });
-    } else {
-      startStreamCall('video');
-    }
-  };
+  const handleVideoCallClick = () => startStreamCall('video');
 
   const handleCallModalClose = async () => {
     setShowCallModal(false);
@@ -721,7 +751,7 @@ export function StudoraChat({
   }
 
   // ── 10. Main Render ────────────────────────────────────────────────────────
-  return (
+  const chatView = (
     <Chat
       client={chatClient}
       theme={isDark ? 'str-chat__theme-dark' : 'str-chat__theme-light'}
@@ -824,7 +854,7 @@ export function StudoraChat({
                   const unreadCount = ch.countUnread();
                   const lastMsg = ch.state?.messages?.[ch.state.messages.length - 1];
                   const isGroupChannel = ch.data?.member_count > 2 || ch.data?.type === 'group';
-                  const isOnline = ch.state?.watcher_count > 1;
+                  const isOnline = other?.online === true;
                   const displayName = other?.name || ch.data?.name || 'Direct Conversation';
                   const memberCount = isGroupChannel ? ch.data?.member_count : null;
 
@@ -893,10 +923,10 @@ export function StudoraChat({
                           >
                             {memberCount
                               ? `${memberCount} members`
-                              : isOnline
-                                ? 'Online'
-                                : lastMsg
-                                  ? (lastMsg.text || '📎 Attachment')
+                              : lastMsg
+                                ? (lastMsg.text || '📎 Attachment')
+                                : isOnline
+                                  ? 'Online'
                                   : 'No messages yet'}
                           </p>
 
@@ -907,8 +937,8 @@ export function StudoraChat({
                           )}
                         </div>
 
-                        {/* Last message preview for groups (when no unread) */}
-                        {isGroupChannel && lastMsg && unreadCount === 0 && (
+                        {/* Keep latest-message context visible for group and direct conversations. */}
+                        {lastMsg && unreadCount === 0 && (
                           <p className="text-[10px] text-muted/60 dark:text-navy-500 truncate mt-0.5">
                             {lastMsg.text || '📎 Attachment'}
                           </p>
@@ -1138,17 +1168,23 @@ export function StudoraChat({
 
         {/* ── Stream Video Calling Modal (separate from Chat) ──────────────── */}
         {showCallModal && activeCall && streamVideoClient && (
-          <StreamVideo client={streamVideoClient}>
-            <StudoraCallModal
-              isOpen={showCallModal}
-              call={activeCall}
-              callType={activeCallType}
-              recipientName={activeCallRecipientName}
-              onClose={handleCallModalClose}
-            />
-          </StreamVideo>
+          <StudoraCallModal
+            isOpen={showCallModal}
+            call={activeCall}
+            callType={activeCallType}
+            recipientName={activeCallRecipientName}
+            onClose={handleCallModalClose}
+          />
         )}
       </div>
     </Chat>
+  );
+
+  if (!streamVideoClient) return chatView;
+
+  return (
+    <StreamVideo client={streamVideoClient}>
+      {chatView}
+    </StreamVideo>
   );
 }

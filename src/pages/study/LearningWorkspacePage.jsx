@@ -572,46 +572,52 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
   const [fetchingMsgs, setFetchingMsgs] = useState(false);
   const [error, setError] = useState(null);
   const messagesEndRef = useRef(null);
+  const messageLoadRequestRef = useRef(0);
 
   const fetchConversations = useCallback(async () => {
     try {
       const data = await api.request('/api/ai/conversations');
       if (data && data.conversations) {
         setConversations(data.conversations);
-        if (data.conversations.length > 0 && !activeConvId) {
-          setActiveConvId(data.conversations[0].id);
-        }
+        setActiveConvId((current) => current || data.conversations[0]?.id || null);
       }
     } catch (err) {
       console.warn('Failed to load conversations:', err.message);
+      setError('Could not load saved discussions. Try again in a moment.');
     }
-  }, [activeConvId]);
+  }, []);
 
   useEffect(() => {
     fetchConversations();
   }, [fetchConversations]);
 
   const loadMessages = useCallback(async (convId) => {
+    const requestId = ++messageLoadRequestRef.current;
     if (!convId) {
       setMessages([]);
+      setFetchingMsgs(false);
       return;
     }
     setFetchingMsgs(true);
     try {
       const data = await api.request(`/api/ai/conversations/${convId}/messages`);
-      if (data && data.messages) {
+      if (requestId === messageLoadRequestRef.current && data && data.messages) {
         setMessages(data.messages);
       }
     } catch (err) {
-      showToast?.({ type: 'error', title: 'Error', message: 'Failed to load messages.' });
+      if (requestId === messageLoadRequestRef.current) {
+        showToast?.({ type: 'error', title: 'Error', message: 'Failed to load messages.' });
+      }
     } finally {
-      setFetchingMsgs(false);
+      if (requestId === messageLoadRequestRef.current) setFetchingMsgs(false);
     }
   }, [showToast]);
 
   useEffect(() => {
     if (activeConvId) {
       loadMessages(activeConvId);
+    } else {
+      setMessages([]);
     }
   }, [activeConvId, loadMessages]);
 
@@ -648,13 +654,18 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
       });
 
       if (res && res.message) {
-        setMessages(prev => [...prev, res.message]);
+        setMessages((prev) => [
+          ...prev.filter((message) => message.id !== tempUserMsg.id),
+          ...(res.userMessage ? [res.userMessage] : [{ ...tempUserMsg, id: `user_${Date.now()}` }]),
+          res.message,
+        ]);
         if (!activeConvId && res.conversationId) {
           setActiveConvId(res.conversationId);
-          fetchConversations();
         }
+        fetchConversations();
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((message) => message.id !== tempUserMsg.id));
       setError(err.message || 'Failed to get answer from NEXA.');
     } finally {
       setLoading(false);
@@ -756,6 +767,11 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                 </div>
               );
             })
+          )}
+          {error && (
+            <div role="alert" className="mx-auto max-w-lg rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+              {error}
+            </div>
           )}
           {loading && (
             <div className="flex gap-2 items-center text-xs text-muted">

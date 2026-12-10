@@ -433,3 +433,13 @@ entrypoint = "./functions/paystack-webhook/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/paystack-webhook/*.html" ]
+
+[functions.stream]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/stream/index.ts"
+
+[functions.nexa-ai]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/nexa-ai/index.ts"

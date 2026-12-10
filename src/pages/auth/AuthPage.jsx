@@ -473,19 +473,19 @@ export function AuthPage({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#e9eef5] text-slate-800 flex flex-col justify-between relative selection:bg-academic/20 selection:text-academic font-sans">
+    <div className="box-border min-h-[100dvh] w-full min-w-0 bg-[#e9eef5] text-slate-800 flex flex-col justify-between relative overflow-x-clip selection:bg-academic/20 selection:text-academic font-sans">
       {/* Preserve the original soft neumorphic ambient lighting. */}
       <div
         className="absolute top-0 left-0 w-[500px] h-[500px] bg-white/40 rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2"
         aria-hidden="true"
       />
       <div
-        className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-[#b8c5d6]/20 rounded-full blur-3xl pointer-events-none translate-x-1/3 translate-y-1/3"
+        className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-[#b8c5d6]/20 rounded-full blur-3xl pointer-events-none translate-y-1/3"
         aria-hidden="true"
       />
 
       {/* Main Split Layout */}
-      <div className="relative flex-1 flex flex-col lg:flex-row items-center justify-center max-w-7xl mx-auto w-full p-4 sm:p-10 lg:p-14 gap-8 lg:gap-16 my-auto z-10">
+      <div className="relative box-border flex-1 flex flex-col lg:flex-row items-center justify-center max-w-7xl mx-auto w-full min-w-0 p-4 sm:p-10 lg:p-14 gap-8 lg:gap-16 my-auto z-10">
         
         {/* Left Side: Brand & Academic Mission Narrative (Desktop) */}
         <div className="hidden lg:flex lg:w-1/2 flex-col justify-between space-y-8 max-w-xl">
@@ -572,7 +572,7 @@ export function AuthPage({
         </div>
 
         {/* Right Side: Authentication Form Card */}
-        <div className="w-full lg:w-1/2 flex flex-col justify-center items-center">
+        <div className="box-border w-full min-w-0 lg:w-1/2 flex flex-col justify-center items-center">
           {/* Mobile Brand Lockup */}
           <div className="lg:hidden text-center mb-6">
             <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl neu-surface text-academic mb-2 p-3.5 shadow-[6px_6px_14px_#b8c5d6,-6px_-6px_14px_#ffffff]">
@@ -587,7 +587,7 @@ export function AuthPage({
           </div>
 
           {/* Neumorphic Form Slab */}
-          <div className="w-full max-w-md neu-plate p-5 sm:p-8 space-y-6">
+          <div className="box-border w-full min-w-0 max-w-md neu-plate p-5 sm:p-8 space-y-6">
             {/* Top Navigation Row: Back Button */}
             {onBackToLanding && (
               <button

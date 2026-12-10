@@ -119,7 +119,8 @@ export async function generateAiTutorResponse(messages = [], academicContextBrie
   // Fallback engine (Dev/Test mode when no key configured)
   const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
   const fallbackAnswer = generateFallbackAcademicAnswer(lastUserMsg, academicContextBrief);
-  if (streamOptions?.onToken) streamOptions.onToken(fallbackAnswer);
+  if (streamOptions?.onComplete) streamOptions.onComplete(fallbackAnswer);
+  else if (streamOptions?.onToken) streamOptions.onToken(fallbackAnswer);
 
   return {
     answer: fallbackAnswer,

@@ -88,6 +88,49 @@
 }
 
 @layer components {
+  .route-transition {
+    animation: route-enter 240ms cubic-bezier(.2, .8, .2, 1) both;
+  }
+
+  .dashboard-motion > section,
+  .dashboard-motion > section > article {
+    animation: dashboard-card-enter 420ms cubic-bezier(.2, .8, .2, 1) both;
+  }
+
+  .dashboard-motion > section:nth-of-type(1) { animation-delay: 35ms; }
+  .dashboard-motion > section:nth-of-type(2) { animation-delay: 85ms; }
+  .dashboard-motion > section:nth-of-type(3) { animation-delay: 135ms; }
+  .dashboard-motion > section:nth-of-type(4) { animation-delay: 185ms; }
+  .dashboard-motion > section > article:nth-child(2) { animation-delay: 45ms; }
+
+  @keyframes route-enter {
+    from { opacity: 0; transform: translate3d(0, 8px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes dashboard-card-enter {
+    from { opacity: 0; transform: translate3d(0, 10px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  .dashboard-motion .glass-panel,
+  .dashboard-motion .glass-stat {
+    transition: transform 180ms cubic-bezier(.2, .8, .2, 1), box-shadow 180ms cubic-bezier(.2, .8, .2, 1);
+  }
+
+  .dashboard-motion .glass-panel:hover { transform: translateY(-2px); }
+  .dashboard-motion .glass-stat:active { transform: translateY(0) scale(.99); }
+
+  .glass-nav-item:active .glass-nav-icon { transform: scale(.94); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .route-transition,
+    .dashboard-motion > section,
+    .dashboard-motion > section > article { animation: none !important; }
+    .dashboard-motion .glass-panel,
+    .dashboard-motion .glass-stat { transition: none !important; }
+  }
+
   /* LEVEL 1 — SURFACE (content sections, tables, normal panels) */
   .tactile-surface {
     background-color: rgba(255, 255, 255, 0.82);

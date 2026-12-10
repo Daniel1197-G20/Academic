@@ -31,9 +31,9 @@ import {
 // Configuration from verified environment
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || '';
-const REPLY_TO_EMAIL = process.env.RESEND_REPLY_TO || 'support@studora.app';
+const REPLY_TO_EMAIL = process.env.RESEND_REPLY_TO || 'support@studora.online';
 const RESEND_WEBHOOK_SECRET = process.env.RESEND_WEBHOOK_SECRET || '';
-const APP_URL = process.env.APP_URL || 'https://studora.app';
+const APP_URL = process.env.APP_URL || 'https://studora.online';
 
 // Lazy-initialized Resend client
 let resendClient = null;
@@ -60,14 +60,11 @@ export function verifyResendWebhook(rawPayload, headers) {
     throw error;
   }
 
-  const client = getResendClient();
-  if (!client) {
-    const error = new Error('Resend API credentials are not configured.');
-    error.statusCode = 503;
-    throw error;
-  }
+  // Signature verification needs only the webhook signing secret. Sending API
+  // credentials are intentionally not required on this request path.
+  const verifier = new Resend(RESEND_API_KEY || undefined);
 
-  return client.webhooks.verify({
+  return verifier.webhooks.verify({
     payload: rawPayload,
     headers: {
       id: headers['svix-id'],
@@ -120,7 +117,8 @@ export async function isEmailSuppressed(email) {
     );
     return res.rows.length > 0;
   } catch (err) {
-    return false;
+    console.error('[EmailService] Suppression lookup failed; refusing delivery:', err.message);
+    return null;
   }
 }
 
@@ -136,42 +134,72 @@ export async function sendEmail({
   campaignId = null,
   recipientUserId = null,
   isPromotional = false,
-  replyTo = REPLY_TO_EMAIL
+  preferenceKey = null,
+  replyTo = REPLY_TO_EMAIL,
+  idempotencyKey = null
 }) {
   const recipientEmail = (to || '').toLowerCase().trim();
-  if (!recipientEmail) {
-    throw new Error('Recipient email address is required.');
+  if (!recipientEmail) return { success: false, error: 'Recipient email address is required.' };
+  if (recipientEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+    const error = 'Recipient email address is invalid.';
+    const log = await recordEmailLog({
+      campaignId, recipientEmail, recipientUserId, templateType, subject,
+      status: 'failed', errorMessage: error, idempotencyKey
+    });
+    return { success: false, error, logId: log?.id };
+  }
+
+  let retryLog = null;
+  if (idempotencyKey) {
+    const prior = await db.query('SELECT * FROM email_logs WHERE idempotency_key = $1 LIMIT 1;', [idempotencyKey]);
+    if (prior.rows[0] && prior.rows[0].status === 'failed') {
+      const retried = await db.query(`UPDATE email_logs SET status = 'pending', error_message = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *;`, [prior.rows[0].id]);
+      retryLog = retried.rows[0] || null;
+    } else if (prior.rows[0]) {
+      const row = prior.rows[0];
+      return { success: ['sent', 'delivered'].includes(row.status), duplicate: true, messageId: row.resend_message_id, logId: row.id };
+    }
   }
 
   // 1. Check suppression list
-  if (await isEmailSuppressed(recipientEmail)) {
+  const suppression = await isEmailSuppressed(recipientEmail);
+  if (suppression !== false) {
     console.warn(`[EmailService] Skipping send to suppressed address: ${recipientEmail}`);
-    await recordEmailLog({
+    const failure = {
       campaignId,
       recipientEmail,
       recipientUserId,
       templateType,
       subject,
       status: 'failed',
-      errorMessage: 'Recipient email address is on the suppression list.'
-    });
-    return { success: false, suppressed: true, error: 'Recipient address suppressed.' };
+      errorMessage: suppression === null
+        ? 'Suppression lookup failed; delivery was blocked.'
+        : 'Recipient email address is on the suppression list.',
+      idempotencyKey
+    };
+    if (retryLog) await db.query(`UPDATE email_logs SET status = 'failed', error_message = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2;`, [failure.errorMessage, retryLog.id]);
+    else await recordEmailLog(failure);
+    return { success: false, suppressed: suppression === true, error: failure.errorMessage };
   }
 
   // 2. Check promotional opt-in if this email is a promotional campaign
-  if (isPromotional && recipientUserId) {
+  if ((isPromotional || preferenceKey) && recipientUserId) {
     const prefs = await getOrCreateEmailPreferences(recipientUserId, recipientEmail);
-    if (prefs && prefs.promotional_opt_in === false) {
-      console.log(`[EmailService] User ${recipientUserId} has opted out of promotional communications.`);
-      await recordEmailLog({
+    const optedOut = !prefs || (isPromotional && prefs.promotional_opt_in === false) || (preferenceKey && prefs[preferenceKey] === false);
+    if (optedOut) {
+      console.log(`[EmailService] User ${recipientUserId} is not eligible for this optional email.`);
+      const failure = {
         campaignId,
         recipientEmail,
         recipientUserId,
         templateType,
         subject,
         status: 'failed',
-        errorMessage: 'User opted out of promotional communications.'
-      });
+        errorMessage: prefs ? 'User preference disabled this email.' : 'Email preference lookup failed; optional delivery was blocked.',
+        idempotencyKey
+      };
+      if (retryLog) await db.query(`UPDATE email_logs SET status = 'failed', error_message = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2;`, [failure.errorMessage, retryLog.id]);
+      else await recordEmailLog(failure);
       return { success: false, optedOut: true, error: 'User unsubscribed from promotions.' };
     }
   }
@@ -181,6 +209,8 @@ export async function sendEmail({
   let resendMessageId = null;
   let status = 'pending';
   let errorMsg = null;
+  let log = retryLog || await recordEmailLog({ campaignId, recipientEmail, recipientUserId, templateType, subject, status, idempotencyKey });
+  if (!log) return { success: false, error: 'Could not reserve email audit record.' };
 
   if (client && FROM_EMAIL.trim()) {
     try {
@@ -191,7 +221,7 @@ export async function sendEmail({
         html,
         text,
         reply_to: replyTo
-      });
+      }, idempotencyKey ? { idempotencyKey } : undefined);
 
       if (response.error) {
         throw new Error(response.error.message || 'Resend API returned an error.');
@@ -212,18 +242,12 @@ export async function sendEmail({
     console.error(`[EmailService] ${errorMsg}`);
   }
 
-  // 4. Record audit log
-  const log = await recordEmailLog({
-    campaignId,
-    recipientEmail,
-    recipientUserId,
-    templateType,
-    subject,
-    resendMessageId,
-    status,
-    errorMessage: errorMsg,
-    sentAt: status === 'sent' ? new Date().toISOString() : null
-  });
+  await db.query(
+    `UPDATE email_logs SET resend_message_id = $1, status = $2, error_message = $3,
+      sent_at = $4, updated_at = CURRENT_TIMESTAMP WHERE id = $5;`,
+    [resendMessageId, status, errorMsg, status === 'sent' ? new Date().toISOString() : null, log.id]
+  );
+  log = { ...log, resend_message_id: resendMessageId, status };
 
   return {
     success: status === 'sent',
@@ -245,7 +269,8 @@ async function recordEmailLog({
   resendMessageId,
   status,
   errorMessage,
-  sentAt
+  sentAt,
+  idempotencyKey
 }) {
   try {
     const id = crypto.randomUUID();
@@ -262,8 +287,8 @@ async function recordEmailLog({
     const res = await db.query(
       `INSERT INTO email_logs (
         id, campaign_id, recipient_email, recipient_user_id,
-        template_type, subject, resend_message_id, status, error_message, sent_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        template_type, subject, resend_message_id, status, error_message, sent_at, idempotency_key
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *;`,
       [
         id,
@@ -275,7 +300,8 @@ async function recordEmailLog({
         resendMessageId || null,
         status,
         errorMessage || null,
-        sentAt || null
+        sentAt || null,
+        idempotencyKey || null
       ]
     );
     return res.rows[0];
@@ -298,7 +324,8 @@ export async function sendStudentWelcomeEmail({ email, firstName, userId = null 
     text: tpl.text,
     templateType: 'welcome_student',
     recipientUserId: userId,
-    isPromotional: false
+    isPromotional: false,
+    idempotencyKey: userId ? `welcome:${userId}` : null
   });
 }
 
@@ -311,7 +338,8 @@ export async function sendTutorWelcomeEmail({ email, firstName, userId = null })
     text: tpl.text,
     templateType: 'welcome_tutor',
     recipientUserId: userId,
-    isPromotional: false
+    isPromotional: false,
+    idempotencyKey: userId ? `welcome:${userId}` : null
   });
 }
 
@@ -324,11 +352,12 @@ export async function sendAdminWelcomeEmail({ email, firstName, userId = null })
     text: tpl.text,
     templateType: 'welcome_admin',
     recipientUserId: userId,
-    isPromotional: false
+    isPromotional: false,
+    idempotencyKey: userId ? `welcome:${userId}` : null
   });
 }
 
-export async function sendTutorApplicationStatusEmail({ email, applicantName, decision, reason = null }) {
+export async function sendTutorApplicationStatusEmail({ email, applicantName, decision, reason = null, userId = null, applicationId = null }) {
   let tpl;
   let type;
   if (decision === 'approved' || decision === 'approve') {
@@ -348,7 +377,10 @@ export async function sendTutorApplicationStatusEmail({ email, applicantName, de
     html: tpl.html,
     text: tpl.text,
     templateType: type,
-    isPromotional: false
+    isPromotional: false,
+    preferenceKey: 'tutor_updates_opt_in',
+    recipientUserId: userId,
+    idempotencyKey: applicationId ? `tutor_application:${applicationId}:${type}` : null
   });
 }
 
@@ -358,7 +390,10 @@ export async function sendBookingNotifications({
   tutorEmail,
   tutorName,
   subject,
-  bookingTime = null
+  bookingTime = null,
+  bookingId = null,
+  studentUserId = null,
+  tutorUserId = null
 }) {
   const results = { student: null, tutor: null };
 
@@ -375,7 +410,10 @@ export async function sendBookingNotifications({
       subject: sTpl.subject,
       html: sTpl.html,
       text: sTpl.text,
-      templateType: 'booking_confirmed_student'
+      templateType: 'booking_confirmed_student',
+      recipientUserId: studentUserId,
+      preferenceKey: 'payment_notifications_opt_in',
+      idempotencyKey: bookingId ? `booking_confirmed_student:${bookingId}` : null
     });
   }
 
@@ -392,7 +430,10 @@ export async function sendBookingNotifications({
       subject: tTpl.subject,
       html: tplToText(tTpl),
       text: tTpl.text,
-      templateType: 'booking_received_tutor'
+      templateType: 'booking_received_tutor',
+      recipientUserId: tutorUserId,
+      preferenceKey: 'booking_notifications_opt_in',
+      idempotencyKey: bookingId ? `booking_received_tutor:${bookingId}` : null
     });
   }
 
@@ -407,7 +448,7 @@ function tplToText(tpl) {
 // AUDIENCE TARGETING & CAMPAIGN DISPATCH
 // =============================================================================
 
-export async function resolveCampaignAudience(targetAudience, isPromotional = false) {
+export async function resolveCampaignAudience(targetAudience, isPromotional = false, preferenceKey = null) {
   let query = '';
   const params = [];
 
@@ -456,15 +497,20 @@ export async function resolveCampaignAudience(targetAudience, isPromotional = fa
     if (await isEmailSuppressed(email)) continue;
 
     // Filter promotional opt-outs if promotional
+    let preference = null;
     if (isPromotional) {
-      const prefs = await getOrCreateEmailPreferences(row.id, email);
-      if (prefs && prefs.promotional_opt_in === false) continue;
+      preference = await getOrCreateEmailPreferences(row.id, email);
+      if (!preference || preference.promotional_opt_in === false) continue;
+    } else if (preferenceKey) {
+      preference = await getOrCreateEmailPreferences(row.id, email);
+      if (!preference || preference[preferenceKey] === false) continue;
     }
 
     eligible.push({
       userId: row.id,
       email,
-      name: row.full_name || row.display_name || email.split('@')[0]
+      name: row.full_name || row.display_name || email.split('@')[0],
+      unsubscribeToken: preference?.unsubscribe_token || null
     });
   }
 
@@ -484,7 +530,8 @@ export async function executeCampaign(campaignId) {
   }
 
   const isPromotional = campaign.campaign_type === 'promotional';
-  const recipients = await resolveCampaignAudience(campaign.target_audience, isPromotional);
+  const preferenceKey = campaign.campaign_type === 'general_announcement' ? 'general_announcements_opt_in' : null;
+  const recipients = await resolveCampaignAudience(campaign.target_audience, isPromotional, preferenceKey);
 
   await db.query(
     `UPDATE email_campaigns 
@@ -503,7 +550,7 @@ export async function executeCampaign(campaignId) {
     await Promise.all(
       batch.map(async (r) => {
         try {
-          const unsubUrl = `${APP_URL}/api/email/unsubscribe?token=${r.userId}`;
+          const unsubUrl = `${APP_URL}/api/email/unsubscribe?token=${encodeURIComponent(r.unsubscribeToken || '')}`;
           const tpl = templateCampaignAnnouncement({
             title: campaign.subject,
             bodyHtml: campaign.content_html,
@@ -519,7 +566,9 @@ export async function executeCampaign(campaignId) {
             templateType: `campaign_${campaign.campaign_type}`,
             campaignId,
             recipientUserId: r.userId,
-            isPromotional
+            isPromotional,
+            preferenceKey,
+            idempotencyKey: `campaign:${campaignId}:${r.userId}`
           });
 
           if (result.success) sentCount++;
@@ -565,34 +614,59 @@ export async function processResendWebhook(payload) {
   const eventStatuses = {
     'email.sent': 'sent',
     'email.delivered': 'delivered',
+    'email.delivery_delayed': 'delayed',
     'email.bounced': 'bounced',
-    'email.complained': 'complaint'
+    'email.complained': 'complaint',
+    'email.failed': 'failed'
   };
   const newStatus = eventStatuses[eventType];
   if (!newStatus) return { received: true, event: eventType, ignored: true };
 
+  if (payload.id) {
+    const eventInsert = await db.query(
+      `INSERT INTO email_webhook_events (event_id, resend_message_id, event_type)
+       VALUES ($1, $2, $3) ON CONFLICT (event_id) DO NOTHING RETURNING event_id;`,
+      [payload.id, messageId || null, eventType]
+    );
+    if (!eventInsert.rows[0]) return { received: true, event: eventType, duplicate: true };
+  }
+
   let updatedCampaignId = null;
   if (messageId) {
-    // Update once per status transition so provider retries do not inflate metrics.
-    const updateRes = await db.query(
-      `UPDATE email_logs 
-       SET status = $1,
-           delivered_at = CASE WHEN $1 = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END,
-           updated_at = CURRENT_TIMESTAMP
-       WHERE resend_message_id = $2
-         AND status IS DISTINCT FROM $1
-         AND NOT (status IN ('delivered', 'bounced', 'complaint') AND $1 = 'sent')
-       RETURNING campaign_id;`,
-      [newStatus, messageId]
+    const logRes = await db.query(
+      `SELECT id, campaign_id, status, events_timeline FROM email_logs WHERE resend_message_id = $1 LIMIT 1;`,
+      [messageId]
     );
-    updatedCampaignId = updateRes.rows[0]?.campaign_id || null;
+    const logRow = logRes.rows[0];
+    if (logRow) {
+      let timeline = logRow.events_timeline;
+      if (typeof timeline === 'string') {
+        try { timeline = JSON.parse(timeline); } catch { timeline = []; }
+      }
+      if (!Array.isArray(timeline)) timeline = [];
+      timeline.push({ eventId: payload.id || null, type: eventType, receivedAt: new Date().toISOString() });
+      const terminalStatuses = ['delivered', 'bounced', 'complaint', 'failed'];
+      const isTerminal = terminalStatuses.includes(logRow.status);
+      const changedStatus = !isTerminal && logRow.status !== newStatus;
+      const updateRes = await db.query(
+        `UPDATE email_logs SET
+           status = CASE WHEN status IN ('delivered', 'bounced', 'complaint', 'failed') THEN status ELSE $1 END,
+           delivered_at = CASE WHEN $1 = 'delivered' THEN COALESCE(delivered_at, CURRENT_TIMESTAMP) ELSE delivered_at END,
+           events_timeline = $2,
+           updated_at = CURRENT_TIMESTAMP
+         WHERE id = $3 RETURNING campaign_id;`,
+        [newStatus, JSON.stringify(timeline), logRow.id]
+      );
+      if (changedStatus) updatedCampaignId = updateRes.rows[0]?.campaign_id || null;
+    }
   }
 
   if (updatedCampaignId) {
     const metricByStatus = {
       delivered: 'delivered_count',
       bounced: 'bounced_count',
-      complaint: 'complaint_count'
+      complaint: 'complaint_count',
+      failed: 'failed_count'
     };
     const metric = metricByStatus[newStatus];
     if (metric) {

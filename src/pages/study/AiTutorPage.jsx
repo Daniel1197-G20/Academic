@@ -68,6 +68,57 @@ const STARTER_PROMPTS = [
   { label: 'Organic Reactions', prompt: 'Summarize key nucleophilic substitution (SN1 vs SN2) mechanisms.' },
 ];
 
+function revealChunkEnd(text, start, chunkSize) {
+  const target = Math.min(text.length, start + chunkSize);
+  if (target >= text.length) return text.length;
+  const maxBoundary = Math.min(text.length, target + 12);
+  const space = text.indexOf(' ', target);
+  const newline = text.indexOf('\n', target);
+  const candidates = [space, newline].filter((index) => index >= target && index <= maxBoundary);
+  return candidates.length ? Math.min(...candidates) + 1 : target;
+}
+
+// Used only when the server explicitly marks a completed answer. Real provider
+// SSE deltas bypass this timed reveal and are painted as they arrive.
+function revealCompletedAnswer(text, signal, onReveal) {
+  const reducedMotion = typeof window !== 'undefined'
+    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!text || reducedMotion) {
+    onReveal(text);
+    return Promise.resolve();
+  }
+
+  const chunkSize = text.length < 80 ? 8 : text.length < 400 ? 16 : 28;
+  const interval = text.length < 80 ? 38 : 26;
+  return new Promise((resolve, reject) => {
+    let index = 0;
+    let timeoutId;
+    const cleanup = () => {
+      clearTimeout(timeoutId);
+      signal.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      const abortError = new Error('Response reveal stopped');
+      abortError.name = 'AbortError';
+      reject(abortError);
+    };
+    const revealNextChunk = () => {
+      if (signal.aborted) return onAbort();
+      index = revealChunkEnd(text, index, chunkSize);
+      onReveal(text.slice(0, index));
+      if (index >= text.length) {
+        cleanup();
+        resolve();
+      } else {
+        timeoutId = setTimeout(revealNextChunk, interval);
+      }
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    revealNextChunk();
+  });
+}
+
 function AssistantMarkdown({ content, streaming = false }) {
   if (streaming && !content) {
     return <div className="flex items-center gap-2 py-2 text-sm text-muted" role="status" aria-live="polite"><span className="inline-flex gap-1" aria-hidden="true"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic motion-reduce:animate-none" /><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic [animation-delay:150ms] motion-reduce:animate-none" /><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic [animation-delay:300ms] motion-reduce:animate-none" /></span>NEXA is thinking…</div>;
@@ -149,11 +200,15 @@ export function AiTutorPage({ onNavigate, showToast }) {
 
   useEffect(() => {
     if (messages.length > 0 && isAutoScrollEnabledRef.current) {
-      scrollToBottom('smooth');
+      scrollToBottom(loading ? 'auto' : 'smooth');
     }
   }, [messages, loading]);
 
   useEffect(() => () => streamAbortRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (activeTab !== 'tutor') streamAbortRef.current?.abort();
+  }, [activeTab]);
 
   // Fetch conversation list
   const fetchConversations = useCallback(async () => {
@@ -161,7 +216,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
     setConversationsLoading(true);
     setConversationsError(false);
     try {
-      const data = await api.request('/api/ai/conversations');
+      const data = await api.getNexaConversations();
       if (requestId !== conversationsRequestIdRef.current) return;
       if (Array.isArray(data?.conversations)) {
         setConversations(data.conversations);
@@ -198,7 +253,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
     }
     setFetchingMsgs(true);
     try {
-      const data = await api.request(`/api/ai/conversations/${convId}/messages`);
+      const data = await api.getNexaMessages(convId);
       if (data && data.messages) {
         setMessages(data.messages);
       }
@@ -240,15 +295,6 @@ export function AiTutorPage({ onNavigate, showToast }) {
     streamAbortRef.current = controller;
 
     try {
-      // Format multi-turn history for AI context
-      const historyPayload = messages
-        .filter((m) => !m.id.startsWith('temp_'))
-        .map((m) => ({
-          role: m.sender === 'user' ? 'user' : 'assistant',
-          content: m.content,
-        }));
-      historyPayload.push({ role: 'user', content: text });
-
       // Setup placeholder streaming assistant message
       const streamAssistantId = 'stream_' + Date.now();
       let streamedContent = '';
@@ -260,21 +306,11 @@ export function AiTutorPage({ onNavigate, showToast }) {
         { id: streamAssistantId, sender: 'assistant', content: '', created_at: new Date().toISOString() }
       ]);
 
-      const token = api.getToken() || localStorage.getItem('academic_platform_token') || localStorage.getItem('token') || '';
-      const response = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
+      const response = await api.streamNexaChat({
           prompt: text,
           conversationId: activeConvId || null,
-          history: historyPayload,
           stream: true
-        })
-      });
+        }, { signal: controller.signal });
 
       if (!response.ok) {
         const errJson = await response.json().catch(() => ({}));
@@ -286,44 +322,81 @@ export function AiTutorPage({ onNavigate, showToast }) {
       let buffer = '';
       let streamFailure = null;
       let receivedFinal = false;
+      let paintFrame = null;
+
+      const paintProviderContent = () => {
+        if (paintFrame !== null) return;
+        paintFrame = requestAnimationFrame(() => {
+          paintFrame = null;
+          setMessages((prev) => prev.map((message) => (
+            message.id === streamAssistantId ? { ...message, content: streamedContent } : message
+          )));
+        });
+      };
+
+      const flushProviderContent = () => {
+        if (paintFrame !== null) cancelAnimationFrame(paintFrame);
+        paintFrame = null;
+        setMessages((prev) => prev.map((message) => (
+          message.id === streamAssistantId ? { ...message, content: streamedContent } : message
+        )));
+      };
 
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n\n');
+        const lines = buffer.split(/\r?\n\r?\n/);
         buffer = lines.pop(); // keep remainder
 
         for (const line of lines) {
           const trimmed = line.trim();
           if (trimmed.startsWith('data: ')) {
+            let event;
             try {
-              const event = JSON.parse(trimmed.slice(6));
-              if (event.type === 'start') {
-                if (event.conversationId) streamConversationId = event.conversationId;
-                if (event.usage) setUsageInfo(event.usage);
-              } else if (event.type === 'token') {
-                streamedContent += event.token;
-                setMessages((prev) =>
-                  prev.map((m) => (m.id === streamAssistantId ? { ...m, content: streamedContent } : m))
-                );
-              } else if (event.type === 'done') {
-                receivedFinal = true;
-                if (!activeConvId && streamConversationId) setActiveConvId(streamConversationId);
-                setMessages((prev) =>
-                  prev.map((m) => (m.id === streamAssistantId ? { ...m, id: event.messageId || m.id, content: event.fullContent } : m))
-                );
-                if (event.usage) setUsageInfo(event.usage);
-                fetchConversations();
-              } else if (event.type === 'error') {
-                streamFailure = event.error || 'NEXA could not complete this response.';
-              }
+              event = JSON.parse(trimmed.slice(6));
             } catch (parseErr) {
               // Ignore non-json lines
+              continue;
+            }
+
+            if (event.type === 'start') {
+              if (event.conversationId) streamConversationId = event.conversationId;
+              if (event.usage) setUsageInfo(event.usage);
+            } else if (event.type === 'token') {
+              streamedContent += event.token;
+              paintProviderContent();
+            } else if (event.type === 'complete') {
+              // Dev/local fallback returns a full answer. Reveal it progressively
+              // while preserving its complete server-side saved form.
+              if (paintFrame !== null) cancelAnimationFrame(paintFrame);
+              paintFrame = null;
+              await revealCompletedAnswer(event.fullContent || '', controller.signal, (visibleContent) => {
+                streamedContent = visibleContent;
+                setMessages((prev) => prev.map((message) => (
+                  message.id === streamAssistantId ? { ...message, content: visibleContent } : message
+                )));
+              });
+            } else if (event.type === 'done') {
+              receivedFinal = true;
+              if (paintFrame !== null) cancelAnimationFrame(paintFrame);
+              paintFrame = null;
+              if (!activeConvId && streamConversationId) setActiveConvId(streamConversationId);
+              setMessages((prev) => prev.map((message) => (
+                message.id === streamAssistantId
+                  ? { ...message, id: event.messageId || message.id, content: event.fullContent }
+                  : message
+              )));
+              if (event.usage) setUsageInfo(event.usage);
+              fetchConversations();
+            } else if (event.type === 'error') {
+              streamFailure = event.error || 'NEXA could not complete this response.';
             }
           }
         }
       }
+      decoder.decode();
+      if (paintFrame !== null) flushProviderContent();
       if (streamFailure) throw new Error(streamFailure);
       if (!receivedFinal) throw new Error('The NEXA connection ended before the response was saved. Please retry.');
     } catch (err) {
@@ -342,15 +415,22 @@ export function AiTutorPage({ onNavigate, showToast }) {
   };
 
   const handleNewChat = () => {
+    streamAbortRef.current?.abort();
     setActiveConvId(null);
     setMessages([]);
     setError(null);
   };
 
+  const handleSelectConversation = (conversationId) => {
+    if (conversationId === activeConvId) return;
+    streamAbortRef.current?.abort();
+    setActiveConvId(conversationId);
+  };
+
   const handleDeleteConversation = async (convId, e) => {
     e.stopPropagation();
     try {
-      await api.request(`/api/ai/conversations/${convId}`, { method: 'DELETE' });
+      await api.deleteNexaConversation(convId);
       if (activeConvId === convId) {
         handleNewChat();
       }
@@ -494,7 +574,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   conversations.map((c) => (
                     <div
                       key={c.id}
-                      onClick={() => setActiveConvId(c.id)}
+                      onClick={() => handleSelectConversation(c.id)}
                       className={`group p-2.5 rounded-btn border text-xs cursor-pointer transition-all flex items-center justify-between gap-2 ${activeConvId === c.id
                           ? 'bg-academic-50 border-academic-300 text-academic font-bold shadow-tactile-surface'
                           : 'bg-canvas border-border text-ink hover:border-gray-300'
