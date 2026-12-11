@@ -2,7 +2,9 @@ import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import {
   StreamCall,
   StreamTheme,
-  SpeakerLayout,
+  PaginatedGridLayout,
+  ParticipantView,
+  DefaultParticipantViewUI,
   CallingState,
   ToggleAudioOutputButton,
   useCallStateHooks,
@@ -37,11 +39,43 @@ const StudoraVideoPlaceholder = forwardRef(function StudoraVideoPlaceholder({ pa
           ? <img src={participant.image} alt="" />
           : <span>{getInitials(name)}</span>}
       </div>
-      <span className="studora-video-placeholder-name">{name}</span>
       <span className="studora-video-placeholder-state">Camera off</span>
     </div>
   );
 });
+
+const StudoraVoicePlaceholder = forwardRef(function StudoraVoicePlaceholder({ participant, style, className, ...rest }, ref) {
+  const name = participant?.name || participant?.userId || 'Studora participant';
+  return (
+    <div ref={ref} className={`studora-voice-avatar-placeholder ${participant?.isSpeaking ? 'is-speaking' : ''} ${className || ''}`} style={style} aria-label={`${name}${participant?.isSpeaking ? ' is speaking' : ''}`} {...rest}>
+      <span className="studora-voice-avatar">
+        {participant?.image ? <img src={participant.image} alt="" /> : getInitials(name)}
+      </span>
+    </div>
+  );
+});
+
+function StudoraParticipantUI() {
+  return <DefaultParticipantViewUI indicatorsVisible showMenuButton />;
+}
+
+function VoiceParticipantLayout() {
+  const { useParticipants } = useCallStateHooks();
+  const participants = useParticipants();
+  return (
+    <div className="studora-voice-participant-layout">
+      {participants.map((participant) => (
+        <ParticipantView
+          key={participant.sessionId}
+          participant={participant}
+          trackType="none"
+          VideoPlaceholder={StudoraVoicePlaceholder}
+          ParticipantViewUI={StudoraParticipantUI}
+        />
+      ))}
+    </div>
+  );
+}
 
 function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, onLeave, isMinimized, onMinimize, onRestore }) {
   const {
@@ -243,9 +277,18 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
 
         {isJoined && (
           <StreamTheme>
-            <div className="studora-call-participant-layout">
-              <SpeakerLayout participantsBarPosition="bottom" VideoPlaceholder={StudoraVideoPlaceholder} participantsBarLimit="dynamic" />
-            </div>
+            {callType === 'audio' ? (
+              <VoiceParticipantLayout />
+            ) : (
+              <div className="studora-call-participant-layout">
+                <PaginatedGridLayout
+                  groupSize={9}
+                  pageArrowsVisible
+                  VideoPlaceholder={StudoraVideoPlaceholder}
+                  ParticipantViewUI={StudoraParticipantUI}
+                />
+              </div>
+            )}
           </StreamTheme>
         )}
 
@@ -281,11 +324,11 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
 
       <footer className="studora-call-controls" aria-label="Call controls">
         {endCallError && <span className="studora-call-action-error" role="alert">{endCallError}</span>}
-        <button type="button" className={`studora-call-control ${isMicMuted ? 'is-off' : ''}`} onClick={toggleMic} disabled={!isJoined} aria-label={isMicMuted ? 'Turn microphone on' : 'Mute microphone'} aria-pressed={!isMicMuted}>
+        <button type="button" className={`studora-call-control ${isMicMuted ? 'is-off' : 'is-on'}`} onClick={toggleMic} disabled={!isJoined} aria-label={isMicMuted ? 'Turn microphone on' : 'Mute microphone'} aria-pressed={!isMicMuted}>
           {isMicMuted ? <MicOff size={20} /> : <Mic size={20} />}<span>{isMicMuted ? 'Unmute' : 'Mute'}</span>
         </button>
         {callType === 'video' && (
-          <button type="button" className={`studora-call-control ${isCamMuted ? 'is-off' : ''}`} onClick={toggleCamera} disabled={!isJoined} aria-label={isCamMuted ? 'Turn camera on' : 'Turn camera off'} aria-pressed={!isCamMuted}>
+          <button type="button" className={`studora-call-control ${isCamMuted ? 'is-off' : 'is-on'}`} onClick={toggleCamera} disabled={!isJoined} aria-label={isCamMuted ? 'Turn camera on' : 'Turn camera off'} aria-pressed={!isCamMuted}>
             {isCamMuted ? <VideoOff size={20} /> : <VideoIcon size={20} />}<span>{isCamMuted ? 'Camera on' : 'Camera off'}</span>
           </button>
         )}
