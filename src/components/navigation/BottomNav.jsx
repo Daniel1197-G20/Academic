@@ -3,51 +3,12 @@ import {
   LayoutDashboard,
   BookOpen,
   CheckSquare,
-  Compass,
-  User,
   Sparkles,
   MessageSquare
 } from 'lucide-react';
 
 export function BottomNav({ activeTab, onSelectTab, userProfile, unreadMessages = 0 }) {
-  const isTutor = userProfile?.role === 'tutor';
-
-  // Floating mobile glass navigation items matching role and verified reference design
-  const items = isTutor
-    ? [
-        {
-          id: 'tutor-dashboard',
-          label: 'Work',
-          icon: Sparkles,
-          isActive: (tab) => tab === 'tutor-dashboard' || tab === 'become-tutor'
-        },
-        {
-          id: 'dashboard',
-          label: 'Home',
-          icon: LayoutDashboard,
-          isActive: (tab) => tab === 'dashboard' || tab === 'overview'
-        },
-        {
-          id: 'messages',
-          label: 'Chat',
-          icon: MessageSquare,
-          badge: unreadMessages > 0 ? unreadMessages : null,
-          isActive: (tab) => tab === 'messages' || tab === 'community' || tab === 'calls'
-        },
-        {
-          id: 'tutors',
-          label: 'Network',
-          icon: Compass,
-          isActive: (tab) => tab === 'tutors'
-        },
-        {
-          id: 'profile',
-          label: 'Profile',
-          icon: User,
-          isActive: (tab) => tab === 'profile' || tab.startsWith('settings') || tab.startsWith('privacy') || tab.startsWith('cookie') || tab.startsWith('terms')
-        }
-      ]
-    : [
+  const items = [
         {
           id: 'dashboard',
           label: 'Home',
@@ -73,10 +34,11 @@ export function BottomNav({ activeTab, onSelectTab, userProfile, unreadMessages 
           isActive: (tab) => tab === 'test-prep' || tab === 'prep'
         },
         {
-          id: 'profile',
-          label: 'Profile',
-          icon: User,
-          isActive: (tab) => tab === 'profile' || tab.startsWith('settings') || tab.startsWith('privacy') || tab.startsWith('cookie') || tab.startsWith('terms')
+          id: 'messages',
+          label: 'Chat',
+          icon: MessageSquare,
+          badge: unreadMessages > 0 ? unreadMessages : null,
+          isActive: (tab) => tab === 'messages' || tab === 'community' || tab === 'calls'
         }
       ];
 

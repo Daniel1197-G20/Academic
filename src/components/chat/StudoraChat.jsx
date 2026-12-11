@@ -62,6 +62,7 @@ import {
   disconnectStreamUser,
   getStreamClient,
   getStreamVideoClient,
+  logStreamCallDiagnostic,
 } from '../../lib/stream/client';
 import { isStreamConfigured } from '../../config/clientConfig';
 import { supabase } from '../../lib/supabase/client';
@@ -799,6 +800,7 @@ export function StudoraChat({
     }
 
     let call;
+    let callId = null;
     try {
       if (channelToCall.data?.booking_id) {
         if (billingLoading) throw new Error('Checking your tutoring access. Please try again in a moment.');
@@ -832,12 +834,20 @@ export function StudoraChat({
       setStreamVideoClient(videoClient);
 
       const uniqueCallId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const rawCallId = `call-${activeChannel.id || 'direct'}-${uniqueCallId}`;
-      const callId = rawCallId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+      // Keep the random portion at the front of the bounded ID so long
+      // conversation identifiers can never truncate uniqueness away.
+      callId = `call-${uniqueCallId}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 
+      logStreamCallDiagnostic('outgoing-call-request', {
+        callerId: currentUserId,
+        recipientId: targetUserId,
+        callId,
+        callType: type,
+      });
       call = videoClient.call('default', callId);
-      await call.getOrCreate({
+      const invitation = await call.getOrCreate({
         ring: true,
+        video: type === 'video',
         data: {
           members: [
             { user_id: currentUserId, role: 'call_member' },
@@ -850,12 +860,18 @@ export function StudoraChat({
           },
         },
       });
+      logStreamCallDiagnostic('invitation-created', {
+        callerId: currentUserId,
+        recipientId: targetUserId,
+        callId,
+        callType: type,
+        created: Boolean(invitation.created),
+        callCid: invitation.call?.cid,
+      });
 
-      await call.join({ create: true });
-
-      if (type === 'audio' && call.camera) {
-        await call.camera.disable();
-      }
+      // Stream's ring flow joins the caller when the first callee accepts.
+      // Joining here would create an unnecessary local session before answer.
+      if (type === 'audio' && call.camera) await call.camera.disable();
 
       setActiveCall(call);
       setActiveCallType(type);
@@ -869,9 +885,17 @@ export function StudoraChat({
         message: `Connecting to ${recipientDisplayName}…`,
       });
     } catch (callErr) {
+      logStreamCallDiagnostic('invitation-created', {
+        callerId: currentUserId,
+        recipientId: targetUserId,
+        callId,
+        callType: type,
+        result: 'failed',
+      });
       console.error('[StudoraChat] Failed to initiate call:', callErr);
       if (call) {
-        try { await call.endCall(); } catch (endError) { console.warn('[chat] Could not clean up failed call:', endError); }
+        try { await call.leave({ reject: true, reason: 'cancel' }); }
+        catch (endError) { console.warn('[chat] Could not cancel failed call invitation:', endError); }
       }
       showToast?.({
         type: 'error',

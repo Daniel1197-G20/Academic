@@ -18,8 +18,32 @@ import { clientConfig } from '../../config/clientConfig.js';
 
 let streamClientInstance = null;
 let streamVideoClientInstance = null;
+let streamVideoConnectionSubscription = null;
+let streamVideoUserSubscription = null;
 let currentConnectedUserId = null;
 let connectionPromise = null;
+
+const diagnosticId = (value) => {
+  if (!value || typeof value !== 'string') return null;
+  return `…${value.slice(-6)}`;
+};
+
+/** Opt-in diagnostics: run `sessionStorage.setItem('studora_stream_call_diagnostics', '1')` in DevTools. */
+export function logStreamCallDiagnostic(event, details = {}) {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return;
+  try {
+    if (window.sessionStorage.getItem('studora_stream_call_diagnostics') !== '1') return;
+  } catch { return; }
+
+  const safeDetails = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (/token|secret|name|email|image|avatar/i.test(key)) continue;
+    safeDetails[key] = /userId|recipientId|callerId|authId|callId|callCid/i.test(key)
+      ? diagnosticId(value)
+      : value;
+  }
+  console.info(`[studora-stream-call] ${event}`, safeDetails);
+}
 
 /**
  * Get or initialize the StreamChat client singleton.
@@ -125,6 +149,10 @@ export async function disconnectStreamUser() {
   }
 
   if (streamVideoClientInstance) {
+    streamVideoConnectionSubscription?.unsubscribe?.();
+    streamVideoUserSubscription?.unsubscribe?.();
+    streamVideoConnectionSubscription = null;
+    streamVideoUserSubscription = null;
     try {
       await streamVideoClientInstance.disconnectUser();
     } catch (err) {
@@ -149,13 +177,9 @@ export async function getStreamVideoClient(userPayload = null, tokenOverride = n
   const apiKey = clientConfig.stream?.apiKey;
   if (!apiKey) return null;
 
-  if (streamVideoClientInstance && (!userPayload || streamVideoClientInstance.state?.currentUser?.id === userPayload.id)) {
-    return streamVideoClientInstance;
-  }
-
   // Retrieve token securely from backend if not provided
   let token = tokenOverride;
-  let effectiveUserId = userPayload?.id || currentConnectedUserId;
+  let effectiveUserId = null;
 
   if (!token) {
     const res = await api.getStreamToken();
@@ -163,15 +187,35 @@ export async function getStreamVideoClient(userPayload = null, tokenOverride = n
       throw new Error('Failed to retrieve Stream token for video client initialization.');
     }
     token = res.token;
-    effectiveUserId = effectiveUserId || res.userId;
+    effectiveUserId = res.userId;
+    logStreamCallDiagnostic('token-identity', {
+      authenticatedUserId: userPayload?.id,
+      canonicalStreamUserId: res.userId,
+      identityMatches: !userPayload?.id || userPayload.id === res.userId,
+    });
+  } else {
+    // An override is only accepted when the already-authenticated Stream Chat
+    // connection establishes which canonical identity the token belongs to.
+    effectiveUserId = currentConnectedUserId;
   }
 
   if (!effectiveUserId) {
-    return null;
+    throw new Error('Cannot initialize Stream Video without the server-authenticated Stream user ID.');
+  }
+  if (userPayload?.id && userPayload.id !== effectiveUserId) {
+    throw new Error('Authenticated Studora user ID does not match the Stream token identity.');
+  }
+
+  if (streamVideoClientInstance && streamVideoClientInstance.state?.currentUser?.id === effectiveUserId) {
+    return streamVideoClientInstance;
   }
 
   // Disconnect any prior video instance
   if (streamVideoClientInstance) {
+    streamVideoConnectionSubscription?.unsubscribe?.();
+    streamVideoUserSubscription?.unsubscribe?.();
+    streamVideoConnectionSubscription = null;
+    streamVideoUserSubscription = null;
     try {
       await streamVideoClientInstance.disconnectUser();
     } catch (e) {}
@@ -190,6 +234,19 @@ export async function getStreamVideoClient(userPayload = null, tokenOverride = n
       user,
       token
     });
+    streamVideoConnectionSubscription = streamVideoClientInstance.on('connection.changed', (event) => {
+      logStreamCallDiagnostic('video-connection-changed', {
+        userId: effectiveUserId,
+        online: Boolean(event.online),
+      });
+    });
+    streamVideoUserSubscription = streamVideoClientInstance.state.connectedUser$.subscribe((connectedUser) => {
+      logStreamCallDiagnostic('video-user-authentication-state', {
+        userId: effectiveUserId,
+        authenticated: connectedUser?.id === effectiveUserId,
+      });
+    });
+    logStreamCallDiagnostic('video-client-created', { userId: effectiveUserId });
 
     return streamVideoClientInstance;
   } catch (err) {

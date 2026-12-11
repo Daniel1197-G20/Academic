@@ -154,7 +154,14 @@ function AppContent() {
   const [streakData, setStreakData] = useState({ streak: 0, totalHours: 0 });
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [callViewActive, setCallViewActive] = useState(false);
   const [dataLoading, setDataLoading] = useState(false);
+
+  useEffect(() => {
+    const updateCallView = (event) => setCallViewActive(Boolean(event.detail?.active));
+    window.addEventListener('studora-call-view-change', updateCallView);
+    return () => window.removeEventListener('studora-call-view-change', updateCallView);
+  }, []);
 
   // Helper to determine initial tab from URL pathname or hash
   const resolveInitialRoute = () => {
@@ -1307,12 +1314,12 @@ function AppContent() {
         </div>
 
         {/* Mobile Bottom Navigation Dock */}
-        <BottomNav
+        {!callViewActive && <BottomNav
           activeTab={activeTab}
           onSelectTab={navigateRoute}
           userProfile={userProfile}
           unreadMessages={unreadMessages}
-        />
+        />}
 
         {/* Universal Cookie Settings Modal */}
         <CookieSettingsModal

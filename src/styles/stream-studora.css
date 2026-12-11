@@ -783,7 +783,7 @@
 .studora-call-modal-backdrop.is-minimized { pointer-events: none; background: transparent; }
 .studora-active-call { display: flex; width: min(1100px, 94vw); min-width: 0; max-width: 100%; height: min(760px, calc(100dvh - 2.5rem)); min-height: min(480px, calc(100dvh - 2.5rem)); flex-direction: column; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 1.35rem; background: #172033; color: #f8fafc; box-shadow: 0 28px 90px rgba(9, 15, 27, 0.35); transition: width 220ms ease, height 220ms ease, border-radius 220ms ease, box-shadow 220ms ease; }
 .studora-active-call.is-fullscreen { position: fixed; inset: 0; z-index: 90; width: 100vw; height: 100dvh; min-height: 100dvh; border-radius: 0; }
-.studora-active-call.is-minimized { position: fixed; right: max(1rem, env(safe-area-inset-right, 0px)); bottom: max(1rem, env(safe-area-inset-bottom, 0px)); z-index: 2; width: min(20rem, calc(100vw - 2rem)); height: 13rem; min-height: 0; border-radius: 1rem; pointer-events: auto; box-shadow: 0 12px 38px rgba(9, 15, 27, 0.4); }
+.studora-active-call.is-minimized { position: fixed; right: max(1rem, env(safe-area-inset-right, 0px)); bottom: max(1rem, env(safe-area-inset-bottom, 0px)); z-index: 2; width: min(23rem, calc(100vw - 2rem)); height: 4.5rem; min-height: 0; border-radius: 1rem; pointer-events: auto; box-shadow: 0 12px 38px rgba(9, 15, 27, 0.4); }
 .studora-active-call-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08); background: #172033; }
 .studora-call-identity { display: flex; min-width: 0; align-items: center; gap: 0.75rem; }
 .studora-call-state-dot { width: 0.65rem; height: 0.65rem; flex: 0 0 auto; border-radius: 50%; background: #e0a447; box-shadow: 0 0 0 4px rgba(224, 164, 71, 0.12); }
@@ -837,7 +837,8 @@
 .studora-call-ringing-icon { display: grid; width: 4rem; height: 4rem; place-items: center; border-radius: 50%; background: #ddefe5; color: #176b4d; }
 .studora-call-ringing-caption { color: #9eacbf !important; font-size: 0.73rem !important; }
 .studora-call-reconnect-banner { position: absolute; top: 1rem; left: 50%; z-index: 8; display: inline-flex; transform: translateX(-50%); align-items: center; gap: 0.5rem; padding: 0.6rem 0.85rem; border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; background: #172033; color: #fff; font-size: 0.75rem; box-shadow: 0 6px 20px rgba(0,0,0,0.2); }
-.studora-call-controls { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: clamp(0.45rem, 2vw, 1.15rem); padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255,255,255,0.08); background: #172033; }
+.studora-call-controls { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(0.45rem, 2vw, 1.15rem); padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255,255,255,0.08); background: #172033; }
+.studora-call-action-error { flex: 1 0 100%; color: #ffb9b4; font-size: 0.72rem; line-height: 1.4; text-align: center; }
 .studora-call-control { display: flex; width: 4.5rem; min-width: 4.5rem; height: 4rem; min-height: 4rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem; padding: 0.4rem; border: 1px solid rgba(255,255,255,0.12); border-radius: 1rem; background: #233050; color: #fff; cursor: pointer; font-size: 0.68rem; font-weight: 650; transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease; }
 .studora-call-control:hover:not(:disabled) { background: #2d3e5e; }
 .studora-call-control.is-off { border-color: rgba(239,116,110,0.32); background: #512d37; color: #ffd0cc; }
@@ -857,23 +858,13 @@
 .studora-active-call.is-minimized .studora-call-identity strong { font-size: 0.72rem; }
 .studora-active-call.is-minimized .studora-call-identity span:not(.studora-call-state-dot) { max-width: 8rem; font-size: 0.65rem; }
 .studora-active-call.is-minimized .studora-call-header-meta { gap: 0.45rem; }
-.studora-active-call.is-minimized .studora-call-duration,
+.studora-active-call.is-minimized .studora-call-duration { display: inline; font-size: 0.7rem; }
 .studora-active-call.is-minimized .studora-call-participant-count,
 .studora-active-call.is-minimized .studora-call-fullscreen-control { display: none; }
 .studora-active-call.is-minimized .studora-call-state-label { font-size: 0.65rem; }
 .studora-active-call.is-minimized .studora-call-icon-control { width: 2.1rem; height: 2.1rem; }
-.studora-active-call.is-minimized .studora-call-stage { min-height: 0; }
-.studora-active-call.is-minimized .studora-call-participant-layout { min-height: 0; }
-.studora-active-call.is-minimized .str-video__speaker-layout { padding: 0.25rem; }
-.studora-active-call.is-minimized .str-video__speaker-layout__participants-bar-wrapper { display: none; }
-.studora-active-call.is-minimized .studora-video-placeholder { min-height: 0; gap: 0.3rem; }
-.studora-active-call.is-minimized .studora-video-placeholder-avatar { width: 3rem; height: 3rem; font-size: 1rem; }
-.studora-active-call.is-minimized .studora-video-placeholder-name { font-size: 0.68rem; }
-.studora-active-call.is-minimized .studora-video-placeholder-state { display: none; }
-.studora-active-call.is-minimized .studora-outgoing-call-overlay { gap: 0; }
-.studora-active-call.is-minimized .studora-outgoing-avatar-rings { width: 3.5rem; height: 3.5rem; font-size: 1rem; }
-.studora-active-call.is-minimized .studora-outgoing-call-overlay h2 { margin-top: 0.65rem; font-size: 0.78rem; }
-.studora-active-call.is-minimized .studora-outgoing-call-overlay p { font-size: 0.65rem; }
+.studora-active-call.is-minimized .studora-call-mini-end { border-color: #c83f45; background: #c83f45; }
+.studora-active-call.is-minimized .studora-call-stage,
 .studora-active-call.is-minimized .studora-call-controls { display: none; }
 
 .studora-incoming-call-backdrop { position: fixed; inset: 0; z-index: 75; display: flex; align-items: flex-start; justify-content: center; padding: max(1.25rem, env(safe-area-inset-top, 0px)) 1rem 1rem; background: rgba(17,24,39,0.36); }
@@ -934,7 +925,7 @@
   .studora-call-modal-backdrop { padding: 0; align-items: stretch; }
   .studora-active-call,
   .studora-active-call.is-fullscreen { width: 100%; height: 100dvh; min-height: 100dvh; border: 0; border-radius: 0; }
-  .studora-active-call.is-minimized { right: max(0.75rem, env(safe-area-inset-right, 0px)); bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)); width: min(17rem, calc(100vw - 1.5rem)); height: 11rem; min-height: 0; border: 1px solid rgba(255,255,255,0.18); border-radius: 0.9rem; }
+  .studora-active-call.is-minimized { right: max(0.75rem, env(safe-area-inset-right, 0px)); bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px)); width: min(23rem, calc(100vw - 1.5rem)); height: 4.25rem; min-height: 0; border: 1px solid rgba(255,255,255,0.18); border-radius: 0.9rem; }
   .studora-active-call-header { padding: max(0.75rem, env(safe-area-inset-top, 0px)) 0.8rem 0.75rem; }
   .studora-call-header-meta { gap: 0.5rem; }
   .studora-call-state-label { font-size: 0.68rem; }

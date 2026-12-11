@@ -1,14 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CallingState, StreamVideo, useCalls } from '@stream-io/video-react-sdk';
 import { Phone, PhoneOff, Video } from 'lucide-react';
-import { getStreamVideoClient } from '../../lib/stream/client';
+import { getStreamVideoClient, logStreamCallDiagnostic } from '../../lib/stream/client';
 import { StudoraCallModal } from './StudoraCallModal';
 
-function IncomingCallPrompt({ onAccept, onDecline, hidden }) {
+function IncomingCallPrompt({ onAccept, onDecline, hidden, recipientId }) {
   const calls = useCalls();
+  const [resolvingCallId, setResolvingCallId] = useState(null);
   const incomingCall = calls.find((call) =>
     !call.isCreatedByMe && call.state.callingState === CallingState.RINGING
   );
+
+  useEffect(() => {
+    if (!incomingCall) return;
+    logStreamCallDiagnostic('recipient-incoming-call-state', {
+      role: 'recipient',
+      callerId: incomingCall.state.createdBy?.id,
+      recipientId,
+      callId: incomingCall.id,
+      callCid: incomingCall.cid,
+      callingState: incomingCall.state.callingState,
+      callType: incomingCall.state.custom?.callType || 'video',
+    });
+  }, [incomingCall]);
 
   if (!incomingCall || hidden) return null;
 
@@ -25,8 +39,8 @@ function IncomingCallPrompt({ onAccept, onDecline, hidden }) {
           <div><strong>{callerName}</strong><p>is calling you</p></div>
         </div>
         <div className="studora-incoming-call-actions">
-          <button type="button" onClick={() => onDecline(incomingCall)} className="studora-incoming-decline"><PhoneOff size={18} />Decline</button>
-          <button type="button" onClick={() => onAccept(incomingCall, callType, callerName, callerImage)} className="studora-incoming-answer"><Phone size={18} />Answer</button>
+          <button type="button" disabled={Boolean(resolvingCallId)} onClick={async () => { setResolvingCallId(incomingCall.id); await onDecline(incomingCall); setResolvingCallId(null); }} className="studora-incoming-decline"><PhoneOff size={18} />Decline</button>
+          <button type="button" disabled={Boolean(resolvingCallId)} onClick={async () => { setResolvingCallId(incomingCall.id); await onAccept(incomingCall, callType, callerName, callerImage); setResolvingCallId(null); }} className="studora-incoming-answer"><Phone size={18} />Answer</button>
         </div>
       </section>
     </div>
@@ -42,6 +56,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
   const [callType, setCallType] = useState('video');
   const [callerName, setCallerName] = useState('Studora user');
   const [callerImage, setCallerImage] = useState(null);
+  const activeCallRef = useRef(null);
 
   useEffect(() => {
     const userId = currentUser?.id || currentUser?.uid;
@@ -51,6 +66,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     }
 
     let cancelled = false;
+    logStreamCallDiagnostic('authenticated-app-user', { authId: userId });
     getStreamVideoClient({
       id: userId,
       name: userProfile?.full_name || currentUser?.displayName || 'Studora User',
@@ -67,15 +83,46 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     return () => { cancelled = true; };
   }, [currentUser?.id, currentUser?.uid, currentUser?.displayName, currentUser?.photoURL, userProfile?.full_name, userProfile?.avatar_url]);
 
+  useEffect(() => {
+    if (!videoClient) return undefined;
+    const subscription = videoClient.on('call.ring', (event) => {
+      logStreamCallDiagnostic('recipient-call-ring-event', {
+        recipientId: videoClient.state?.currentUser?.id,
+        callerId: event.call?.created_by_user_id || event.call?.created_by?.id,
+        callId: event.call?.id,
+        callCid: event.call_cid,
+      });
+    });
+    return () => subscription?.unsubscribe?.();
+  }, [videoClient]);
+
   const acceptCall = async (call, type, name, image) => {
+    if (activeCallRef.current) return;
     try {
+      activeCallRef.current = call;
       if (type === 'audio') await call.camera?.disable();
       await call.join();
+      logStreamCallDiagnostic('recipient-accept-result', {
+        recipientId: videoClient?.state?.currentUser?.id,
+        callerId: call.state.createdBy?.id,
+        callId: call.id,
+        callCid: call.cid,
+        result: 'accepted',
+        callingState: call.state.callingState,
+      });
       setActiveCall(call);
       setCallType(type);
       setCallerName(name);
       setCallerImage(image || null);
     } catch (error) {
+      logStreamCallDiagnostic('recipient-accept-result', {
+        recipientId: videoClient?.state?.currentUser?.id,
+        callerId: call.state.createdBy?.id,
+        callId: call.id,
+        callCid: call.cid,
+        result: 'failed',
+      });
+      activeCallRef.current = null;
       showToast?.({ type: 'error', title: 'Call Error', message: error.message || 'Unable to answer the call.' });
     }
   };
@@ -83,13 +130,28 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
   const declineCall = async (call) => {
     try {
       await call.leave({ reject: true, reason: 'decline' });
+      logStreamCallDiagnostic('recipient-reject-result', {
+        recipientId: videoClient?.state?.currentUser?.id,
+        callerId: call.state.createdBy?.id,
+        callId: call.id,
+        callCid: call.cid,
+        result: 'declined',
+      });
     } catch (error) {
+      logStreamCallDiagnostic('recipient-reject-result', {
+        recipientId: videoClient?.state?.currentUser?.id,
+        callerId: call.state.createdBy?.id,
+        callId: call.id,
+        callCid: call.cid,
+        result: 'failed',
+      });
       console.warn('[call-presence] Failed to decline incoming call:', error);
     }
   };
 
   const closeCall = async () => {
     const call = activeCall;
+    activeCallRef.current = null;
     setActiveCall(null);
     if (!call) return;
     try {
@@ -107,6 +169,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
         hidden={Boolean(activeCall)}
         onAccept={acceptCall}
         onDecline={declineCall}
+        recipientId={videoClient.state?.currentUser?.id}
       />
       {activeCall && (
         <StudoraCallModal

@@ -7,6 +7,7 @@ import {
   ToggleAudioOutputButton,
   useCallStateHooks,
 } from '@stream-io/video-react-sdk';
+import { logStreamCallDiagnostic } from '../../lib/stream/client';
 import {
   Mic,
   MicOff,
@@ -48,13 +49,16 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
     useMicrophoneState,
     useCameraState,
     useParticipantCount,
+    useCallSession,
   } = useCallStateHooks();
 
   const callingState = useCallCallingState();
   const micState = useMicrophoneState();
   const camState = useCameraState();
   const participantCount = useParticipantCount();
+  const callSession = useCallSession();
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [endCallError, setEndCallError] = useState('');
   const [callDuration, setCallDuration] = useState(0);
   const callStartedAt = useRef(null);
   const stageRef = useRef(null);
@@ -66,8 +70,24 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const isLeft = callingState === CallingState.LEFT;
   const isConnected = isJoined && participantCount > 1;
   const outgoingRinging = isJoined && call.isCreatedByMe && participantCount < 2;
+  const isOutgoingRinging = call.isCreatedByMe && (isRinging || outgoingRinging);
   const isMicMuted = micState?.status === 'disabled';
   const isCamMuted = camState?.status === 'disabled';
+
+  useEffect(() => {
+    logStreamCallDiagnostic('call-state', {
+      role: call.isCreatedByMe ? 'caller' : 'recipient',
+      callId: call.id,
+      callCid: call.cid,
+      callingState,
+      participantCount,
+      joined: isJoined,
+      bothJoined: isConnected,
+      acceptedCount: Object.keys(callSession?.accepted_by || {}).length,
+      rejectedCount: Object.keys(callSession?.rejected_by || {}).length,
+      missedCount: Object.keys(callSession?.missed_by || {}).length,
+    });
+  }, [call, callingState, participantCount, isJoined, isConnected, callSession]);
 
   useEffect(() => {
     callStartedAt.current = null;
@@ -123,13 +143,27 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   };
 
   const handleEndCall = async () => {
+    setEndCallError('');
     try {
-      if (call.isCreatedByMe) await call.endCall();
-      else await call.leave();
-    } catch (error) {
-      console.warn('[CallModal] Call termination failed:', error);
-    } finally {
+      if (isOutgoingRinging) {
+        await call.leave({ reject: true, reason: 'cancel' });
+      } else {
+        await call.endCall();
+      }
+      logStreamCallDiagnostic('end-call-result', {
+        callId: call.id,
+        role: call.isCreatedByMe ? 'caller' : 'recipient',
+        result: isOutgoingRinging ? 'cancelled' : 'ended-for-all',
+      });
       onLeave?.();
+    } catch (error) {
+      setEndCallError('Studora could not end this call for everyone. Check Stream call-type end-call permissions and try again.');
+      logStreamCallDiagnostic('end-call-result', {
+        callId: call.id,
+        role: call.isCreatedByMe ? 'caller' : 'recipient',
+        result: 'failed',
+      });
+      console.warn('[CallModal] Call termination failed:', error);
     }
   };
 
@@ -180,6 +214,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
           <button type="button" className="studora-call-icon-control studora-call-minimize-control" onClick={isMinimized ? onRestore : minimizeCall} aria-label={isMinimized ? 'Restore call window' : 'Minimize call window'} title={isMinimized ? 'Restore call window' : 'Minimize call window'}>
             {isMinimized ? <Maximize2 size={17} /> : <Minus size={17} />}
           </button>
+          {isMinimized && <button type="button" className="studora-call-icon-control studora-call-mini-end" onClick={handleEndCall} aria-label="End call" title="End call"><PhoneOff size={16} /></button>}
           <button type="button" className="studora-call-icon-control studora-call-fullscreen-control" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'} title={isFullscreen ? 'Exit full screen' : 'Enter full screen'}>
             {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
           </button>
@@ -187,7 +222,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
       </header>
 
       <main className="studora-call-stage" data-call-state={stageState}>
-        {isRinging && (
+        {isRinging && !call.isCreatedByMe && (
           <div className="studora-call-ringing-state">
             <span className="studora-call-ringing-icon"><Phone size={26} /></span>
             <h2>Incoming call</h2>
@@ -212,7 +247,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
           </StreamTheme>
         )}
 
-        {outgoingRinging && (
+        {(outgoingRinging || (isRinging && call.isCreatedByMe)) && (
           <div className="studora-outgoing-call-overlay" aria-live="polite">
             <span className="studora-outgoing-avatar-rings">
               {recipientImage ? <img src={recipientImage} alt="" /> : <span>{getInitials(recipientName)}</span>}
@@ -243,6 +278,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
       </main>
 
       <footer className="studora-call-controls" aria-label="Call controls">
+        {endCallError && <span className="studora-call-action-error" role="alert">{endCallError}</span>}
         <button type="button" className={`studora-call-control ${isMicMuted ? 'is-off' : ''}`} onClick={toggleMic} disabled={!isJoined} aria-label={isMicMuted ? 'Turn microphone on' : 'Mute microphone'} aria-pressed={!isMicMuted}>
           {isMicMuted ? <MicOff size={20} /> : <Mic size={20} />}<span>{isMicMuted ? 'Unmute' : 'Mute'}</span>
         </button>
@@ -254,8 +290,8 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
         <div className="studora-call-control studora-audio-output-control" aria-label="Choose audio output">
           <ToggleAudioOutputButton caption="Audio" />
         </div>
-        <button type="button" className="studora-call-end-control" onClick={handleEndCall} aria-label={outgoingRinging ? 'Cancel outgoing call' : 'End call'}>
-          <PhoneOff size={20} /><span>{outgoingRinging ? 'Cancel call' : 'End call'}</span>
+          <button type="button" className="studora-call-end-control" onClick={handleEndCall} aria-label={isOutgoingRinging ? 'Cancel outgoing call' : 'End call'}>
+          <PhoneOff size={20} /><span>{isOutgoingRinging ? 'Cancel call' : 'End call'}</span>
         </button>
       </footer>
     </section>
@@ -271,7 +307,13 @@ export function StudoraCallModal({
   onClose,
 }) {
   const [isMinimized, setIsMinimized] = useState(false);
-  useEffect(() => { setIsMinimized(false); }, [call]);
+  useEffect(() => { setIsMinimized(false); setEndCallError(''); }, [call]);
+
+  useEffect(() => {
+    if (!isOpen || !call) return undefined;
+    window.dispatchEvent(new CustomEvent('studora-call-view-change', { detail: { active: !isMinimized } }));
+    return () => window.dispatchEvent(new CustomEvent('studora-call-view-change', { detail: { active: false } }));
+  }, [isOpen, call, isMinimized]);
 
   if (!isOpen || !call) return null;
 
