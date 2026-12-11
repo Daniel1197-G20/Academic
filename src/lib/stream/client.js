@@ -18,6 +18,7 @@ import { clientConfig } from '../../config/clientConfig.js';
 
 let streamClientInstance = null;
 let streamVideoClientInstance = null;
+let streamVideoClientUserId = null;
 let streamVideoConnectionSubscription = null;
 let streamVideoUserSubscription = null;
 let currentConnectedUserId = null;
@@ -149,7 +150,7 @@ export async function disconnectStreamUser() {
   }
 
   if (streamVideoClientInstance) {
-    streamVideoConnectionSubscription?.unsubscribe?.();
+    streamVideoConnectionSubscription?.();
     streamVideoUserSubscription?.unsubscribe?.();
     streamVideoConnectionSubscription = null;
     streamVideoUserSubscription = null;
@@ -159,6 +160,7 @@ export async function disconnectStreamUser() {
       console.warn('[stream-client] Error during video user disconnect:', err);
     }
     streamVideoClientInstance = null;
+    streamVideoClientUserId = null;
   }
 
   currentConnectedUserId = null;
@@ -206,13 +208,14 @@ export async function getStreamVideoClient(userPayload = null, tokenOverride = n
     throw new Error('Authenticated Studora user ID does not match the Stream token identity.');
   }
 
-  if (streamVideoClientInstance && streamVideoClientInstance.state?.currentUser?.id === effectiveUserId) {
+  if (streamVideoClientInstance && streamVideoClientUserId === effectiveUserId) {
+    logStreamCallDiagnostic('video-client-reused', { userId: effectiveUserId });
     return streamVideoClientInstance;
   }
 
   // Disconnect any prior video instance
   if (streamVideoClientInstance) {
-    streamVideoConnectionSubscription?.unsubscribe?.();
+    streamVideoConnectionSubscription?.();
     streamVideoUserSubscription?.unsubscribe?.();
     streamVideoConnectionSubscription = null;
     streamVideoUserSubscription = null;
@@ -220,6 +223,7 @@ export async function getStreamVideoClient(userPayload = null, tokenOverride = n
       await streamVideoClientInstance.disconnectUser();
     } catch (e) {}
     streamVideoClientInstance = null;
+    streamVideoClientUserId = null;
   }
 
   try {
@@ -234,6 +238,7 @@ export async function getStreamVideoClient(userPayload = null, tokenOverride = n
       user,
       token
     });
+    streamVideoClientUserId = effectiveUserId;
     streamVideoConnectionSubscription = streamVideoClientInstance.on('connection.changed', (event) => {
       logStreamCallDiagnostic('video-connection-changed', {
         userId: effectiveUserId,

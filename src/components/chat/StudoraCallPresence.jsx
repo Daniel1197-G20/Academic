@@ -87,13 +87,13 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     if (!videoClient) return undefined;
     const subscription = videoClient.on('call.ring', (event) => {
       logStreamCallDiagnostic('recipient-call-ring-event', {
-        recipientId: videoClient.state?.currentUser?.id,
+        recipientId: videoClient.state?.connectedUser?.id,
         callerId: event.call?.created_by_user_id || event.call?.created_by?.id,
         callId: event.call?.id,
         callCid: event.call_cid,
       });
     });
-    return () => subscription?.unsubscribe?.();
+    return () => subscription?.();
   }, [videoClient]);
 
   const acceptCall = async (call, type, name, image) => {
@@ -103,7 +103,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
       if (type === 'audio') await call.camera?.disable();
       await call.join();
       logStreamCallDiagnostic('recipient-accept-result', {
-        recipientId: videoClient?.state?.currentUser?.id,
+        recipientId: videoClient?.state?.connectedUser?.id,
         callerId: call.state.createdBy?.id,
         callId: call.id,
         callCid: call.cid,
@@ -116,7 +116,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
       setCallerImage(image || null);
     } catch (error) {
       logStreamCallDiagnostic('recipient-accept-result', {
-        recipientId: videoClient?.state?.currentUser?.id,
+        recipientId: videoClient?.state?.connectedUser?.id,
         callerId: call.state.createdBy?.id,
         callId: call.id,
         callCid: call.cid,
@@ -131,7 +131,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     try {
       await call.leave({ reject: true, reason: 'decline' });
       logStreamCallDiagnostic('recipient-reject-result', {
-        recipientId: videoClient?.state?.currentUser?.id,
+        recipientId: videoClient?.state?.connectedUser?.id,
         callerId: call.state.createdBy?.id,
         callId: call.id,
         callCid: call.cid,
@@ -139,7 +139,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
       });
     } catch (error) {
       logStreamCallDiagnostic('recipient-reject-result', {
-        recipientId: videoClient?.state?.currentUser?.id,
+        recipientId: videoClient?.state?.connectedUser?.id,
         callerId: call.state.createdBy?.id,
         callId: call.id,
         callCid: call.cid,
@@ -169,7 +169,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
         hidden={Boolean(activeCall)}
         onAccept={acceptCall}
         onDecline={declineCall}
-        recipientId={videoClient.state?.currentUser?.id}
+        recipientId={videoClient.state?.connectedUser?.id}
       />
       {activeCall && (
         <StudoraCallModal
