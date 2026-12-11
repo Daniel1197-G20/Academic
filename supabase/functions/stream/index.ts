@@ -143,6 +143,47 @@ Deno.serve(async (request) => {
     const body = await request.json().catch(() => ({}));
     const action = body?.action || 'token';
 
+    if (action === 'classroom') {
+      const studentIds = [...new Set(Array.isArray(body.studentIds)
+        ? body.studentIds.map((value: unknown) => String(value || '').trim()).filter(Boolean)
+        : [])];
+      if (studentIds.length < 2 || studentIds.length > 8 || studentIds.includes(user.id)) {
+        return fail('Select between two and eight distinct booked students.', 400, 'INVALID_CLASS_MEMBERS');
+      }
+      const { data: bookings, error: bookingError } = await admin.from('tutor_bookings')
+        .select('id, student_id, tutor_id, subject, status, payment_status')
+        .eq('tutor_id', user.id).in('student_id', studentIds)
+        .eq('status', 'confirmed').eq('payment_status', 'paid');
+      if (bookingError) throw bookingError;
+      const bookingByStudent = new Map<string, any>();
+      for (const booking of bookings || []) if (!bookingByStudent.has(booking.student_id)) bookingByStudent.set(booking.student_id, booking);
+      if (studentIds.some((studentId) => !bookingByStudent.has(studentId))) {
+        return fail('Every group class participant must have a paid, confirmed booking with this tutor.', 403, 'BOOKING_REQUIRED');
+      }
+      const selectedBookings = studentIds.map((studentId) => bookingByStudent.get(studentId));
+      const bookingIds = selectedBookings.map((booking) => String(booking.id)).sort();
+      const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(bookingIds.join(':')));
+      const hash = Array.from(new Uint8Array(hashBuffer), (byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 24);
+      const channelId = `class_${hash}`;
+      const memberIds = [user.id, ...studentIds];
+      const { data: profiles } = await admin.from('profiles').select('id, full_name, avatar_url').in('id', memberIds);
+      const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile]));
+      await stream.client.upsertUsers(memberIds.map((id: string) => {
+        const profile = profileById.get(id) as any;
+        return { id, name: profile?.full_name || 'Studora participant', ...(profile?.avatar_url ? { image: profile.avatar_url } : {}) };
+      }));
+      const channel = stream.client.channel('messaging', channelId, {
+        members: memberIds,
+        created_by_id: user.id,
+        name: selectedBookings.every((booking: any) => booking.subject === selectedBookings[0].subject)
+          ? `Class: ${selectedBookings[0].subject}` : 'Studora Group Class',
+        classroom: true,
+        classroom_booking_ids: bookingIds,
+      });
+      await channel.create();
+      return json({ success: true, channelId, channelType: 'messaging', members: memberIds, bookingIds });
+    }
+
     if (action === 'token') {
       const { data: profile } = await admin.from('profiles')
         .select('full_name, avatar_url').eq('id', user.id).maybeSingle();

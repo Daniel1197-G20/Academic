@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { connectStreamUser } from '../../lib/stream/client';
 import { supabase } from '../../lib/supabase/client';
+import { loadNotificationSettings } from '../../lib/notifications/userSettings';
 import { classifyNotificationSound, loadSoundPreferences, playNotificationSound, setSoundPreferences, shouldPlayMessageSound, stopAllSounds } from '../../lib/notifications/soundService';
 
 const isUserId = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -30,16 +31,17 @@ export function NotificationSoundRuntime({ userId, name, image, activeRoute }) {
     const cached = loadSoundPreferences(userId);
     setSoundPreferences(userId, cached);
     let cancelled = false;
-    supabase.from('user_settings').select('notification_sound_preferences').eq('user_id', userId).maybeSingle()
+    loadNotificationSettings(userId)
       .then(({ data, error }) => {
-        if (cancelled || error || !data?.notification_sound_preferences) return;
-        setSoundPreferences(userId, data.notification_sound_preferences);
+        if (error) {
+          console.warn('[notifications] Could not load notification preferences:', error.message);
+          return;
+        }
+        if (cancelled) return;
+        if (data?.notification_sound_preferences) setSoundPreferences(userId, data.notification_sound_preferences);
+        mutedChannelsRef.current = new Set(data?.muted_notification_channel_ids || []);
       })
-      .catch(() => {});
-    supabase.from('user_settings').select('muted_notification_channel_ids').eq('user_id', userId).maybeSingle()
-      .then(({ data, error }) => {
-        if (!cancelled && !error) mutedChannelsRef.current = new Set(data?.muted_notification_channel_ids || []);
-      }).catch(() => {});
+      .catch((error) => console.warn('[notifications] Could not load notification preferences:', error?.message || error));
     return () => { cancelled = true; };
   }, [userId]);
 

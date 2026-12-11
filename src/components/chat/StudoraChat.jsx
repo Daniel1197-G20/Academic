@@ -68,6 +68,7 @@ import {
 } from '../../lib/stream/client';
 import { isStreamConfigured } from '../../config/clientConfig';
 import { supabase } from '../../lib/supabase/client';
+import { loadNotificationSettings } from '../../lib/notifications/userSettings';
 import { api } from '../../services/api/client';
 import { getCallRecordDetails, recordStreamCallOutcome } from '../../lib/stream/callHistory';
 import { Avatar, Badge, Button } from '../ui';
@@ -190,10 +191,11 @@ function StudoraConversationHeader({
   useEffect(() => {
     let active = true;
     setMuteUpdating(true);
-    supabase.from('user_settings').select('muted_notification_channel_ids').eq('user_id', currentUserId).maybeSingle()
+    loadNotificationSettings(currentUserId)
       .then(async ({ data, error }) => {
         if (!active) return;
         if (error) {
+          console.warn('[chat] Could not load muted channel preferences:', error.message);
           setMuted(channel?.muteStatus?.().muted === true);
           return;
         }
@@ -202,6 +204,11 @@ function StudoraConversationHeader({
         if (persistedMuted && !streamMuted) await channel?.mute().catch(() => {});
         if (!persistedMuted && streamMuted) await channel?.unmute().catch(() => {});
         if (active) setMuted(Boolean(persistedMuted));
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.warn('[chat] Could not load muted channel preferences:', error?.message || error);
+        setMuted(channel?.muteStatus?.().muted === true);
       })
       .finally(() => { if (active) setMuteUpdating(false); });
     return () => { active = false; };
@@ -214,8 +221,7 @@ function StudoraConversationHeader({
       const nextMuted = !muted;
       if (nextMuted) await channel.mute();
       else await channel.unmute();
-      const { data: settings, error: settingsError } = await supabase.from('user_settings')
-        .select('muted_notification_channel_ids').eq('user_id', currentUserId).maybeSingle();
+      const { data: settings, error: settingsError } = await loadNotificationSettings(currentUserId);
       if (settingsError) throw settingsError;
       const current = new Set(settings?.muted_notification_channel_ids || []);
       if (nextMuted) current.add(channel.id);
@@ -382,6 +388,9 @@ export function StudoraChat({
   const [modalUsers, setModalUsers] = useState([]);
   const [loadingModalUsers, setLoadingModalUsers] = useState(false);
   const [connectingUserId, setConnectingUserId] = useState(null);
+  const [groupSelectionMode, setGroupSelectionMode] = useState(false);
+  const [selectedGroupStudentIds, setSelectedGroupStudentIds] = useState([]);
+  const [creatingClassroom, setCreatingClassroom] = useState(false);
 
   // Stream Video call state
   const [activeCall, setActiveCall] = useState(null);
@@ -399,6 +408,7 @@ export function StudoraChat({
 
   const searchDebounceRef = useRef(null);
   const currentUserId = userProfile?.id || currentUser?.id || currentUser?.uid;
+  const isTutor = String(userProfile?.role || currentUser?.role || '').toLowerCase() === 'tutor';
   const { canAccess, loading: billingLoading } = useBilling();
 
   useEffect(() => { setActiveView(initialView); }, [initialView]);
@@ -836,6 +846,36 @@ export function StudoraChat({
     }
   };
 
+  const toggleGroupStudent = (student) => {
+    if (String(student?.role || '').toLowerCase() !== 'student') return;
+    setSelectedGroupStudentIds((previous) => previous.includes(student.id)
+      ? previous.filter((id) => id !== student.id)
+      : previous.length < 8 ? [...previous, student.id] : previous);
+  };
+
+  const createBookedClassroom = async () => {
+    if (selectedGroupStudentIds.length < 2) return;
+    setCreatingClassroom(true);
+    try {
+      const result = await api.createBookedClassroomConversation(selectedGroupStudentIds);
+      const channel = chatClient.channel('messaging', result.channelId);
+      await channel.watch({ presence: true });
+      setChannels((previous) => [channel, ...previous.filter((item) => item.id !== channel.id)]);
+      setActiveChannel(channel);
+      setIsMobileThreadOpen(true);
+      setShowNewChatModal(false);
+      setShowFindPeople(false);
+      setGroupSelectionMode(false);
+      setSelectedGroupStudentIds([]);
+      showToast?.({ type: 'success', title: 'Group class ready', message: 'Paid, confirmed students were added. Start a video call to ring the class.' });
+    } catch (classError) {
+      console.error('[chat] Could not create booked group class:', classError);
+      showToast?.({ type: 'error', title: 'Group class unavailable', message: classError.message || 'Could not verify the selected students’ bookings.' });
+    } finally {
+      setCreatingClassroom(false);
+    }
+  };
+
   // ── 7. Call handlers ───────────────────────────────────────────────────────
   const startStreamCall = async (type = 'video', channelToCall = activeChannel) => {
     if (!channelToCall) {
@@ -852,7 +892,10 @@ export function StudoraChat({
 
     const other = getOtherParticipant(channelToCall);
     const targetUserId = other?.id;
-    const recipientDisplayName = other?.name || channelToCall.data?.name || 'Participant';
+    let callMemberIds = [...new Set(Object.values(channelToCall.state?.members || {})
+      .map((member) => member.user?.id)
+      .filter(Boolean))];
+    let recipientDisplayName = other?.name || channelToCall.data?.name || 'Participant';
 
     if (!targetUserId) {
       showToast?.({
@@ -867,23 +910,41 @@ export function StudoraChat({
     let call;
     let callId = null;
     try {
-      if (channelToCall.data?.booking_id) {
+      const classroomBookingIds = channelToCall.data?.classroom_booking_ids?.length
+        ? [...new Set(channelToCall.data.classroom_booking_ids)]
+        : channelToCall.data?.booking_id ? [channelToCall.data.booking_id] : [];
+      if (classroomBookingIds.length) {
         if (billingLoading) throw new Error('Checking your tutoring access. Please try again in a moment.');
         if (!canAccess('VIDEO_TUTORING')) {
           throw new Error('Live tutoring calls require the Video Tutoring plan entitlement.');
         }
 
         // Booking calls require the participant's own persisted, paid and confirmed booking.
-        const { data: booking, error: bookingError } = await supabase
+        const { data: bookings, error: bookingError } = await supabase
           .from('tutor_bookings')
           .select('id, student_id, tutor_id, status, payment_status')
-          .eq('id', channelToCall.data.booking_id)
-          .maybeSingle();
+          .in('id', classroomBookingIds);
         if (bookingError) throw new Error('Unable to verify this tutoring booking. Please try again later.');
-        const isParticipant = booking?.student_id === currentUserId || booking?.tutor_id === currentUserId;
-        if (!isParticipant || booking.status !== 'confirmed' || booking.payment_status !== 'paid') {
+        const bookingRows = bookings || [];
+        const tutorId = bookingRows[0]?.tutor_id;
+        const isPaidAndConfirmed = bookingRows.length === classroomBookingIds.length
+          && bookingRows.every((booking) => booking.status === 'confirmed' && booking.payment_status === 'paid' && booking.tutor_id === tutorId);
+        const isParticipant = bookingRows.some((booking) => booking.student_id === currentUserId || booking.tutor_id === currentUserId);
+        if (!isPaidAndConfirmed || !isParticipant || (classroomBookingIds.length > 1 && tutorId !== currentUserId)) {
           throw new Error('This tutoring call is available only for a paid, confirmed booking.');
         }
+        const expectedMembers = [...new Set([tutorId, ...bookingRows.map((booking) => booking.student_id)])];
+        if (expectedMembers.some((memberId) => !callMemberIds.includes(memberId)) || callMemberIds.some((memberId) => !expectedMembers.includes(memberId))) {
+          throw new Error('This class channel does not match its verified booking participants.');
+        }
+        callMemberIds = expectedMembers;
+      }
+
+      if (!callMemberIds.includes(currentUserId) || callMemberIds.length < 2) {
+        throw new Error('This conversation does not have an eligible call participant.');
+      }
+      if (!classroomBookingIds.length && callMemberIds.length > 2) {
+        recipientDisplayName = channelToCall.data?.name || `${callMemberIds.length - 1} participants`;
       }
 
       const videoClient = await getStreamVideoClient({
@@ -914,12 +975,13 @@ export function StudoraChat({
         ring: true,
         video: type === 'video',
         data: {
-          members: [
-            { user_id: currentUserId, role: 'call_member' },
-            { user_id: targetUserId, role: 'call_member' },
-          ],
+          members: callMemberIds.map((user_id) => ({ user_id, role: 'call_member' })),
           custom: {
             channelId: channelToCall.id,
+            bookingId: classroomBookingIds.length === 1 ? classroomBookingIds[0] : null,
+            bookingIds: classroomBookingIds,
+            classroomId: classroomBookingIds.length ? channelToCall.id : null,
+            participantCount: callMemberIds.length,
             callType: type,
             startedBy: currentUserId,
             initiatedAt: new Date().toISOString(),
@@ -1312,15 +1374,15 @@ export function StudoraChat({
               <div className="px-5 py-4 border-b border-border/60 dark:border-navy-800 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-ink dark:text-white">
-                    New Message
+                    {groupSelectionMode ? 'Create Group Class' : 'New Message'}
                   </h3>
                   <p className="text-[11px] text-muted dark:text-navy-400 mt-0.5">
-                    Find a student or tutor to message
+                    {groupSelectionMode ? 'Select students with paid, confirmed bookings' : 'Find a student or tutor to message'}
                   </p>
                 </div>
-
+                {isTutor && <button type="button" className="text-[11px] font-semibold text-academic" onClick={() => { setGroupSelectionMode((value) => !value); setSelectedGroupStudentIds([]); }}>{groupSelectionMode ? 'New message' : 'Group class'}</button>}
                 <button
-                  onClick={() => setShowNewChatModal(false)}
+                  onClick={() => { setShowNewChatModal(false); setGroupSelectionMode(false); setSelectedGroupStudentIds([]); }}
                   className="w-8 h-8 flex items-center justify-center rounded-full text-muted dark:text-navy-400 hover:text-ink dark:hover:text-white hover:bg-canvas dark:hover:bg-navy-800 border border-border/60 dark:border-navy-700 transition-all"
                   aria-label="Close modal"
                 >
@@ -1390,11 +1452,11 @@ export function StudoraChat({
                   modalUsers.map((u) => {
                     const isConnecting = connectingUserId === u.id;
                     return (
-                      <button
+                    <button
                         key={u.id}
-                        disabled={isConnecting}
-                        onClick={() => handleOpenOrCreateConversation(u)}
-                        className="w-full text-left px-5 py-3 flex items-center justify-between hover:bg-canvas dark:hover:bg-navy-800/60 transition-colors disabled:opacity-50"
+                        disabled={groupSelectionMode ? String(u.role || '').toLowerCase() !== 'student' : isConnecting}
+                        onClick={() => groupSelectionMode ? toggleGroupStudent(u) : handleOpenOrCreateConversation(u)}
+                        className={`w-full text-left px-5 py-3 flex items-center justify-between hover:bg-canvas dark:hover:bg-navy-800/60 transition-colors disabled:opacity-50 ${selectedGroupStudentIds.includes(u.id) ? 'bg-academic/5' : ''}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <Avatar name={u.full_name} src={u.avatar_url || null} size="md" />
@@ -1423,7 +1485,7 @@ export function StudoraChat({
                           {isConnecting ? (
                             <Loader2 className="w-3.5 h-3.5 text-academic animate-spin" />
                           ) : (
-                            <span className="text-xs text-academic font-semibold">Message →</span>
+                            <span className="text-xs text-academic font-semibold">{groupSelectionMode ? (selectedGroupStudentIds.includes(u.id) ? 'Selected' : 'Add to class') : 'Message →'}</span>
                           )}
                         </div>
                       </button>
@@ -1433,9 +1495,10 @@ export function StudoraChat({
               </div>
 
               {/* Footer */}
-              <div className="px-5 py-3 border-t border-border/60 dark:border-navy-800 bg-canvas/30 dark:bg-navy-950/40 flex justify-end">
+              <div className="px-5 py-3 border-t border-border/60 dark:border-navy-800 bg-canvas/30 dark:bg-navy-950/40 flex items-center justify-between">
+                {groupSelectionMode && <button type="button" disabled={selectedGroupStudentIds.length < 2 || creatingClassroom} onClick={() => void createBookedClassroom()} className="inline-flex items-center gap-2 rounded-full bg-academic px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"><Users className="w-3.5 h-3.5" />{creatingClassroom ? 'Verifying bookings…' : `Create class (${selectedGroupStudentIds.length})`}</button>}
                 <button
-                  onClick={() => setShowNewChatModal(false)}
+                  onClick={() => { setShowNewChatModal(false); setGroupSelectionMode(false); setSelectedGroupStudentIds([]); }}
                   className="px-4 py-2 text-xs font-semibold text-muted dark:text-navy-300 hover:text-ink dark:hover:text-white hover:bg-canvas dark:hover:bg-navy-800 rounded-full border border-border/60 dark:border-navy-700 transition-all"
                 >
                   Cancel

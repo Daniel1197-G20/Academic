@@ -91,7 +91,7 @@ export function PracticeDrillRunner({
 
   if (!currentQ && !result) {
     return (
-      <div className="p-8 text-center bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-2xl shadow-sm">
+      <div className="p-8 text-center bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-2xl shadow-sm">
         <p className="text-sm text-muted dark:text-white/60">No questions found in this practice drill.</p>
         <Button variant="secondary" size="sm" onClick={onCancel} className="mt-3 cursor-pointer">Back to Assessments</Button>
       </div>
@@ -101,8 +101,8 @@ export function PracticeDrillRunner({
   // ── Result Summary View ──
   if (result) {
     return (
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-2xl p-6 shadow-tactile-raised space-y-6">
-        <div className="flex items-center justify-between border-b border-border dark:border-gray-800 pb-4">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-2xl p-6 shadow-tactile-raised space-y-6">
+        <div className="flex items-center justify-between border-b border-border dark:border-border/15 pb-4">
           <div className="flex items-center gap-3">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-lg ${
               result.passed 
@@ -128,7 +128,7 @@ export function PracticeDrillRunner({
         {/* Detailed Breakdown */}
         <div className="space-y-4 max-h-[420px] overflow-y-auto pr-1">
           {result.gradedResults?.map((gr, idx) => (
-            <div key={gr.questionId} className="p-4 rounded-xl border border-border dark:border-gray-800 bg-[#F6F7F3] dark:bg-white/5 text-xs space-y-2">
+            <div key={gr.questionId} className="p-4 rounded-xl border border-border dark:border-border/15 bg-[#F6F7F3] dark:bg-white/5 text-xs space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-ink dark:text-white">Question {idx + 1}</span>
                 {gr.isCorrect ? (
@@ -143,7 +143,7 @@ export function PracticeDrillRunner({
               </div>
               <p className="text-muted dark:text-white/60 text-[11px] font-mono">Correct Answer: {gr.correctAnswer}</p>
               {gr.explanation && (
-                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1c232d] border border-border dark:border-gray-800 text-[11px] text-ink dark:text-white leading-relaxed">
+                <div className="p-2.5 rounded-lg bg-white dark:bg-surface-inset border border-border dark:border-border/15 text-[11px] text-ink dark:text-white leading-relaxed">
                   <span className="font-bold block text-muted dark:text-white/60 mb-0.5">Explanation:</span>
                   {gr.explanation}
                 </div>
@@ -152,7 +152,7 @@ export function PracticeDrillRunner({
           ))}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-border dark:border-gray-800">
+        <div className="flex justify-end gap-2 pt-2 border-t border-border dark:border-border/15">
           <Button variant="academic" size="sm" onClick={onCancel} className="cursor-pointer">
             Done
           </Button>
@@ -163,9 +163,9 @@ export function PracticeDrillRunner({
 
   // ── Question Runner View ──
   return (
-    <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-2xl p-6 shadow-tactile-raised space-y-5">
+    <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-2xl p-6 shadow-tactile-raised space-y-5">
       {/* Header with progress */}
-      <div className="flex items-center justify-between border-b border-border dark:border-gray-800 pb-3 text-xs">
+      <div className="flex items-center justify-between border-b border-border dark:border-border/15 pb-3 text-xs">
         <div className="flex items-center gap-2">
           <Badge variant="academic">Question {currentIndex + 1} of {questions.length}</Badge>
           <span className="text-muted dark:text-white/60 capitalize">{currentQ.difficulty}</span>
@@ -198,7 +198,7 @@ export function PracticeDrillRunner({
               className={`w-full p-3.5 rounded-xl border text-left text-xs transition-all flex items-center justify-between cursor-pointer ${
                 isSelected
                   ? 'bg-[#DDEFE5] dark:bg-[#176B4D]/30 border-[#176B4D] text-[#176B4D] dark:text-[#A7F3D0] font-bold shadow-sm'
-                  : 'bg-white dark:bg-[#1c232d] border-border dark:border-gray-800 text-ink dark:text-white hover:border-gray-400 dark:hover:border-gray-700'
+                  : 'bg-white dark:bg-surface-inset border-border dark:border-border/15 text-ink dark:text-white hover:border-gray-400 dark:hover:border-gray-700'
               }`}
             >
               <span><span className="font-mono mr-2">{opt.id}.</span> {opt.text}</span>
@@ -208,7 +208,7 @@ export function PracticeDrillRunner({
       </div>
 
       {/* Navigation & Submit Bar */}
-      <div className="flex items-center justify-between pt-3 border-t border-border dark:border-gray-800">
+      <div className="flex items-center justify-between pt-3 border-t border-border dark:border-border/15">
         <Button
           variant="secondary"
           size="sm"

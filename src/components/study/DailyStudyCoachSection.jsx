@@ -194,7 +194,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-6 text-center space-y-2">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 text-center space-y-2">
         <div className="w-8 h-8 rounded-xl bg-academic-50 text-academic flex items-center justify-center mx-auto animate-pulse">
           <Sparkles className="w-4 h-4 animate-spin" />
         </div>
@@ -219,7 +219,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
         </div>
       )}
       {/* ── Top Header Strip ── */}
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-surface flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-surface flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic-900/40 text-academic flex items-center justify-center shrink-0">
             <Sparkles className="w-6 h-6" />
@@ -301,7 +301,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
 
       {/* ── Daily Personalized Questions Card (Phase B) ── */}
       {dailyQuestionsData && dailyQuestionsData.questions && dailyQuestionsData.questions.length > 0 && (
-        <div className="bg-gradient-to-r from-[#DDEFE5]/70 to-white dark:from-[#176B4D]/20 dark:to-[#161B22] border border-[#176B4D]/30 dark:border-[#176B4D]/40 rounded-card p-4 sm:p-5 shadow-sm space-y-3">
+        <div className="bg-gradient-to-r from-[#DDEFE5]/70 to-white dark:from-[#176B4D]/20 dark:to-[#0B1D16] border border-[#176B4D]/30 dark:border-[#8FC9AE]/15 rounded-card p-4 sm:p-5 shadow-sm space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#176B4D] text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -351,7 +351,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
           {showQuestionsPreview && (
             <div className="pt-3 border-t border-[#176B4D]/20 space-y-2">
               {dailyQuestionsData.questions.map((q, idx) => (
-                <div key={q.id || idx} className="p-3 rounded-xl bg-white dark:bg-white/5 border border-border dark:border-gray-800 text-xs space-y-1">
+                <div key={q.id || idx} className="p-3 rounded-xl bg-white dark:bg-white/5 border border-border dark:border-border/15 text-xs space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-ink dark:text-white flex items-center gap-2">
                       <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-muted">
@@ -372,7 +372,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
       {/* ── Today's Tasks List ── */}
       <div className="space-y-2.5">
         {tasks.length === 0 ? (
-          <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-8 text-center space-y-3">
+          <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-8 text-center space-y-3">
             <div className="w-10 h-10 rounded-2xl bg-academic-50 text-academic flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-5 h-5 text-academic" />
             </div>
@@ -392,12 +392,12 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
                 key={task.id}
                 className={`p-4 rounded-card border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 ${
                   isCompleted
-                    ? 'bg-canvas/50 border-border dark:border-gray-800 opacity-60'
+                    ? 'bg-canvas/50 border-border dark:border-border/15 opacity-60'
                     : isUrgent
                     ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40 shadow-tactile-surface'
                     : isHigh
                     ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40 shadow-tactile-surface'
-                    : 'bg-white dark:bg-[#161B22] border-border dark:border-gray-800 shadow-tactile-surface'
+                    : 'bg-white dark:bg-surface-raised border-border dark:border-border/15 shadow-tactile-surface'
                 }`}
               >
                 <div className="flex items-start gap-3">

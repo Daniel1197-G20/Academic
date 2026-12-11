@@ -60,19 +60,19 @@ export function ConsentBanner({ onOpenSettings }) {
 
   return (
     <div className="fixed bottom-0 inset-x-0 z-50 p-2.5 sm:p-6 pointer-events-none transition-all duration-300">
-      <div className="max-w-4xl mx-auto bg-white/95 backdrop-blur-xl border border-white/90 rounded-hero p-3.5 sm:p-6 shadow-tactile-raised pointer-events-auto">
+      <div className="max-w-4xl mx-auto bg-white/95 dark:bg-[#10271E]/95 backdrop-blur-xl border border-white/90 dark:border-[#AAD2B9]/15 rounded-hero p-3.5 sm:p-6 shadow-tactile-raised pointer-events-auto">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
           {/* Information Notice */}
           <div className="space-y-1.5 flex-1 min-w-0">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-btn bg-academic-100 flex items-center justify-center text-academic border border-academic-200 shadow-tactile-surface">
+              <div className="w-7 h-7 rounded-btn bg-academic-100 dark:bg-academic/20 flex items-center justify-center text-academic dark:text-[#B8E5C8] border border-academic-200 dark:border-academic/25 shadow-tactile-surface">
                 <Cookie className="w-4 h-4" />
               </div>
-              <h3 className="text-xs sm:text-sm font-semibold text-ink">
+              <h3 className="text-xs sm:text-sm font-semibold text-ink dark:text-white">
                 Your Privacy and Cookie Preferences
               </h3>
             </div>
-            <p className="text-[11px] sm:text-xs text-muted leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-muted dark:text-white/70 leading-relaxed">
               We use strictly necessary technologies to secure your sessions and calculate your academic records. With your permission, we also use optional telemetry to improve platform stability. We never sell personal data or display third-party advertisements.
             </p>
           </div>

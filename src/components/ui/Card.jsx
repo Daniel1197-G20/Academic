@@ -8,13 +8,13 @@ export function Card({
   ...props
 }) {
   const variantStyles = {
-    default: "bg-white dark:bg-[#0e1b15]/85 border border-border dark:border-white/10 rounded-card shadow-tactile-raised text-ink dark:text-white backdrop-blur-md",
-    raised: "bg-white dark:bg-[#102019]/85 border border-border dark:border-white/10 rounded-card shadow-tactile-raised text-ink dark:text-white backdrop-blur-md",
-    hero: "bg-white dark:bg-[#0e1b15]/90 border border-border dark:border-white/10 rounded-hero shadow-tactile-hero text-ink dark:text-white backdrop-blur-md",
-    surface: "bg-white dark:bg-[#0e1b15]/80 border border-border dark:border-white/10 rounded-card shadow-tactile-surface text-ink dark:text-white backdrop-blur-md",
-    flat: "bg-white dark:bg-[#0e1b15]/80 border border-border dark:border-white/10 rounded-card shadow-tactile-surface text-ink dark:text-white backdrop-blur-md",
+    default: "bg-white dark:bg-surface-raised/85 border border-border dark:border-border/12 rounded-card shadow-tactile-raised text-ink dark:text-white backdrop-blur-md",
+    raised: "bg-white dark:bg-surface-raised/90 border border-border dark:border-border/16 rounded-card shadow-tactile-raised text-ink dark:text-white backdrop-blur-md",
+    hero: "bg-white dark:bg-surface-muted/95 border border-border dark:border-border/18 rounded-hero shadow-tactile-hero text-ink dark:text-white backdrop-blur-md",
+    surface: "bg-white dark:bg-surface-raised/80 border border-border dark:border-border/12 rounded-card shadow-tactile-surface text-ink dark:text-white backdrop-blur-md",
+    flat: "bg-white dark:bg-surface-raised/80 border border-border dark:border-border/12 rounded-card shadow-tactile-surface text-ink dark:text-white backdrop-blur-md",
     subtle: "bg-surface-subtle dark:bg-white/5 border border-border-subtle dark:border-white/10 rounded-card text-ink dark:text-white",
-    interactive: "bg-white dark:bg-[#102019]/85 border border-border dark:border-white/10 rounded-card shadow-tactile-raised cursor-pointer hover:-translate-y-[1px] hover:shadow-tactile-raised-hover transition-all duration-150 active:translate-y-0 text-ink dark:text-white backdrop-blur-md"
+    interactive: "bg-white dark:bg-surface-raised/90 border border-border dark:border-border/16 rounded-card shadow-tactile-raised cursor-pointer hover:-translate-y-[1px] hover:shadow-tactile-raised-hover transition-all duration-150 active:translate-y-0 active:scale-[0.99] text-ink dark:text-white backdrop-blur-md"
   };
 
   return (

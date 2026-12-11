@@ -22,24 +22,78 @@
 
 @layer base {
   :root {
-    --color-ink: #111827;
+    --color-ink: 17 24 39;
     --color-navy: #172033;
     --color-academic: #176B4D;
     --color-academic-light: #DDEFE5;
-    --color-canvas: #F6F7F3;
-    --color-surface: #FFFFFF;
-    --color-muted: #667085;
-    --color-border: #E5E7EB;
+    --studora-academic: 23 107 77;
+    --studora-canvas: 246 247 243;
+    --studora-surface: 255 255 255;
+    --studora-surface-muted: 246 247 243;
+    --studora-surface-subtle: 250 251 248;
+    --studora-surface-raised: 255 255 255;
+    --studora-surface-inset: 246 247 243;
+    --studora-muted: 102 112 133;
+    --studora-border: 229 231 235;
+    --studora-border-subtle: 236 238 233;
+    --studora-border-strong: 209 213 219;
+    --studora-navy: 23 32 51;
+    --studora-navy-50: 244 246 249;
+    --studora-navy-100: 232 236 242;
+    --studora-navy-200: 197 208 224;
+    --studora-navy-300: 152 172 202;
+    --studora-navy-400: 100 130 175;
+    --studora-navy-500: 63 97 148;
+    --studora-navy-600: 42 70 115;
+    --studora-navy-700: 31 52 86;
+    --studora-navy-800: 23 32 51;
+    --studora-navy-900: 15 22 36;
+    --studora-navy-950: 11 15 25;
+    --studora-focus: #176B4D;
     --color-gold: #C89B3C;
-    background-color: #F6F7F3;
+    color-scheme: light;
+    background-color: rgb(var(--studora-canvas));
   }
 
   :root.dark {
-    background-color: #0a1510;
+    /* Shared dark appearance tokens. Keep these RGB values in step with Tailwind's
+       semantic canvas/surface/text utilities so every route reads from one palette. */
+    --color-ink: 241 247 243;
+    --color-navy: #10271E;
+    --studora-academic: 33 134 95;
+    --studora-canvas: 7 21 16;
+    --studora-surface: 11 29 22;
+    --studora-surface-muted: 11 29 22;
+    --studora-surface-subtle: 16 39 30;
+    --studora-surface-raised: 16 39 30;
+    --studora-surface-inset: 11 29 22;
+    --studora-muted: 168 184 174;
+    --studora-border: 170 210 185;
+    --studora-border-subtle: 170 210 185;
+    --studora-border-strong: 195 216 201;
+    --studora-navy: 16 39 30;
+    --studora-navy-50: 241 247 243;
+    --studora-navy-100: 225 238 229;
+    --studora-navy-200: 196 216 201;
+    --studora-navy-300: 168 184 174;
+    --studora-navy-400: 145 164 152;
+    --studora-navy-500: 126 145 133;
+    --studora-navy-600: 83 106 92;
+    --studora-navy-700: 40 66 56;
+    --studora-navy-800: 16 39 30;
+    --studora-navy-900: 11 29 22;
+    --studora-navy-950: 7 21 16;
+    --studora-focus: #5AAB87;
+    --studora-glass: 16 39 30;
+    --studora-text-secondary: 168 184 174;
+    --studora-text-muted: 126 145 133;
+    --studora-border-alpha: 0.12;
+    color-scheme: dark;
+    background-color: rgb(var(--studora-canvas));
   }
 
   body {
-    background-color: #F6F7F3;
+    background-color: rgb(var(--studora-canvas));
     color: #111827;
     font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -49,8 +103,9 @@
 
   /* Dark mode body background */
   .dark body {
-    background-color: #0a1510;
-    color: #f0fdf4;
+    background-color: rgb(var(--studora-canvas));
+    background-image: radial-gradient(ellipse at 80% 0%, rgba(33, 134, 95, 0.1), transparent 34%), linear-gradient(155deg, #0B1D16 0%, #071510 52%, #071510 100%);
+    color: rgb(var(--color-ink));
   }
 
   /* Refined, quiet light scrollbar */
@@ -82,9 +137,20 @@
 
   /* Accessible focus ring in Academic Green */
   :focus-visible {
-    outline: 2px solid #176B4D;
+    outline: 2px solid var(--studora-focus);
     outline-offset: 2px;
   }
+}
+
+.dark .app-background-canvas,
+.dark .campus-background-base {
+  background-image: radial-gradient(ellipse at 82% 4%, rgba(33, 134, 95, 0.12), transparent 38%), linear-gradient(155deg, #0B1D16 0%, #071510 55%, #071510 100%);
+}
+
+.dark .campus-background-photo { filter: saturate(0.62) brightness(0.54); }
+
+.dark .campus-background-wash {
+  background-image: linear-gradient(to bottom, rgba(7, 21, 16, 0.38), rgba(7, 21, 16, 0.72) 55%, #071510 100%);
 }
 
 @layer components {
@@ -142,9 +208,9 @@
   }
 
   .dark .tactile-surface {
-    background-color: rgba(14, 27, 21, 0.82);
-    border-color: rgba(255, 255, 255, 0.09);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    background-color: rgba(var(--studora-glass), 0.82);
+    border-color: rgba(170, 210, 185, var(--studora-border-alpha));
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
   }
 
   /* LEVEL 2 — RAISED (important cards, CGPA hero, navigation dock, modal) */
@@ -159,9 +225,9 @@
   }
 
   .dark .tactile-raised {
-    background-color: rgba(16, 32, 25, 0.82);
-    border-color: rgba(255, 255, 255, 0.10);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.40);
+    background-color: rgba(var(--studora-glass), 0.9);
+    border-color: rgba(170, 210, 185, 0.16);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
   }
 
   .tactile-raised-hover:hover {
@@ -170,7 +236,8 @@
   }
 
   .dark .tactile-raised-hover:hover {
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(143, 201, 174, 0.2);
+    border-color: rgba(170, 210, 185, 0.24);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
   }
 
   .tactile-hero {
@@ -183,9 +250,40 @@
   }
 
   .dark .tactile-hero {
-    background-color: rgba(14, 27, 21, 0.86);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.50);
+    background-color: rgba(11, 29, 22, 0.94);
+    border-color: rgba(170, 210, 185, 0.16);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+  }
+
+  .dark .tactile-inset,
+  .dark .tactile-inset-sm {
+    box-shadow: inset 1px 2px 5px rgba(0, 0, 0, 0.2), inset -1px -1px 3px rgba(170, 210, 185, 0.025);
+  }
+
+  .dark .tactile-track,
+  .dark .tactile-tab-bar {
+    background-color: rgba(7, 21, 16, 0.82);
+    border-color: rgba(170, 210, 185, 0.1);
+    box-shadow: inset 1px 2px 4px rgba(0, 0, 0, 0.22);
+  }
+
+  .dark .tactile-tab-tile-active {
+    background-color: #18382b;
+    color: #F1F7F3;
+    border-color: rgba(170, 210, 185, 0.14);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  }
+
+  .dark .tactile-rail-line { background: rgba(170, 210, 185, 0.15); }
+  .dark .tactile-rail-node-inactive {
+    background-color: #10271E;
+    border-color: rgba(170, 210, 185, 0.16);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  }
+  .dark .tactile-dock {
+    background-color: rgba(11, 29, 22, 0.92);
+    border-color: rgba(170, 210, 185, 0.12);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.2);
   }
 
   /* LEVEL 3 — PRESSED / INSET (inputs, progress tracks, active controls) */
@@ -213,10 +311,10 @@
   }
 
   .dark .tactile-btn-secondary {
-    background-color: rgba(255, 255, 255, 0.06);
-    color: #FFFFFF;
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    background-color: rgba(16, 39, 30, 0.72);
+    color: #F1F7F3;
+    border-color: rgba(170, 210, 185, 0.16);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
   }
 
   .tactile-btn-secondary:hover:not(:disabled) {
@@ -226,9 +324,9 @@
   }
 
   .dark .tactile-btn-secondary:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.20);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    background-color: rgba(33, 70, 52, 0.82);
+    border-color: rgba(170, 210, 185, 0.24);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   }
 
   .tactile-btn-secondary:active:not(:disabled) {
@@ -241,6 +339,17 @@
     color: #FFFFFF;
     border: 1px solid #13583F;
     box-shadow: 0 1px 3px 0 rgba(17, 24, 39, 0.08), 0 3px 8px 0 rgba(23, 107, 77, 0.15), -1px -1px 2px 0 rgba(255, 255, 255, 0.2) inset;
+  }
+
+  .dark .tactile-btn-academic {
+    background-color: #21865F;
+    border-color: #21865F;
+    box-shadow: 0 3px 10px rgba(33, 134, 95, 0.2);
+  }
+
+  .dark .tactile-btn-academic:hover:not(:disabled) {
+    background-color: #27966B;
+    box-shadow: 0 5px 14px rgba(33, 134, 95, 0.24);
   }
 
   .tactile-btn-academic:hover:not(:disabled) {
@@ -261,6 +370,15 @@
     border: 1px solid #0B0F19;
     box-shadow: 0 1px 3px 0 rgba(17, 24, 39, 0.1), 0 3px 8px 0 rgba(17, 24, 39, 0.15);
   }
+
+  .dark .tactile-btn-primary {
+    background-color: #18382b;
+    border-color: #28513d;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+
+  .dark .tactile-btn-primary:hover:not(:disabled) { background-color: #214b37; }
+  .dark .tactile-btn-primary:active:not(:disabled) { background-color: #10271E; }
 
   .tactile-btn-primary:hover:not(:disabled) {
     transform: translateY(-1px);
@@ -334,9 +452,9 @@
   }
 
   .dark .card-surface {
-    background: rgba(16, 32, 25, 0.82);
-    border-color: rgba(255, 255, 255, 0.10);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.40);
+    background: rgba(16, 39, 30, 0.82);
+    border-color: rgba(170, 210, 185, 0.12);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
   }
 
   .card-surface-interactive {
@@ -348,9 +466,9 @@
   }
 
   .dark .card-surface-interactive {
-    background: rgba(16, 32, 25, 0.82);
-    border-color: rgba(255, 255, 255, 0.10);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.40);
+    background: rgba(16, 39, 30, 0.82);
+    border-color: rgba(170, 210, 185, 0.12);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
   }
 
   .card-surface-interactive:hover {
@@ -359,7 +477,27 @@
   }
 
   .dark .card-surface-interactive:hover {
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(143, 201, 174, 0.2);
+    border-color: rgba(170, 210, 185, 0.24);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  }
+
+  .dark :is(button, a, input, select, textarea):focus-visible {
+    outline-color: #75C39A;
+    outline-offset: 3px;
+  }
+
+  .dark :is(button, [role="button"]) { -webkit-tap-highlight-color: rgba(33, 134, 95, 0.18); }
+
+  .dark .card-surface,
+  .dark .card-surface-interactive {
+    background: rgba(16, 39, 30, 0.82);
+    border-color: rgba(170, 210, 185, 0.12);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  }
+
+  .dark .card-surface-interactive:hover {
+    border-color: rgba(170, 210, 185, 0.24);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
   }
 
   /* ==========================================================================
@@ -494,99 +632,6 @@
     border-radius: 14px;
   }
 
-  /* ============================================================
-     DARK MODE OVERRIDES — tactile & card surfaces
-     Only colors change; geometry/radii/spacing untouched.
-     ============================================================ */
-
-  /* Surfaces */
-  .dark .tactile-surface {
-    background-color: #111f18;
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  }
-
-  .dark .tactile-raised {
-    background-color: #131f19;
-    border-color: rgba(255, 255, 255, 0.09);
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 4px 12px 0 rgba(0, 0, 0, 0.3);
-  }
-
-  .dark .tactile-raised-hover:hover {
-    box-shadow: 0 2px 6px 0 rgba(0, 0, 0, 0.5), 0 6px 16px 0 rgba(0, 0, 0, 0.4);
-  }
-
-  .dark .tactile-hero {
-    background-color: #111f18;
-    border-color: rgba(255, 255, 255, 0.09);
-    box-shadow: 0 2px 6px 0 rgba(0, 0, 0, 0.5), 0 8px 20px 0 rgba(0, 0, 0, 0.4);
-  }
-
-  .dark .tactile-inset {
-    box-shadow: inset 2px 2px 5px 0 rgba(0, 0, 0, 0.5), inset -2px -2px 5px 0 rgba(255, 255, 255, 0.04);
-  }
-
-  .dark .tactile-inset-sm {
-    box-shadow: inset 1px 1px 3px 0 rgba(0, 0, 0, 0.45), inset -1px -1px 3px 0 rgba(255, 255, 255, 0.04);
-  }
-
-  .dark .tactile-track {
-    background-color: #0d1a12;
-    box-shadow: inset 1px 2px 4px 0 rgba(0, 0, 0, 0.5), inset -1px -1px 3px 0 rgba(255, 255, 255, 0.04);
-  }
-
-  .dark .tactile-tab-bar {
-    background-color: #0d1a12;
-    border-color: rgba(255, 255, 255, 0.07);
-    box-shadow: inset 1px 2px 4px 0 rgba(0, 0, 0, 0.5), inset -1px -1px 3px 0 rgba(255, 255, 255, 0.04);
-  }
-
-  .dark .tactile-tab-tile-active {
-    background-color: #1b2f23;
-    color: #f0fdf4;
-    border-color: rgba(255, 255, 255, 0.10);
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 3px 6px 0 rgba(0, 0, 0, 0.3);
-  }
-
-  /* Rail nodes */
-  .dark .tactile-rail-line {
-    background: rgba(255, 255, 255, 0.1);
-  }
-
-  .dark .tactile-rail-node-inactive {
-    background-color: #1b2f23;
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  }
-
-  /* Buttons */
-  .dark .tactile-btn-secondary {
-    background-color: #1b2f23;
-    color: #e2f4ea;
-    border-color: rgba(255, 255, 255, 0.10);
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 3px 8px 0 rgba(0, 0, 0, 0.25);
-  }
-
-  .dark .tactile-btn-secondary:hover:not(:disabled) {
-    background-color: #223828;
-    box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.45), 0 5px 12px 0 rgba(0, 0, 0, 0.35);
-  }
-
-  .dark .tactile-btn-secondary:active:not(:disabled) {
-    box-shadow: inset 1px 1px 3px 0 rgba(0, 0, 0, 0.5);
-  }
-
-  /* Legacy card aliases */
-  .dark .card-surface,
-  .dark .card-surface-interactive {
-    background: #111f18;
-    border-color: rgba(255, 255, 255, 0.09);
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 4px 12px 0 rgba(0, 0, 0, 0.3);
-  }
-
-  .dark .card-surface-interactive:hover {
-    box-shadow: 0 2px 6px 0 rgba(0, 0, 0, 0.5), 0 6px 16px 0 rgba(0, 0, 0, 0.4);
-  }
 }
 
 /* Study streak breathing motion */

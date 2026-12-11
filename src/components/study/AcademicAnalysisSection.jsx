@@ -53,7 +53,7 @@ export function AcademicAnalysisSection({ onAskCoach, showToast }) {
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-8 text-center space-y-3">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-8 text-center space-y-3">
         <div className="w-10 h-10 rounded-2xl bg-academic-50 dark:bg-academic-900/30 text-academic flex items-center justify-center mx-auto animate-pulse">
           <Sparkles className="w-5 h-5 animate-spin" />
         </div>
@@ -64,7 +64,7 @@ export function AcademicAnalysisSection({ onAskCoach, showToast }) {
 
   if (error || !analysis) {
     return (
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-6 text-center space-y-3">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 text-center space-y-3">
         <p className="text-xs text-danger">{error || 'Could not retrieve academic analysis.'}</p>
         <Button variant="secondary" size="sm" onClick={fetchAnalysis} icon={RefreshCw}>
           Retry
@@ -78,7 +78,7 @@ export function AcademicAnalysisSection({ onAskCoach, showToast }) {
   return (
     <div className="space-y-6">
       {/* ── 1. Top Intelligence Status Banner ── */}
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-surface flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-surface flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic-900/40 text-academic flex items-center justify-center shrink-0">
             <BarChart2 className="w-6 h-6" />
@@ -150,8 +150,8 @@ export function AcademicAnalysisSection({ onAskCoach, showToast }) {
       {/* ── 3. Diagnostic Mastery Matrices (Strengths vs Weaknesses) ── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Empirical Strengths */}
-        <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-surface space-y-3.5">
-          <div className="flex items-center justify-between border-b border-border dark:border-gray-800 pb-3">
+        <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-surface space-y-3.5">
+          <div className="flex items-center justify-between border-b border-border dark:border-border/15 pb-3">
             <h3 className="text-xs font-bold text-ink dark:text-white flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               Verified Strengths (Mastered Topics)
@@ -182,8 +182,8 @@ export function AcademicAnalysisSection({ onAskCoach, showToast }) {
         </div>
 
         {/* Areas for Attention (Weaknesses) */}
-        <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-surface space-y-3.5">
-          <div className="flex items-center justify-between border-b border-border dark:border-gray-800 pb-3">
+        <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-surface space-y-3.5">
+          <div className="flex items-center justify-between border-b border-border dark:border-border/15 pb-3">
             <h3 className="text-xs font-bold text-ink dark:text-white flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-amber-600" />
               Areas Requiring Attention (Empirical Weaknesses)
@@ -217,8 +217,8 @@ export function AcademicAnalysisSection({ onAskCoach, showToast }) {
       </div>
 
       {/* ── 4. Subject Performance Breakdown ── */}
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-surface space-y-4">
-        <div className="flex items-center justify-between border-b border-border dark:border-gray-800 pb-3">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-surface space-y-4">
+        <div className="flex items-center justify-between border-b border-border dark:border-border/15 pb-3">
           <h3 className="text-xs font-bold text-ink dark:text-white flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-academic" />
             Subject Performance & Coverage
@@ -229,9 +229,9 @@ export function AcademicAnalysisSection({ onAskCoach, showToast }) {
         {/* Visual Horizontal Bar Chart */}
         <SubjectPerformanceChart subjects={subjects} />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border dark:border-gray-800">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border dark:border-border/15">
           {subjects.map((s) => (
-            <div key={s.subjectId} className="p-3.5 rounded-card border border-border dark:border-gray-800 bg-canvas space-y-2">
+            <div key={s.subjectId} className="p-3.5 rounded-card border border-border dark:border-border/15 bg-canvas space-y-2">
               <div className="flex items-center justify-between">
                 <div>
                   <span className="font-bold text-xs text-ink dark:text-white">{s.subjectName}</span>

@@ -80,8 +80,8 @@ export function NotificationCenter({ userId, onCountChange, onNavigate, fullPage
 
   return (
     <section className={fullPage
-      ? 'w-full max-w-3xl mx-auto rounded-2xl border border-black/5 dark:border-white/10 bg-white dark:bg-[#102019] shadow-sm overflow-hidden'
-      : 'absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl border border-black/5 dark:border-white/10 bg-white dark:bg-[#102019] shadow-xl overflow-hidden'}
+      ? 'w-full max-w-3xl mx-auto rounded-2xl border border-black/5 dark:border-white/10 bg-white dark:bg-surface-raised shadow-sm overflow-hidden'
+      : 'absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl border border-black/5 dark:border-white/10 bg-white dark:bg-surface-raised shadow-xl overflow-hidden'}
       aria-label="Notifications">
       <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-black/5 dark:border-white/10">
         <div className="flex items-center gap-2"><Bell className="w-4 h-4 text-[#176B4D]"/><h2 className="font-semibold text-sm">Notifications</h2></div>

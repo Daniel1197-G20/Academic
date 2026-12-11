@@ -21,7 +21,7 @@ export default async function handler(req, res) {
     console.error('API Serverless Handler Error:', err);
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal Server Error', message: err.message }));
+      res.end(JSON.stringify({ error: 'Internal Server Error' }));
     }
   }
 }

@@ -457,7 +457,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 border-b border-border pb-5">
         <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-academic-100 border border-academic-200 flex items-center justify-center text-academic shrink-0 shadow-tactile-surface">
+          <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic/20 border border-academic-200 dark:border-academic/30 flex items-center justify-center text-academic dark:text-emerald-200 shrink-0 shadow-tactile-surface">
             <Sparkles className="w-6 h-6" />
           </div>
           <div>
@@ -494,7 +494,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
           onClick={() => setActiveTab('tutor')}
           className={`flex items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-all ${activeTab === 'tutor'
               ? 'bg-academic text-white shadow-tactile-btn'
-              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5'
+              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5'
             }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
@@ -505,7 +505,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
           onClick={() => setActiveTab('analysis')}
           className={`flex items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-all ${activeTab === 'analysis'
               ? 'bg-academic text-white shadow-tactile-btn'
-              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5'
+              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5'
             }`}
         >
           <BarChart2 className="w-3.5 h-3.5" />
@@ -516,7 +516,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
           onClick={() => setActiveTab('documents')}
           className={`flex items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-all ${activeTab === 'documents'
               ? 'bg-academic text-white shadow-tactile-btn'
-              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5'
+              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5'
             }`}
         >
           <FileText className="w-3.5 h-3.5" />
@@ -539,7 +539,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
         /* ── Chat Container Grid ── */
         <div className="flex flex-col md:flex-row gap-6 min-h-[500px]">
           {/* Left Sidebar: Conversations List */}
-          <div className="md:w-64 lg:w-72 shrink-0 bg-white dark:bg-navy-900 border border-border dark:border-navy-800 rounded-card p-4 shadow-tactile-surface flex flex-col gap-4 min-h-0">
+          <div className="md:w-64 lg:w-72 shrink-0 bg-white dark:bg-surface-raised border border-border dark:border-border/12 rounded-card p-4 shadow-tactile-surface flex flex-col gap-4 min-h-0">
             <div className="flex flex-col min-h-0 flex-1">
               <div className="flex items-center justify-between mb-3 px-1">
                 <span className="text-xs font-bold text-ink flex items-center gap-1.5">
@@ -576,7 +576,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                       key={c.id}
                       onClick={() => handleSelectConversation(c.id)}
                       className={`group p-2.5 rounded-btn border text-xs cursor-pointer transition-all flex items-center justify-between gap-2 ${activeConvId === c.id
-                          ? 'bg-academic-50 border-academic-300 text-academic font-bold shadow-tactile-surface'
+                          ? 'bg-academic-50 dark:bg-academic/15 border-academic-300 dark:border-academic/40 text-academic dark:text-emerald-100 font-bold shadow-tactile-surface'
                           : 'bg-canvas border-border text-ink hover:border-gray-300'
                         }`}
                     >
@@ -602,7 +602,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
           </div>
 
           {/* Right Chat Panel */}
-          <div className="flex-1 bg-white dark:bg-navy-900 border border-border dark:border-navy-800 rounded-card flex flex-col justify-between shadow-tactile-raised overflow-hidden min-h-[480px]">
+          <div className="flex-1 bg-white dark:bg-surface-raised border border-border dark:border-border/12 rounded-card flex flex-col justify-between shadow-tactile-raised overflow-hidden min-h-[480px]">
             {/* Messages Area */}
             <div
               ref={messagesContainerRef}
@@ -611,7 +611,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
             >
               {messages.length === 0 && !loading ? (
                 <div className="py-12 text-center space-y-6 max-w-lg mx-auto">
-                  <div className="w-14 h-14 rounded-2xl bg-academic-50 border border-academic-200 flex items-center justify-center text-academic mx-auto shadow-tactile-surface">
+                  <div className="w-14 h-14 rounded-2xl bg-academic-50 dark:bg-academic/15 border border-academic-200 dark:border-academic/20 flex items-center justify-center text-academic mx-auto shadow-tactile-surface">
                     <Sparkles className="w-7 h-7" />
                   </div>
                   <div>
@@ -628,7 +628,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                         key={sp.label}
                         type="button"
                         onClick={() => handleSendMessage(sp.prompt)}
-                        className="p-3 rounded-card bg-canvas border border-border hover:border-academic-300 hover:bg-academic-50/50 text-xs text-ink font-medium transition-all group flex items-start justify-between gap-2 shadow-tactile-surface"
+                        className="p-3 rounded-card bg-canvas dark:bg-[#132B21] border border-border dark:border-border/12 hover:border-academic-300 dark:hover:border-academic/40 hover:bg-academic-50/50 dark:hover:bg-academic/10 text-xs text-ink font-medium transition-all group flex items-start justify-between gap-2 shadow-tactile-surface active:scale-[0.99]"
                       >
                         <span>{sp.prompt}</span>
                         <ChevronRight className="w-4 h-4 text-muted group-hover:text-academic shrink-0 mt-0.5" />
@@ -644,7 +644,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   >
                     <div
                       className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 shadow-tactile-surface ${m.sender === 'user'
-                          ? 'bg-navy text-white'
+                          ? 'bg-navy text-white dark:bg-academic-active'
                           : 'bg-academic text-white'
                         }`}
                     >
@@ -653,7 +653,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
 
                     <div
                       className={`min-w-0 max-w-[92%] relative ${m.sender === 'user'
-                          ? 'rounded-2xl rounded-tr-sm bg-navy px-4 py-3 text-sm leading-6 text-white shadow-tactile-surface'
+                          ? 'rounded-2xl rounded-tr-sm bg-navy dark:bg-academic-active px-4 py-3 text-sm leading-6 text-white shadow-tactile-surface'
                           : 'flex-1 py-1 text-ink dark:text-white'
                         }`}
                     >
@@ -706,7 +706,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
             </div>
 
             {/* Input Box Area */}
-            <div className="p-4 border-t border-border dark:border-navy-800 bg-white dark:bg-navy-900 shrink-0">
+            <div className="p-4 border-t border-border dark:border-border/12 bg-white dark:bg-surface-raised shrink-0">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -720,7 +720,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
                   disabled={loading}
-                  className="flex-1 text-xs p-3 bg-canvas dark:bg-navy-950 border border-border dark:border-navy-800 rounded-card text-ink dark:text-white placeholder:text-muted focus:outline-none focus:border-academic focus:ring-1 focus:ring-academic/30 shadow-tactile-surface"
+                  className="flex-1 text-xs p-3 bg-canvas dark:bg-[#071510] border border-border dark:border-border/12 rounded-card text-ink dark:text-white placeholder:text-muted focus:outline-none focus:border-academic focus:ring-1 focus:ring-academic/30 shadow-tactile-surface"
                 />
                 <Button
                   variant="academic"

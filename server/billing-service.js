@@ -539,45 +539,66 @@ export async function verifyPayment(reference, expectedUserId = null) {
     const periodEnd = new Date(paidAt);
     periodEnd.setDate(periodEnd.getDate() + 30);
 
-    // Update Transaction
-    await db.query(`
-      UPDATE payment_transactions
-      SET status = 'success', paid_at = $1, provider_transaction_id = $2, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $3;
-    `, [paidAt.toISOString(), String(paystackData.data.id || ''), tx.id]);
+    await db.query('BEGIN');
+    try {
+      // Conditionally transition transaction to 'success' to prevent duplicate activation
+      const txUpdate = await db.query(`
+        UPDATE payment_transactions
+        SET status = 'success', paid_at = $1, provider_transaction_id = $2, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $3 AND status != 'success'
+        RETURNING id;
+      `, [paidAt.toISOString(), String(paystackData.data.id || ''), tx.id]);
 
-    // Update or Create Subscription
-    const subCheck = await db.query(`SELECT id FROM user_subscriptions WHERE user_id = $1;`, [tx.user_id]);
-    if (subCheck.rows.length > 0) {
-      await db.query(`
-        UPDATE user_subscriptions
-        SET plan_id = $1, status = 'active', current_period_start = $2, current_period_end = $3,
-            cancel_at_period_end = false, authorization_reference = $4,
-            paystack_customer_code = COALESCE($5, paystack_customer_code),
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = $6;
-      `, [
-        tx.plan_id,
-        paidAt.toISOString(),
-        periodEnd.toISOString(),
-        reference,
-        paystackData.data.customer?.customer_code || null,
-        subCheck.rows[0].id
-      ]);
-    } else {
-      const subId = 'sub_' + Date.now();
-      await db.query(`
-        INSERT INTO user_subscriptions (id, user_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end, authorization_reference, paystack_customer_code)
-        VALUES ($1, $2, $3, 'active', $4, $5, false, $6, $7);
-      `, [
-        subId,
-        tx.user_id,
-        tx.plan_id,
-        paidAt.toISOString(),
-        periodEnd.toISOString(),
-        reference,
-        paystackData.data.customer?.customer_code || null
-      ]);
+      if (txUpdate.rows.length === 0) {
+        await db.query('ROLLBACK');
+        return {
+          verified: true,
+          status: 'success',
+          reference: tx.reference,
+          planCode: tx.plan_code,
+          planName: tx.plan_name,
+          amount: tx.amount_kobo / 100
+        };
+      }
+
+      // Update or Create Subscription atomically with transaction confirmation
+      const subCheck = await db.query(`SELECT id FROM user_subscriptions WHERE user_id = $1;`, [tx.user_id]);
+      if (subCheck.rows.length > 0) {
+        await db.query(`
+          UPDATE user_subscriptions
+          SET plan_id = $1, status = 'active', current_period_start = $2, current_period_end = $3,
+              cancel_at_period_end = false, authorization_reference = $4,
+              paystack_customer_code = COALESCE($5, paystack_customer_code),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = $6;
+        `, [
+          tx.plan_id,
+          paidAt.toISOString(),
+          periodEnd.toISOString(),
+          reference,
+          paystackData.data.customer?.customer_code || null,
+          subCheck.rows[0].id
+        ]);
+      } else {
+        const subId = 'sub_' + Date.now();
+        await db.query(`
+          INSERT INTO user_subscriptions (id, user_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end, authorization_reference, paystack_customer_code)
+          VALUES ($1, $2, $3, 'active', $4, $5, false, $6, $7);
+        `, [
+          subId,
+          tx.user_id,
+          tx.plan_id,
+          paidAt.toISOString(),
+          periodEnd.toISOString(),
+          reference,
+          paystackData.data.customer?.customer_code || null
+        ]);
+      }
+
+      await db.query('COMMIT');
+    } catch (txErr) {
+      await db.query('ROLLBACK').catch(() => {});
+      throw txErr;
     }
 
     return {
@@ -739,7 +760,17 @@ export async function handlePaystackWebhook(rawBody, signature, paystackSignatur
   }
 
   const eventType = event.event || 'unknown';
-  const eventId = String(event.id || event.data?.reference || `${eventType}_${Date.now()}`);
+  const eventId = String(
+    event.id ||
+    (event.data?.id ? `${eventType}:${event.data.id}` : '') ||
+    (event.data?.reference ? `${eventType}:${event.data.reference}` : '') ||
+    (event.data?.subscription_code ? `${eventType}:${event.data.subscription_code}` : '')
+  );
+  if (!eventId) {
+    const err = new Error('Webhook event is missing an identifier.');
+    err.statusCode = 400;
+    throw err;
+  }
 
   // Idempotency: Insert into payment_webhook_events
   const hookDbId = 'wh_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);

@@ -832,6 +832,18 @@ class ApiClient {
       body: JSON.stringify({ tutorId, recipientId, bookingId, subject, channelName })
     });
   }
+
+  async createBookedClassroomConversation(studentIds) {
+    if ((await this.getSupabaseSession())?.user?.id) {
+      const { data, error } = await supabase.functions.invoke('stream', { body: { action: 'classroom', studentIds } });
+      if (error) throw error;
+      return data;
+    }
+    return this.request('/api/stream/classroom', {
+      method: 'POST',
+      body: JSON.stringify({ studentIds }),
+    });
+  }
 }
 
 export const api = new ApiClient();

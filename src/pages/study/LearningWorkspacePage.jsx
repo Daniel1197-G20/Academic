@@ -180,7 +180,7 @@ export function LearningWorkspacePage({
   return (
     <div className="space-y-6 sm:space-y-8 animate-fade-in pb-16">
       {/* ── 1. LEARNING WORKSPACE HEADER ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border dark:border-gray-800 pb-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border dark:border-border/15 pb-5">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xs font-bold uppercase tracking-wider text-[#176B4D] dark:text-[#A7F3D0] flex items-center gap-1.5 font-mono">
@@ -225,7 +225,7 @@ export function LearningWorkspacePage({
       </div>
 
       {/* ── 2. WORKSPACE NAVIGATION TABS ── */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar border-b border-border/70 dark:border-gray-800">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar border-b border-border/70 dark:border-border/15">
         {[
           { id: 'overview', label: 'Overview', icon: BookOpen },
           { id: 'nexa', label: 'NEXA Tutor', icon: BrainCircuit },
@@ -344,7 +344,7 @@ export function LearningWorkspacePage({
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Card 1: Diagnosed Weakness / Remediation */}
-              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-gray-800 space-y-2">
+              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-border/15 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5" />
@@ -374,7 +374,7 @@ export function LearningWorkspacePage({
               </div>
 
               {/* Card 2: Daily Questions Summary */}
-              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-gray-800 space-y-2">
+              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-border/15 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#176B4D] dark:text-[#A7F3D0] flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5" />
@@ -396,7 +396,7 @@ export function LearningWorkspacePage({
               </div>
 
               {/* Card 3: Educational Videos */}
-              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-gray-800 space-y-2">
+              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-border/15 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
                     <Video className="w-3.5 h-3.5" />
@@ -442,7 +442,7 @@ export function LearningWorkspacePage({
         <div className="space-y-6">
           {activeDrill ? (
             <div className="glass-panel rounded-2xl p-5 sm:p-6 shadow-sm">
-              <div className="flex items-center justify-between mb-4 border-b border-border dark:border-gray-800 pb-3">
+              <div className="flex items-center justify-between mb-4 border-b border-border dark:border-border/15 pb-3">
                 <div>
                   <h3 className="text-base font-bold text-ink dark:text-white flex items-center gap-2">
                     <FileCheck2 className="w-5 h-5 text-[#176B4D]" />
@@ -505,7 +505,7 @@ export function LearningWorkspacePage({
                   {dailyQuestions.questions.map((q, idx) => (
                     <div
                       key={q.id || idx}
-                      className="p-4 rounded-xl bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 shadow-sm space-y-2"
+                      className="p-4 rounded-xl bg-white dark:bg-surface-raised border border-border dark:border-border/15 shadow-sm space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-xs text-ink dark:text-white flex items-center gap-2">
@@ -682,7 +682,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
   return (
     <div className="flex flex-col md:flex-row gap-5 min-h-[520px]">
       {/* Conversations History Sidebar */}
-      <div className="md:w-64 shrink-0 bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-4 shadow-sm flex flex-col justify-between">
+      <div className="md:w-64 shrink-0 bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-4 shadow-sm flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold text-ink dark:text-white flex items-center gap-1.5">
@@ -721,13 +721,13 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
           </div>
         </div>
 
-        <div className="pt-3 border-t border-border/70 dark:border-gray-800 text-[11px] text-muted">
+        <div className="pt-3 border-t border-border/70 dark:border-border/15 text-[11px] text-muted">
           Grounded in student records & course syllabi.
         </div>
       </div>
 
       {/* Main Chat Workspace */}
-      <div className="flex-1 bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card flex flex-col shadow-sm min-h-[500px]">
+      <div className="flex-1 bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card flex flex-col shadow-sm min-h-[500px]">
         {/* Messages Stream */}
         <div className="flex-1 p-5 overflow-y-auto space-y-4 max-h-[500px]">
           {messages.length === 0 ? (
@@ -759,7 +759,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                     className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
                       isUser
                         ? 'bg-[#176B4D] text-white rounded-tr-none'
-                        : 'bg-black/5 dark:bg-white/5 text-ink dark:text-white border border-border dark:border-gray-800 rounded-tl-none font-sans'
+                        : 'bg-black/5 dark:bg-white/5 text-ink dark:text-white border border-border dark:border-border/15 rounded-tl-none font-sans'
                     }`}
                   >
                     {m.content}
@@ -783,7 +783,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
         </div>
 
         {/* Input Bar */}
-        <div className="p-3.5 border-t border-border dark:border-gray-800 bg-white/50 dark:bg-white/5">
+        <div className="p-3.5 border-t border-border dark:border-border/15 bg-white/50 dark:bg-white/5">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -797,7 +797,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
               onChange={(e) => setInputPrompt(e.target.value)}
               placeholder="Ask NEXA about your course of study, weak topics, or video recommendations…"
               disabled={loading}
-              className="flex-1 p-2.5 rounded-xl border border-border dark:border-gray-800 text-xs bg-white dark:bg-[#0E1318] text-ink dark:text-white focus:outline-none focus:ring-1 focus:ring-[#176B4D]"
+              className="flex-1 p-2.5 rounded-xl border border-border dark:border-border/15 text-xs bg-white dark:bg-[#0E1318] text-ink dark:text-white focus:outline-none focus:ring-1 focus:ring-[#176B4D]"
             />
             <Button
               variant="academic"

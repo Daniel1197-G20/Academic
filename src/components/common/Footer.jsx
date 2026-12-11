@@ -7,7 +7,7 @@ export function Footer({ onNavigate, onOpenCookieSettings, className = '' }) {
 
   return (
     <>
-      <footer className={`w-full py-8 px-4 sm:px-6 mt-auto text-xs text-muted ${className || 'bg-white dark:bg-[#0a1510] border-t border-border dark:border-white/[0.08]'}`}>
+      <footer className={`w-full py-8 px-4 sm:px-6 mt-auto text-xs text-muted ${className || 'bg-white dark:bg-canvas border-t border-border dark:border-white/[0.08]'}`}>
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           {/* Brand & Legal Disclaimer */}
           <div className="flex flex-col items-center md:items-start text-center md:text-left space-y-1">
@@ -79,7 +79,7 @@ export function Footer({ onNavigate, onOpenCookieSettings, className = '' }) {
         size="md"
       >
         <div className="space-y-4 text-xs text-ink dark:text-white/80">
-          <div className="p-4 rounded-card bg-canvas dark:bg-[#111f18] border border-border dark:border-white/[0.09] shadow-tactile-surface dark:shadow-none space-y-1.5">
+          <div className="p-4 rounded-card bg-canvas dark:bg-surface-raised border border-border dark:border-white/[0.09] shadow-tactile-surface dark:shadow-none space-y-1.5">
             <h4 className="font-semibold text-ink dark:text-white/90 flex items-center gap-1.5">
               <Mail className="w-4 h-4 text-academic" />
               Privacy & Data Inquiries
@@ -87,12 +87,12 @@ export function Footer({ onNavigate, onOpenCookieSettings, className = '' }) {
             <p className="text-muted dark:text-white/55 leading-relaxed">
               For student data export requests, account deletion verification, or questions regarding our data practices:
             </p>
-            <div className="font-mono text-academic bg-white dark:bg-[#0f1c14] p-2.5 rounded-btn border border-border dark:border-white/[0.10] shadow-tactile-inset-sm dark:shadow-none text-[11px] select-all">
+            <div className="font-mono text-academic bg-white dark:bg-surface-inset p-2.5 rounded-btn border border-border dark:border-white/[0.10] shadow-tactile-inset-sm dark:shadow-none text-[11px] select-all">
               privacy@studora.app
             </div>
           </div>
 
-          <div className="p-4 rounded-card bg-canvas dark:bg-[#111f18] border border-border dark:border-white/[0.09] shadow-tactile-surface dark:shadow-none space-y-1.5">
+          <div className="p-4 rounded-card bg-canvas dark:bg-surface-raised border border-border dark:border-white/[0.09] shadow-tactile-surface dark:shadow-none space-y-1.5">
             <h4 className="font-semibold text-ink dark:text-white/90 flex items-center gap-1.5">
               <Shield className="w-4 h-4 text-academic" />
               Academic Inquiries & Feedback
@@ -100,7 +100,7 @@ export function Footer({ onNavigate, onOpenCookieSettings, className = '' }) {
             <p className="text-muted dark:text-white/55 leading-relaxed">
               For institution partnerships, grading scale adjustments, or bug reports:
             </p>
-            <div className="font-mono text-academic bg-white dark:bg-[#0f1c14] p-2.5 rounded-btn border border-border dark:border-white/[0.10] shadow-tactile-inset-sm dark:shadow-none text-[11px] select-all">
+            <div className="font-mono text-academic bg-white dark:bg-surface-inset p-2.5 rounded-btn border border-border dark:border-white/[0.10] shadow-tactile-inset-sm dark:shadow-none text-[11px] select-all">
               support@studora.app
             </div>
           </div>

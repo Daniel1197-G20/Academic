@@ -718,7 +718,20 @@ export async function getStudentAcademicProfile(studentId) {
       department: profile.department || null,
       courseOfStudy: profile.course_of_study || null,
       academicLevel: profile.academic_level || null,
-      registeredSubjects: profile.registered_subjects ? (typeof profile.registered_subjects === 'string' ? JSON.parse(profile.registered_subjects) : profile.registered_subjects) : []
+      // Supabase stores the Phase A field as registered_subject_ids (text[]);
+      // the legacy PGlite schema/API uses registered_subjects (JSON text).
+      // Read either representation without inventing profile values.
+      registeredSubjects: (() => {
+        const subjects = profile.registered_subject_ids ?? profile.registered_subjects;
+        if (Array.isArray(subjects)) return subjects;
+        if (typeof subjects !== 'string' || !subjects) return [];
+        try {
+          const parsed = JSON.parse(subjects);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })()
     },
     activityMetrics: {
       totalCompletedSessions: Number(sessionStats.rows[0].total_sessions || 0),

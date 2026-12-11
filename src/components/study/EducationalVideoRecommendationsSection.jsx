@@ -116,7 +116,7 @@ export function EducationalVideoRecommendationsSection({ onDiscussVideoWithNexa,
 
   if (loading && !videoData) {
     return (
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-6 shadow-sm animate-pulse space-y-4">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 shadow-sm animate-pulse space-y-4">
         <div className="h-5 bg-gray-200 dark:bg-gray-800 rounded w-1/3" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="h-28 bg-gray-100 dark:bg-gray-800/50 rounded-xl" />
@@ -130,7 +130,7 @@ export function EducationalVideoRecommendationsSection({ onDiscussVideoWithNexa,
   if (videos.length === 0) return null;
 
   return (
-    <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 sm:p-6 shadow-sm space-y-4">
+    <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 sm:p-6 shadow-sm space-y-4">
       {/* Section Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
@@ -182,7 +182,7 @@ export function EducationalVideoRecommendationsSection({ onDiscussVideoWithNexa,
               className={`group relative p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                 isCompleted
                   ? 'bg-black/[0.02] dark:bg-white/[0.02] border-emerald-500/30'
-                  : 'bg-white/80 dark:bg-white/5 border-border dark:border-gray-800 hover:border-[#176B4D]/50 hover:shadow-sm'
+                  : 'bg-white/80 dark:bg-white/5 border-border dark:border-border/15 hover:border-[#176B4D]/50 hover:shadow-sm'
               }`}
             >
               {/* Top Row: Badges & Duration */}
@@ -236,7 +236,7 @@ export function EducationalVideoRecommendationsSection({ onDiscussVideoWithNexa,
               </div>
 
               {/* Footer Actions */}
-              <div className="pt-2 border-t border-border/60 dark:border-gray-800/60 flex items-center justify-between gap-2 mt-auto">
+              <div className="pt-2 border-t border-border/60 dark:border-border/15/60 flex items-center justify-between gap-2 mt-auto">
                 <span className="text-[10px] font-semibold text-muted group-hover:text-[#176B4D] dark:group-hover:text-[#A7F3D0] flex items-center gap-1">
                   <PlayCircle className="w-3.5 h-3.5" />
                   Watch on YouTube

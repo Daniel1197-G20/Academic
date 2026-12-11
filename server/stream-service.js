@@ -241,3 +241,43 @@ export async function getOrCreateDirectConversation(user1, user2, meta = {}) {
   }
 }
 
+/** Creates a private tutor class channel from verified, paid booking students. */
+export async function getOrCreateClassroomConversation(tutorId, studentIds, bookingIds, userProfiles = []) {
+  const members = [...new Set([String(tutorId || '').trim(), ...(studentIds || []).map((id) => String(id || '').trim())])].filter(Boolean);
+  if (members.length < 3 || members.length > 9 || members[0] !== String(tutorId || '').trim() || bookingIds?.length !== members.length - 1) {
+    const error = new Error('A class needs one tutor and between two and eight booked students.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const client = getStreamServerClient();
+  if (!client) {
+    const error = new Error('Stream service is not configured on this server.');
+    error.statusCode = 503;
+    throw error;
+  }
+  const sortedIds = [...bookingIds].map(String).sort();
+  const hash = crypto.createHash('sha256').update(sortedIds.join(':')).digest('hex').slice(0, 24);
+  const channelId = `class_${hash}`;
+  try {
+    const profiles = new Map(userProfiles.map((profile) => [profile.id, profile]));
+    await client.upsertUsers(members.map((id) => {
+      const profile = profiles.get(id);
+      return { id, name: profile?.full_name || 'Studora participant', ...(profile?.avatar_url ? { image: profile.avatar_url } : {}) };
+    }));
+    const channel = client.channel('messaging', channelId, {
+      members,
+      created_by_id: tutorId,
+      name: 'Studora Group Class',
+      classroom: true,
+      classroom_booking_ids: sortedIds,
+    });
+    await channel.create();
+    return { channelId, channelType: 'messaging', members, bookingIds: sortedIds };
+  } catch (err) {
+    console.error('[stream-service] Classroom channel creation failed:', err.message);
+    const error = new Error('Could not create the booked group class.');
+    error.statusCode = 502;
+    throw error;
+  }
+}
+

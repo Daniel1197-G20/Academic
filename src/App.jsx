@@ -660,7 +660,7 @@ function AppContent() {
         {(() => {
           if (activeTab === 'privacy') {
             return (
-              <div className="min-h-screen bg-canvas dark:bg-[#0a1510] text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
+              <div className="min-h-[100dvh] bg-canvas dark:bg-canvas text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
                 <PrivacyPolicyPage onBack={() => navigateRoute('landing')} />
                 <Footer onNavigate={navigateRoute} onOpenCookieSettings={() => setShowCookieModal(true)} />
                 <CookieSettingsModal isOpen={showCookieModal} onClose={() => setShowCookieModal(false)} showToast={addToast} />
@@ -671,7 +671,7 @@ function AppContent() {
 
           if (activeTab === 'terms') {
             return (
-              <div className="min-h-screen bg-canvas dark:bg-[#0a1510] text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
+              <div className="min-h-[100dvh] bg-canvas dark:bg-canvas text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
                 <TermsPage onBack={() => navigateRoute('landing')} />
                 <Footer onNavigate={navigateRoute} onOpenCookieSettings={() => setShowCookieModal(true)} />
                 <CookieSettingsModal isOpen={showCookieModal} onClose={() => setShowCookieModal(false)} showToast={addToast} />
@@ -682,7 +682,7 @@ function AppContent() {
 
           if (activeTab === 'cookie-settings') {
             return (
-              <div className="min-h-screen bg-canvas dark:bg-[#0a1510] text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
+              <div className="min-h-[100dvh] bg-canvas dark:bg-canvas text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
                 <CookieSettingsPage onBack={() => navigateRoute('landing')} showToast={addToast} />
                 <Footer onNavigate={navigateRoute} onOpenCookieSettings={() => setShowCookieModal(true)} />
                 <CookieSettingsModal isOpen={showCookieModal} onClose={() => setShowCookieModal(false)} showToast={addToast} />
@@ -693,7 +693,7 @@ function AppContent() {
 
           if (activeTab === 'privacy-settings') {
             return (
-              <div className="min-h-screen bg-canvas dark:bg-[#0a1510] text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
+              <div className="min-h-[100dvh] bg-canvas dark:bg-canvas text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
                 <PrivacySettingsPage
                   currentUser={currentUser}
                   onBack={() => navigateRoute('landing')}
@@ -712,7 +712,7 @@ function AppContent() {
           if (activeTab === 'pricing') {
             return (
               <BillingProvider currentUser={null} showToast={addToast}>
-                <div className="min-h-screen bg-canvas dark:bg-[#0a1510] text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
+                <div className="min-h-[100dvh] bg-canvas dark:bg-canvas text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
                   <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
                     <PricingPage
                       onBack={() => navigateRoute('landing')}
@@ -753,7 +753,7 @@ function AppContent() {
 
           if (activeTab === '404') {
             return (
-              <div className="min-h-screen bg-canvas dark:bg-[#0a1510] text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
+              <div className="min-h-[100dvh] bg-canvas dark:bg-canvas text-ink dark:text-white/90 flex flex-col justify-between selection:bg-academic-100 selection:text-academic">
                 <NotFoundPage onBackToStudora={() => navigateRoute('landing')} />
                 <Footer onNavigate={navigateRoute} onOpenCookieSettings={() => setShowCookieModal(true)} />
                 <CookieSettingsModal isOpen={showCookieModal} onClose={() => setShowCookieModal(false)} showToast={addToast} />
@@ -832,10 +832,10 @@ function AppContent() {
         )}
         {/* Background color — used on focused pages and as fallback */}
         <div
-          className={`fixed inset-0 -z-10 transition-colors duration-500 ${
+          className={`app-background-canvas fixed inset-0 -z-10 transition-colors duration-500 ${
             activeTab !== 'tutor-dashboard' && activeTab !== 'study' && activeTab !== 'study-session' && !activePracticeDrill
               ? 'bg-transparent'
-              : isDark ? 'bg-[#0a1510]' : 'bg-canvas'
+              : 'bg-canvas'
           }`}
         />
 

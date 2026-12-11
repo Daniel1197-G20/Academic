@@ -67,8 +67,8 @@ export function StudySessionTimerWidget({
   };
 
   return (
-    <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-surface">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border dark:border-gray-800 pb-4">
+    <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/12 rounded-card p-5 shadow-tactile-surface">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border dark:border-border/15 pb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-academic-100 dark:bg-academic-900/40 text-academic flex items-center justify-center shrink-0">
             <Timer className="w-5 h-5" />
@@ -90,7 +90,7 @@ export function StudySessionTimerWidget({
         <div className="flex items-center gap-3 self-end sm:self-auto">
           <div className="text-right">
             <span className="text-[11px] font-mono text-muted uppercase block">Active Duration</span>
-            <span className="text-2xl font-mono font-extrabold text-academic tracking-tight">
+            <span className="text-3xl font-mono font-extrabold text-academic dark:text-[#B8E5C8] tracking-tight tabular-nums">
               {formatTime(activeSeconds)}
             </span>
           </div>
@@ -99,7 +99,7 @@ export function StudySessionTimerWidget({
 
       {/* Telemetry Status Warnings */}
       {sessionStatus === 'active' && (!isTabVisible || !isUserActive) && (
-        <div className="mt-3 p-2.5 rounded-btn bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+          <div className="mt-3 p-2.5 rounded-btn bg-amber-50 dark:bg-[#332713] border border-amber-200 dark:border-[#80632C]/45 text-xs text-amber-800 dark:text-[#E7C987] flex items-center gap-2">
           {!isTabVisible ? (
             <>
               <EyeOff className="w-4 h-4 shrink-0 text-amber-600" />
@@ -122,7 +122,7 @@ export function StudySessionTimerWidget({
               <select
                 value={selectedSubject}
                 onChange={(e) => setSelectedSubject(e.target.value)}
-                className="text-xs p-2 rounded-btn bg-canvas border border-border dark:border-gray-700 text-ink dark:text-white focus:outline-none"
+                className="text-xs p-2 rounded-btn bg-canvas border border-border dark:border-border/15 text-ink dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-academic/40"
               >
                 <option value="">Select Course / Subject (Optional)</option>
                 {subjects.map((s) => (
@@ -135,7 +135,7 @@ export function StudySessionTimerWidget({
               <select
                 value={selectedPlan}
                 onChange={(e) => setSelectedPlan(e.target.value)}
-                className="text-xs p-2 rounded-btn bg-canvas border border-border dark:border-gray-700 text-ink dark:text-white focus:outline-none"
+                className="text-xs p-2 rounded-btn bg-canvas border border-border dark:border-border/15 text-ink dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-academic/40"
               >
                 <option value="">Link Study Plan (Optional)</option>
                 {studyPlans.map((p) => (

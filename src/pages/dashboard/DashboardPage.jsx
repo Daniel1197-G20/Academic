@@ -441,7 +441,7 @@ export function DashboardPage({
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(150px,0.75fr)_minmax(0,1.25fr)] sm:items-center">
             <div className="flex items-center gap-4 rounded-xl bg-white/55 p-4 dark:bg-white/5">
               <div className="relative grid h-24 w-24 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(#176B4D ${overallStudyProgress}%, rgba(23,107,77,.12) 0)` }}>
-                <div className="grid h-[76px] w-[76px] place-items-center rounded-full bg-[#F6F7F3] text-center dark:bg-[#14231B]">
+                <div className="grid h-[76px] w-[76px] place-items-center rounded-full bg-[#F6F7F3] text-center dark:bg-surface-raised">
                   <span><strong className="block font-mono text-xl text-ink dark:text-white">{studyPlans.length ? `${overallStudyProgress}%` : '—'}</strong><span className="text-[9px] text-muted dark:text-white/55">overall</span></span>
                 </div>
               </div>

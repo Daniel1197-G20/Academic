@@ -26,7 +26,7 @@ import {
   handleTutorPaystackWebhook
 } from './tutor-financial-service.js';
 import { generateAiTutorResponse } from './ai-tutor-service.js';
-import { generateStreamUserToken, getOrCreateDirectConversation, isStreamConfigured } from './stream-service.js';
+import { generateStreamUserToken, getOrCreateDirectConversation, getOrCreateClassroomConversation, isStreamConfigured } from './stream-service.js';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import {
   startStudySession,
@@ -1537,14 +1537,14 @@ export async function handleApiRequest(req, res) {
 
     // GET /api/academic/profile — Aggregate evidence-based student profile
     if (pathname === '/api/academic/profile' && method === 'GET') {
-      const authUser = await getAuthenticatedUser(req);
-      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
-
       try {
+        const authUser = await getAuthenticatedUser(req);
+        if (!authUser) return sendJson(res, 401, { success: false, error: 'Unauthorized.' });
         const profile = await getStudentAcademicProfile(authUser.userId);
         return sendJson(res, 200, { success: true, ...profile });
       } catch (err) {
-        return sendJson(res, err.statusCode || 500, { error: err.message });
+        console.error('[Academic] Profile retrieval failed:', err?.message || 'Unknown profile error');
+        return sendJson(res, err.statusCode === 401 ? 401 : 500, { success: false, error: 'Academic profile could not be loaded.' });
       }
     }
 
@@ -1667,7 +1667,7 @@ export async function handleApiRequest(req, res) {
 
       if (isTutorSessionEvent) {
         try {
-          const result = await handleTutorPaystackWebhook(rawBody, signature);
+          const result = await handleTutorPaystackWebhook(rawBody, signature, paystackSignature);
           return sendJson(res, 200, result);
         } catch (err) {
           return sendJson(res, err.statusCode || 400, { error: err.message, code: 'TUTOR_WEBHOOK_ERROR' });
@@ -2253,25 +2253,45 @@ export async function handleApiRequest(req, res) {
 
     // POST /api/email/welcome — send the account's role-specific welcome once.
     if (pathname === '/api/email/welcome' && method === 'POST') {
-      const authUser = await getAuthenticatedUser(req);
-      if (!authUser?.userId || !authUser.email) return sendJson(res, 401, { error: 'Authenticated recipient required.' });
       try {
+        const authUser = await getAuthenticatedUser(req);
+        if (!authUser?.userId) return sendJson(res, 401, { success: false, error: 'Authenticated recipient required.' });
+        const recipientEmail = String(authUser.email || '').trim().toLowerCase();
+        if (recipientEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+          return sendJson(res, 400, { success: false, error: 'A valid account email is required.' });
+        }
+        // Profile enrichment is optional. Auth claims remain authoritative for
+        // identity, and a profile/schema/RLS lookup problem must not turn a
+        // valid authenticated dashboard request into a server error.
+        let profile = null;
         const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-        const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
-        const client = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
-          global: { headers: { Authorization: req.headers.authorization || '' } },
-          auth: { autoRefreshToken: false, persistSession: false }
-        });
-        const { data: profile } = await client.from('profiles').select('full_name, role').eq('id', authUser.userId).maybeSingle();
-        const firstName = (profile?.full_name || authUser.email.split('@')[0]).split(' ')[0];
+        const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+        if (supabaseUrl && supabaseAnonKey) {
+          try {
+            const client = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+              global: { headers: { Authorization: req.headers.authorization || '' } },
+              auth: { autoRefreshToken: false, persistSession: false }
+            });
+            const { data, error } = await client.from('profiles').select('full_name, role').eq('id', authUser.userId).maybeSingle();
+            if (error) console.error('[Email] Welcome profile lookup failed:', error.message);
+            else profile = data;
+          } catch (profileError) {
+            console.error('[Email] Welcome profile lookup failed:', profileError?.message || 'Unknown lookup error');
+          }
+        }
+        const firstName = (profile?.full_name || recipientEmail.split('@')[0]).split(' ')[0];
         const role = String(profile?.role || authUser.role || 'student').toLowerCase();
         const sendWelcome = role === 'admin'
           ? sendAdminWelcomeEmail
           : role === 'tutor' ? sendTutorWelcomeEmail : sendStudentWelcomeEmail;
-        const result = await sendWelcome({ email: authUser.email, firstName, userId: authUser.userId });
-        return sendJson(res, 200, result);
+        const result = await sendWelcome({ email: recipientEmail, firstName, userId: authUser.userId });
+        if (result?.success) return sendJson(res, 200, { success: true, duplicate: Boolean(result.duplicate) });
+        if (result?.pending) return sendJson(res, 202, { success: false, pending: true, error: 'Welcome email delivery is already being processed.' });
+        console.error('[Email] Welcome dispatch failed:', result?.error || 'Email service returned an unsuccessful result.');
+        return sendJson(res, 503, { success: false, error: 'Welcome email delivery is temporarily unavailable.' });
       } catch (err) {
-        return sendJson(res, 500, { error: 'Welcome email could not be queued.' });
+        console.error('[Email] Welcome dispatch failed:', err?.message || 'Unknown dispatch error');
+        return sendJson(res, 503, { success: false, error: 'Welcome email delivery is temporarily unavailable.' });
       }
     }
 
@@ -2708,6 +2728,45 @@ export async function handleApiRequest(req, res) {
           error: streamErr.message,
           code: streamErr.code || 'STREAM_TOKEN_ERROR'
         });
+      }
+    }
+
+    // POST /api/stream/classroom — create a private class from the tutor's paid bookings.
+    if (pathname === '/api/stream/classroom' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Authentication required.', code: 'AUTH_REQUIRED' });
+      if (!isStreamConfigured()) return sendJson(res, 503, { error: 'Stream communication service is not configured.', code: 'STREAM_NOT_CONFIGURED' });
+      const body = await parseJsonBody(req);
+      if (!Array.isArray(body.studentIds)) return sendJson(res, 400, { error: 'Select between two and eight students.', code: 'INVALID_CLASS_MEMBERS' });
+      const students = [...new Set(body.studentIds.map((id) => String(id || '').trim()).filter(Boolean))];
+      if (students.length < 2 || students.length > 8 || students.includes(authUser.supabaseUid || authUser.userId)) {
+        return sendJson(res, 400, { error: 'Select between two and eight distinct students.', code: 'INVALID_CLASS_MEMBERS' });
+      }
+      const tutorId = authUser.supabaseUid || authUser.userId;
+      const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+      if (!supabaseUrl || !supabaseKey) return sendJson(res, 503, { error: 'Booking verification is unavailable.', code: 'BOOKING_VERIFICATION_UNAVAILABLE' });
+      try {
+        const bookingClientOptions = { auth: { autoRefreshToken: false, persistSession: false } };
+        if (!process.env.SUPABASE_SERVICE_ROLE_KEY && req.headers.authorization?.startsWith('Bearer ')) {
+          bookingClientOptions.global = { headers: { Authorization: req.headers.authorization } };
+        }
+        const client = createSupabaseClient(supabaseUrl, supabaseKey, bookingClientOptions);
+        const { data: bookings, error } = await client.from('tutor_bookings')
+          .select('id, student_id, tutor_id, subject, status, payment_status')
+          .eq('tutor_id', tutorId).in('student_id', students).eq('status', 'confirmed').eq('payment_status', 'paid');
+        if (error) return sendJson(res, 503, { error: 'Booking verification is unavailable.', code: 'BOOKING_VERIFICATION_UNAVAILABLE' });
+        const bookingByStudent = new Map();
+        for (const booking of bookings || []) if (!bookingByStudent.has(booking.student_id)) bookingByStudent.set(booking.student_id, booking);
+        if (students.some((studentId) => !bookingByStudent.has(studentId))) {
+          return sendJson(res, 403, { error: 'Every group class participant must have a paid, confirmed booking with this tutor.', code: 'BOOKING_REQUIRED' });
+        }
+        const selected = students.map((studentId) => bookingByStudent.get(studentId));
+        const result = await getOrCreateClassroomConversation(tutorId, students, selected.map((booking) => booking.id));
+        return sendJson(res, 200, { success: true, ...result });
+      } catch (error) {
+        console.error('[stream] Classroom creation failed:', error?.message || error);
+        return sendJson(res, error.statusCode || 502, { error: 'Could not create the booked group class.', code: 'CLASSROOM_CREATION_FAILED' });
       }
     }
 

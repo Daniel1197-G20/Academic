@@ -621,36 +621,59 @@ export async function finalizeWithdrawal(transferReference, finalStatus, failure
  * @param {string} signature      - x-paystack-signature header value
  * @returns {object} { handled, event, result }
  */
-export async function handleTutorPaystackWebhook(rawBody, signature) {
+export async function handleTutorPaystackWebhook(rawBody, signature, paystackSignature = '') {
   // 1. Reject empty body
-  if (!rawBody) {
+  if (!rawBody || rawBody.length === 0) {
     const err = new Error('Empty webhook payload');
     err.statusCode = 400;
     throw err;
   }
+  const rawBodyBytes = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody);
+  const rawBodyText = rawBodyBytes.toString('utf8');
 
-  // 2. Verify HMAC-SHA512 signature (skip in test mode without a configured secret)
-  if (PAYSTACK_WEBHOOK_SECRET) {
-    const expectedSig = crypto
-      .createHmac('sha512', PAYSTACK_WEBHOOK_SECRET)
-      .update(rawBody)
-      .digest('hex');
+  // 2. Verify HMAC-SHA512 signature (Paystack-Signature with 300s replay window, or legacy x-paystack-signature)
+  let signatureValid = false;
+  if (paystackSignature && PAYSTACK_WEBHOOK_SECRET) {
+    const parts = paystackSignature.split(',').map((part) => part.trim());
+    const timestampPart = parts.find((part) => part.startsWith('t='))?.slice(2);
+    const timestamp = /^\d+$/.test(timestampPart || '') ? Number(timestampPart) : null;
+    const versions = parts.filter((part) => part.startsWith('v1='))
+      .map((part) => part.slice(3).split(':').at(-1))
+      .filter((hex) => /^[0-9a-f]{128}$/.test(hex || ''));
+    const currentTime = Math.floor(Date.now() / 1000);
+    if (timestamp !== null && Math.abs(currentTime - timestamp) <= 300) {
+      const expected = crypto.createHmac('sha512', PAYSTACK_WEBHOOK_SECRET)
+        .update(`${timestamp}.`).update(rawBodyBytes).digest();
+      signatureValid = versions.some((hex) => crypto.timingSafeEqual(expected, Buffer.from(hex, 'hex')));
+    }
+  }
+  if (!signatureValid && signature) {
+    const secrets = [...new Set([PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET].filter(Boolean))];
+    signatureValid = secrets.some((secret) => {
+      const expected = crypto.createHmac('sha512', secret).update(rawBodyBytes).digest();
+      return /^[0-9a-f]{128}$/.test(signature) && crypto.timingSafeEqual(expected, Buffer.from(signature, 'hex'));
+    });
+  }
 
-    if (signature !== expectedSig) {
+  if (!signatureValid) {
+    if (PAYSTACK_WEBHOOK_SECRET || !IS_TUTOR_TEST_MODE) {
       const err = new Error('Invalid Paystack webhook signature');
       err.statusCode = 401;
+      err.code = 'WEBHOOK_INVALID_SIGNATURE';
       throw err;
     }
-  } else if (!IS_TUTOR_TEST_MODE) {
+  }
+  if (!PAYSTACK_WEBHOOK_SECRET && !IS_TUTOR_TEST_MODE) {
     const err = new Error('Webhook secret not configured');
     err.statusCode = 500;
+    err.code = 'WEBHOOK_SECRET_MISSING';
     throw err;
   }
 
   // 3. Parse payload
   let event;
   try {
-    event = JSON.parse(rawBody);
+    event = JSON.parse(rawBodyText);
   } catch (e) {
     const err = new Error('Malformed webhook JSON');
     err.statusCode = 400;
@@ -659,6 +682,32 @@ export async function handleTutorPaystackWebhook(rawBody, signature) {
 
   const eventType = event.event;
   const data      = event.data || {};
+  const eventId   = String(
+    event.id ||
+    (data.id ? `${eventType}:${data.id}` : '') ||
+    (data.reference ? `${eventType}:${data.reference}` : '')
+  );
+  if (!eventId) {
+    const err = new Error('Webhook event is missing an identifier');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Idempotency: Insert into payment_webhook_events
+  const hookDbId = 'wh_tut_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+  const insertRes = await db.query(`
+    INSERT INTO payment_webhook_events (id, event_id, event_type, payload, processed)
+    VALUES ($1, $2, $3, $4, false)
+    ON CONFLICT (event_id) DO NOTHING
+    RETURNING id, processed;
+  `, [hookDbId, eventId, eventType, rawBodyText]);
+
+  if (insertRes.rows.length === 0) {
+    const checkRes = await db.query(`SELECT processed FROM payment_webhook_events WHERE event_id = $1;`, [eventId]);
+    if (checkRes.rows[0]?.processed) {
+      return { handled: true, duplicate: true, event: eventType };
+    }
+  }
 
   // 4. Route events
   switch (eventType) {

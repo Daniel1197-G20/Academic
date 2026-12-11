@@ -219,7 +219,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
   return (
     <div className="space-y-6">
       {/* ── Top Header Strip ── */}
-      <div className="bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic-900/40 text-academic flex items-center justify-center shrink-0">
             <BookOpen className="w-6 h-6" />
@@ -251,7 +251,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
       {/* ── Workspace 2-Column Grid ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[500px]">
         {/* Left Column: Documents Library (span 4) */}
-        <div className="lg:col-span-4 bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-4 shadow-tactile-surface flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-4 bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-4 shadow-tactile-surface flex flex-col justify-between space-y-4">
           <div>
             <div className="flex items-center justify-between mb-3 px-1">
               <span className="text-xs font-bold text-ink dark:text-white flex items-center gap-1.5">
@@ -294,7 +294,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
                       className={`group p-3 rounded-card border text-xs cursor-pointer transition-all space-y-1.5 ${
                         isSelected
                           ? 'bg-academic-50 dark:bg-academic-950/20 border-academic-300 dark:border-academic-800 text-ink shadow-tactile-surface font-semibold'
-                          : 'bg-canvas border-border dark:border-gray-800 text-ink hover:border-gray-300'
+                          : 'bg-canvas border-border dark:border-border/15 text-ink hover:border-gray-300'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -332,7 +332,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-border dark:border-gray-800 text-[11px] text-muted space-y-1">
+          <div className="pt-3 border-t border-border dark:border-border/15 text-[11px] text-muted space-y-1">
             <p className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-academic" />
               <span>Full-Text Search Indexed</span>
@@ -342,7 +342,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
         </div>
 
         {/* Right Column: Document Knowledge Viewer & Generator (span 8) */}
-        <div className="lg:col-span-8 bg-white dark:bg-[#161B22] border border-border dark:border-gray-800 rounded-card p-5 shadow-tactile-raised flex flex-col justify-between">
+        <div className="lg:col-span-8 bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-raised flex flex-col justify-between">
           {!selectedDoc ? (
             <div className="py-20 text-center text-xs text-muted space-y-2">
               <FileText className="w-8 h-8 text-muted mx-auto opacity-40" />
@@ -351,7 +351,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
           ) : (
             <div className="space-y-4">
               {/* Document Subheader */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border dark:border-gray-800 pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border dark:border-border/15 pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-ink dark:text-white flex items-center gap-2">
                     {selectedDoc.title}
@@ -388,7 +388,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
               )}
 
               {/* Resource Tabs Switcher */}
-              <div className="flex items-center gap-2 border-b border-border dark:border-gray-800 pb-2">
+              <div className="flex items-center gap-2 border-b border-border dark:border-border/15 pb-2">
                 <button
                   type="button"
                   onClick={() => setActiveResourceTab('summary')}
@@ -427,7 +427,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
               {/* Tab 1: Executive Summary */}
               {activeResourceTab === 'summary' && (
                 <div className="space-y-4 max-h-[380px] overflow-y-auto pr-1 text-xs">
-                  <div className="p-4 rounded-card bg-canvas border border-border dark:border-gray-800 space-y-2">
+                  <div className="p-4 rounded-card bg-canvas border border-border dark:border-border/15 space-y-2">
                     <h4 className="font-bold text-ink dark:text-white">Overview</h4>
                     <p className="text-muted leading-relaxed">
                       {selectedDoc.extractedSummary || summaryResource?.payload?.overview || "No summary generated."}
@@ -435,7 +435,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
                   </div>
 
                   {summaryResource?.payload?.keyConcepts?.length > 0 && (
-                    <div className="p-4 rounded-card bg-canvas border border-border dark:border-gray-800 space-y-2">
+                    <div className="p-4 rounded-card bg-canvas border border-border dark:border-border/15 space-y-2">
                       <h4 className="font-bold text-ink dark:text-white">Key Concepts & Principles</h4>
                       <ul className="space-y-1.5 list-disc pl-4 text-muted">
                         {summaryResource.payload.keyConcepts.map((kc, i) => (
@@ -446,7 +446,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
                   )}
 
                   {summaryResource?.payload?.formulas?.length > 0 && (
-                    <div className="p-4 rounded-card bg-canvas border border-border dark:border-gray-800 space-y-2">
+                    <div className="p-4 rounded-card bg-canvas border border-border dark:border-border/15 space-y-2">
                       <h4 className="font-bold text-ink dark:text-white">Extracted Mathematical Notations</h4>
                       <div className="flex flex-wrap gap-2">
                         {summaryResource.payload.formulas.map((f, i) => (
@@ -523,7 +523,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
                     <div className="py-12 text-center text-muted">No practice questions generated.</div>
                   ) : (
                     practiceQuestionsList.map((q, idx) => (
-                      <div key={idx} className="p-4 rounded-card bg-canvas border border-border dark:border-gray-800 space-y-2.5">
+                      <div key={idx} className="p-4 rounded-card bg-canvas border border-border dark:border-border/15 space-y-2.5">
                         <span className="font-bold text-ink dark:text-white block">
                           {idx + 1}. {q.question}
                         </span>

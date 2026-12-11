@@ -232,6 +232,19 @@ async function runTestSuite() {
   await db.query(`DELETE FROM student_practice_attempts WHERE student_id = $1;`, [alexId]);
   await db.query(`DELETE FROM student_topic_mastery WHERE student_id = $1;`, [alexId]);
 
+  // A missing optional profile row must not prevent the authenticated
+  // evidence-based academic summary from loading.
+  const savedProfile = await db.query(`SELECT * FROM profiles WHERE user_id = $1;`, [alexId]);
+  await db.query(`DELETE FROM profiles WHERE user_id = $1;`, [alexId]);
+  const missingProfile = await executeApi('GET', '/api/academic/profile', null, alexToken);
+  assert(missingProfile.status === 200 && missingProfile.body.profile?.institution === null,
+    'Missing profile returns a predictable empty profile without fabricated academic values');
+  if (savedProfile.rows[0]) {
+    const p = savedProfile.rows[0];
+    await db.query(`INSERT INTO profiles (user_id, full_name, avatar_url, institution, department, course_of_study, academic_level, matric_number, bio, academic_interests, study_preferences, registered_subjects, is_public, updated_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14);`, [p.user_id, p.full_name, p.avatar_url, p.institution, p.department, p.course_of_study, p.academic_level, p.matric_number, p.bio, p.academic_interests, p.study_preferences, p.registered_subjects, p.is_public, p.updated_at]);
+  }
+
   // Test 11: Topic with zero attempts
   const profile0 = await executeApi('GET', '/api/academic/profile', null, alexToken);
   const topic0 = profile0.body.topicMastery?.allTopics?.find(t => t.topic_id === testTopic);
