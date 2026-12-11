@@ -74,6 +74,8 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const isMicMuted = micState?.status === 'disabled';
   const isCamMuted = camState?.status === 'disabled';
 
+  useEffect(() => { setEndCallError(''); }, [call]);
+
   useEffect(() => {
     logStreamCallDiagnostic('call-state', {
       role: call.isCreatedByMe ? 'caller' : 'recipient',
@@ -307,7 +309,7 @@ export function StudoraCallModal({
   onClose,
 }) {
   const [isMinimized, setIsMinimized] = useState(false);
-  useEffect(() => { setIsMinimized(false); setEndCallError(''); }, [call]);
+  useEffect(() => { setIsMinimized(false); }, [call]);
 
   useEffect(() => {
     if (!isOpen || !call) return undefined;
