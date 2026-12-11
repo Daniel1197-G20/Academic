@@ -30,6 +30,7 @@ import { FeatureGate } from './components/billing/FeatureGate';
 import { CampusBackground } from './components/ui/CampusBackground';
 import { PWAExperience } from './components/common/PWAExperience';
 import { NotificationCenter } from './components/notifications/NotificationCenter.jsx';
+import { unlockSoundAudio } from './lib/notifications/soundService';
 
 // Lazy-loaded routes & heavy pages to code-split bundles
 const AuthPage = React.lazy(() => import('./pages/auth/AuthPage').then(m => ({ default: m.AuthPage })));
@@ -59,6 +60,9 @@ const StudoraChat = React.lazy(() =>
 );
 const StudoraCallPresence = React.lazy(() =>
   import('./components/chat/StudoraCallPresence').then(m => ({ default: m.StudoraCallPresence }))
+);
+const NotificationSoundRuntime = React.lazy(() =>
+  import('./components/notifications/NotificationSoundRuntime.jsx').then(m => ({ default: m.NotificationSoundRuntime }))
 );
 
 const PUBLIC_ROUTES = new Set([
@@ -146,6 +150,19 @@ function AppContent() {
   const [splashFading, setSplashFading] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
 
+  useEffect(() => {
+    if (!currentUser?.id) return undefined;
+    const unlock = () => { void unlockSoundAudio(); };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('touchstart', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+  }, [currentUser?.id]);
+
   // Platform Data State
   const [semesters, setSemesters] = useState([]);
   const [selectedScale, setSelectedScale] = useState('5.0');
@@ -172,6 +189,7 @@ function AppContent() {
 
   // Shell State & Modals
   const [activeTab, setActiveTab] = useState(resolveInitialRoute);
+  const [initialChatChannelId, setInitialChatChannelId] = useState(() => new URLSearchParams(window.location.search).get('channel_id'));
   const [selectedPlanForAuth, setSelectedPlanForAuth] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [showCookieModal, setShowCookieModal] = useState(false);
@@ -205,17 +223,25 @@ function AppContent() {
       const p = window.location.pathname;
       const h = window.location.hash.replace(/^#\/?/, '');
       setActiveTab(normalizeRoute(p || h));
+      setInitialChatChannelId(new URLSearchParams(window.location.search).get('channel_id'));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   const navigateRoute = useCallback((target, replace = false) => {
-    const normalized = normalizeRoute(target);
+    const destination = new URL(String(target || ''), window.location.origin);
+    const normalized = normalizeRoute(destination.pathname || target);
+    const channelId = normalized === 'messages' ? destination.searchParams.get('channel_id') : null;
+    const channelType = channelId ? destination.searchParams.get('channel_type') : null;
+    setInitialChatChannelId(channelId);
     setActiveTab(normalized);
 
-    const url = routeToUrl(normalized);
-    if (window.location.pathname !== url) {
+    const routeUrl = routeToUrl(normalized);
+    const url = channelId
+      ? `${routeUrl}?channel_id=${encodeURIComponent(channelId)}${channelType ? `&channel_type=${encodeURIComponent(channelType)}` : ''}`
+      : `${routeUrl}${destination.search}`;
+    if (`${window.location.pathname}${window.location.search}` !== url) {
       if (replace) {
         window.history.replaceState({}, '', url);
       } else {
@@ -794,6 +820,12 @@ function AppContent() {
         <React.Suspense fallback={null}>
           <StudoraCallPresence currentUser={currentUser} userProfile={userProfile} showToast={addToast} />
         </React.Suspense>
+        {currentUser?.id && <React.Suspense fallback={null}><NotificationSoundRuntime
+            userId={currentUser.id}
+            activeRoute={activeTab}
+            name={userProfile?.full_name || currentUser?.displayName || 'Studora User'}
+            image={userProfile?.avatar_url || currentUser?.photoURL || ''}
+          /></React.Suspense>}
         {/* Campus background — visible across overview/dashboard, hidden on focused study, sessions & tutor tools */}
         {activeTab !== 'tutor-dashboard' && activeTab !== 'study' && activeTab !== 'study-session' && !activePracticeDrill && (
           <CampusBackground className={isCommunicationTab ? 'communication-background' : ''} />
@@ -1278,6 +1310,7 @@ function AppContent() {
                         onToggleDark={handleToggleDark}
                         isDark={isDark}
                         initialView={activeTab === 'calls' ? 'calls' : 'messages'}
+                        initialChannelId={initialChatChannelId}
                       />
                     </React.Suspense>
                   </div>

@@ -436,7 +436,9 @@ entrypoint = "./functions/paystack-webhook/index.ts"
 
 [functions.stream]
 enabled = true
-verify_jwt = true
+# Stream webhooks authenticate by their HMAC signature. The function still
+# validates Supabase bearer tokens for its browser actions.
+verify_jwt = false
 entrypoint = "./functions/stream/index.ts"
 
 [functions.nexa-ai]

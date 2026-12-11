@@ -38,6 +38,8 @@ import {
   Users,
   Loader2,
   Edit3,
+  Bell,
+  BellOff,
 } from 'lucide-react';
 
 // Official GetStream Chat React SDK — v14 components
@@ -67,6 +69,7 @@ import {
 import { isStreamConfigured } from '../../config/clientConfig';
 import { supabase } from '../../lib/supabase/client';
 import { api } from '../../services/api/client';
+import { getCallRecordDetails, recordStreamCallOutcome } from '../../lib/stream/callHistory';
 import { Avatar, Badge, Button } from '../ui';
 import { rankUserSearchResults } from '../../lib/search/userSearchEngine';
 import { StudoraCallModal } from './StudoraCallModal';
@@ -89,49 +92,6 @@ function formatRelativeTime(date) {
   if (diffDay === 1) return 'yesterday';
   if (diffDay < 7) return `${diffDay}d ago`;
   return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
-function formatCallDuration(session) {
-  const start = session?.started_at ? new Date(session.started_at).getTime() : 0;
-  const end = session?.ended_at ? new Date(session.ended_at).getTime() : 0;
-  if (!start || !end || end < start) return null;
-  const totalSeconds = Math.floor((end - start) / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return minutes ? `${minutes}m ${String(seconds).padStart(2, '0')}s` : `${seconds}s`;
-}
-
-function getCallRecordDetails(call, currentUserId) {
-  const session = call?.state?.session || {};
-  const missedBy = session.missed_by || {};
-  const rejectedBy = session.rejected_by || {};
-  const wasMissed = Object.prototype.hasOwnProperty.call(missedBy, currentUserId);
-  const wasDeclined = Object.keys(rejectedBy).length > 0;
-  const ended = Boolean(call?.state?.endedAt || session.ended_at);
-  const started = Boolean(session.started_at);
-  const status = wasMissed
-    ? 'Missed'
-    : wasDeclined
-      ? 'Declined'
-      : started
-        ? ended ? 'Completed' : 'Connected'
-        : ended ? 'No answer' : 'Call placed';
-  const members = call?.state?.members || [];
-  const other = members.find((member) => member.user_id !== currentUserId && member.user?.id !== currentUserId);
-  const participant = other?.user || (call?.state?.createdBy?.id !== currentUserId ? call?.state?.createdBy : null);
-  const callType = call?.state?.custom?.callType === 'audio' ? 'audio' : 'video';
-
-  return {
-    session,
-    status,
-    wasMissed,
-    participant,
-    callType,
-    isOutgoing: Boolean(call?.isCreatedByMe),
-    duration: formatCallDuration(session),
-    channelId: call?.state?.custom?.channelId,
-    createdAt: call?.state?.createdAt || call?.state?.updatedAt,
-  };
 }
 
 function CallsDashboard({ calls, loading, error, currentUserId, onRefresh, onCallBack, onOpenMessages }) {
@@ -197,7 +157,7 @@ function CallsDashboard({ calls, loading, error, currentUserId, onRefresh, onCal
                     {details.duration && <span><Clock3 size={13} />{details.duration}</span>}
                   </div>
                 </div>
-                <span className={`studora-call-status ${details.wasMissed ? 'is-missed' : ''}`}>{details.status}</span>
+                <span className={`studora-call-status is-${details.statusClass}`}>{details.status}</span>
                 <button type="button" className="studora-call-back" onClick={() => onCallBack(call, details)} disabled={!details.channelId} aria-label={`Call ${name} back`} title={details.channelId ? 'Call back' : 'This call has no linked conversation'}>
                   <Phone size={17} /><span>Call back</span>
                 </button>
@@ -224,6 +184,61 @@ function StudoraConversationHeader({
   startingCall,
 }) {
   const { channel } = useChannelStateContext('StudoraConversationHeader');
+  const [muted, setMuted] = useState(() => channel?.muteStatus?.().muted === true);
+  const [muteUpdating, setMuteUpdating] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setMuteUpdating(true);
+    supabase.from('user_settings').select('muted_notification_channel_ids').eq('user_id', currentUserId).maybeSingle()
+      .then(async ({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setMuted(channel?.muteStatus?.().muted === true);
+          return;
+        }
+        const persistedMuted = !error && data?.muted_notification_channel_ids?.includes(channel?.id);
+        const streamMuted = channel?.muteStatus?.().muted === true;
+        if (persistedMuted && !streamMuted) await channel?.mute().catch(() => {});
+        if (!persistedMuted && streamMuted) await channel?.unmute().catch(() => {});
+        if (active) setMuted(Boolean(persistedMuted));
+      })
+      .finally(() => { if (active) setMuteUpdating(false); });
+    return () => { active = false; };
+  }, [channel, currentUserId]);
+
+  const toggleConversationMute = async () => {
+    if (!channel || muteUpdating) return;
+    setMuteUpdating(true);
+    try {
+      const nextMuted = !muted;
+      if (nextMuted) await channel.mute();
+      else await channel.unmute();
+      const { data: settings, error: settingsError } = await supabase.from('user_settings')
+        .select('muted_notification_channel_ids').eq('user_id', currentUserId).maybeSingle();
+      if (settingsError) throw settingsError;
+      const current = new Set(settings?.muted_notification_channel_ids || []);
+      if (nextMuted) current.add(channel.id);
+      else current.delete(channel.id);
+      const { error: persistError } = await supabase.from('user_settings').upsert({
+        user_id: currentUserId,
+        muted_notification_channel_ids: [...current],
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'user_id' });
+      if (persistError) {
+        if (nextMuted) await channel.unmute().catch(() => {});
+        else await channel.mute().catch(() => {});
+        throw persistError;
+      }
+      setMuted(nextMuted);
+      const mutedChannelIds = [...current];
+      window.dispatchEvent(new CustomEvent('studora:muted-channel-settings', { detail: mutedChannelIds }));
+    } catch (error) {
+      console.warn('[chat] Could not update conversation mute:', error?.message);
+    } finally {
+      setMuteUpdating(false);
+    }
+  };
 
   const getOtherParticipant = () => {
     if (!channel?.state?.members) return null;
@@ -289,6 +304,17 @@ function StudoraConversationHeader({
             Tutoring
           </Badge>
         )}
+        <button
+          type="button"
+          onClick={toggleConversationMute}
+          disabled={muteUpdating}
+          className="studora-header-call-button"
+          title={muted ? 'Unmute message sounds for this conversation' : 'Mute message sounds for this conversation'}
+          aria-label={muted ? 'Unmute conversation notifications' : 'Mute conversation notifications'}
+          aria-pressed={muted}
+        >
+          {muted ? <BellOff className="w-[17px] h-[17px]" /> : <Bell className="w-[17px] h-[17px]" />}
+        </button>
         <button
           type="button"
           onClick={onVoiceCall}
@@ -376,6 +402,18 @@ export function StudoraChat({
   const { canAccess, loading: billingLoading } = useBilling();
 
   useEffect(() => { setActiveView(initialView); }, [initialView]);
+
+  useEffect(() => {
+    const activeChannelId = activeChannel?.id || null;
+    window.dispatchEvent(new CustomEvent('studora:active-chat-channel', {
+      detail: { channelId: activeChannelId, isViewingMessages: activeView === 'messages' && Boolean(activeChannelId) }
+    }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('studora:active-chat-channel', {
+        detail: { channelId: null, isViewingMessages: false }
+      }));
+    };
+  }, [activeChannel?.id, activeView]);
 
   useEffect(() => {
     const updateNetwork = () => setConnectionStatus(navigator.onLine ? 'online' : 'offline');
@@ -582,6 +620,33 @@ export function StudoraChat({
 
   useEffect(() => {
     if (activeView === 'calls') loadCallHistory();
+  }, [activeView, streamVideoClient, loadCallHistory]);
+
+  useEffect(() => {
+    if (activeView !== 'calls' || !streamVideoClient) return undefined;
+    let refreshTimer = null;
+    const refreshFromStreamEvent = (event) => {
+      if (!event?.call_cid && !event?.call?.cid) return;
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => loadCallHistory(), 250);
+    };
+    const eventTypes = [
+      'call.ring',
+      'call.accepted',
+      'call.rejected',
+      'call.missed',
+      'call.ended',
+      'call.session_started',
+      'call.session_participant_joined',
+      'call.session_participant_left',
+      'call.session_ended',
+      'call.updated',
+    ];
+    const subscriptions = eventTypes.map((eventType) => streamVideoClient.on(eventType, refreshFromStreamEvent));
+    return () => {
+      window.clearTimeout(refreshTimer);
+      subscriptions.forEach((unsubscribe) => unsubscribe?.());
+    };
   }, [activeView, streamVideoClient, loadCallHistory]);
 
   // ── 3. Helper: other participant ──────────────────────────────────────────
@@ -857,6 +922,7 @@ export function StudoraChat({
             channelId: channelToCall.id,
             callType: type,
             startedBy: currentUserId,
+            initiatedAt: new Date().toISOString(),
           },
         },
       });
@@ -894,6 +960,7 @@ export function StudoraChat({
       });
       console.error('[StudoraChat] Failed to initiate call:', callErr);
       if (call) {
+        await recordStreamCallOutcome(call, 'failed', currentUserId, { failureStage: 'initiation' });
         try { await call.leave({ reject: true, reason: 'cancel' }); }
         catch (endError) { console.warn('[chat] Could not cancel failed call invitation:', endError); }
       }

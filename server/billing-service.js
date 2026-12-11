@@ -342,34 +342,29 @@ export async function atomicIncrementUsage(userId, featureCode, increment = 1) {
     VALUES ($1, $2, $3, $4, $5, $6, $7)
     ON CONFLICT (user_id, feature_code, period_start)
     DO UPDATE SET
-      usage_count = CASE
-        WHEN EXCLUDED.limit_value IS NULL OR subscription_usage.usage_count + $6 <= EXCLUDED.limit_value
-        THEN subscription_usage.usage_count + $6
-        ELSE subscription_usage.usage_count
-      END,
+      usage_count = subscription_usage.usage_count + $6,
       limit_value = EXCLUDED.limit_value,
       updated_at = CURRENT_TIMESTAMP
+    WHERE EXCLUDED.limit_value IS NULL
+       OR subscription_usage.usage_count + $6 <= EXCLUDED.limit_value
     RETURNING usage_count, limit_value;
   `;
 
-  // First, check if already capped before inserting
-  const existingUsage = entitlements.usage[featureCode] || 0;
-  if (limit !== null && (existingUsage + increment) > limit) {
-    const err = new Error(`Monthly usage limit for ${featureCode} reached (${existingUsage}/${limit}). Upgrade plan for higher capacity.`);
+  if (limit !== null && increment > limit) {
+    const err = new Error(`Monthly usage limit for ${featureCode} reached. Upgrade plan for higher capacity.`);
     err.code = 'USAGE_LIMIT_REACHED';
     err.statusCode = 429;
     throw err;
   }
 
   const res = await db.query(query, [usageId, userId, featureCode, periodStart, periodEnd, increment, limit]);
-  const newCount = res.rows[0].usage_count;
-
-  if (limit !== null && newCount > limit) {
+  if (res.rows.length === 0) {
     const err = new Error(`Monthly usage limit for ${featureCode} reached. Upgrade plan for higher capacity.`);
     err.code = 'USAGE_LIMIT_REACHED';
     err.statusCode = 429;
     throw err;
   }
+  const newCount = res.rows[0].usage_count;
 
   return {
     featureCode,

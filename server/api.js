@@ -1116,7 +1116,19 @@ export async function handleApiRequest(req, res) {
 
       try {
         const preferences = await getStudentStudyPreferences(authUser.userId);
-        return sendJson(res, 200, { success: true, preferences });
+        let reminderTimezone = null;
+        if (authUser.supabaseUid && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+          const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+          if (supabaseUrl) {
+            const adminClient = createSupabaseClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+              auth: { autoRefreshToken: false, persistSession: false }
+            });
+            const { data } = await adminClient.from('student_study_preferences')
+              .select('reminder_timezone').eq('user_id', authUser.supabaseUid).maybeSingle();
+            reminderTimezone = data?.reminder_timezone || 'UTC';
+          }
+        }
+        return sendJson(res, 200, { success: true, preferences, reminderTimezone });
       } catch (err) {
         return sendJson(res, 500, { error: err.message });
       }
@@ -1130,7 +1142,29 @@ export async function handleApiRequest(req, res) {
       try {
         const body = await parseJsonBody(req);
         const preferences = await updateStudentStudyPreferences(authUser.userId, body);
-        return sendJson(res, 200, { success: true, preferences });
+        let reminderScheduleSynced = false;
+        if (authUser.supabaseUid && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+          const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+          if (supabaseUrl) {
+            const adminClient = createSupabaseClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+              auth: { autoRefreshToken: false, persistSession: false }
+            });
+            const { error: syncError } = await adminClient.from('student_study_preferences').upsert({
+              user_id: authUser.supabaseUid,
+              academic_goals: preferences.academicGoals,
+              target_gpa: preferences.targetGpa,
+              daily_available_minutes: preferences.dailyAvailableMinutes,
+              upcoming_exams: preferences.upcomingExams,
+              reminder_enabled: body.reminderEnabled === undefined ? preferences.reminderEnabled : Boolean(body.reminderEnabled),
+              reminder_time: body.reminderTime || preferences.reminderTime,
+              reminder_timezone: body.reminderTimezone || 'UTC',
+              updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id' });
+            if (syncError) throw syncError;
+            reminderScheduleSynced = true;
+          }
+        }
+        return sendJson(res, 200, { success: true, preferences, reminderScheduleSynced });
       } catch (err) {
         return sendJson(res, 400, { error: err.message });
       }
@@ -1673,11 +1707,11 @@ export async function handleApiRequest(req, res) {
       if (prompt.trim().length > 8000) return sendJson(res, 413, { error: 'NEXA messages must be 8,000 characters or fewer.' });
 
       try {
-        const aiResult = await generateAiTutorResponse([{ role: 'user', content: prompt }]);
         const nexaClient = createNexaUserClient(req, authUser);
         const usage = nexaClient
           ? await consumeNexaUsage(nexaClient)
           : await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
+        const aiResult = await generateAiTutorResponse([{ role: 'user', content: prompt }]);
         return sendJson(res, 200, {
           success: true,
           answer: aiResult.answer,
@@ -1805,8 +1839,13 @@ export async function handleApiRequest(req, res) {
           console.warn('[api.js] Notice: Could not compute academic analysis brief:', analysisErr.message);
         }
 
+        // Reserve usage atomically before calling the AI provider or opening the stream.
+        const usage = nexaClient
+          ? await consumeNexaUsage(nexaClient)
+          : await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
+
         // Stream provider deltas as they arrive. A disconnected client aborts the
-        // upstream request; persistence and quota consumption happen on success.
+        // upstream request; persistence happens on success.
         if (stream) {
           if (streamClientDisconnected) return;
           res.writeHead(200, {
@@ -1833,14 +1872,10 @@ export async function handleApiRequest(req, res) {
         if (streamClientDisconnected) return;
         const fullAnswer = aiResult.answer;
 
-        // Charge usage only after the provider returned a usable answer. The
-        // atomic quota gate still prevents concurrent requests exceeding plan.
-        let usage;
         let userMessage;
         let userMsgId;
         let aiMsgId;
         if (nexaClient) {
-          usage = await consumeNexaUsage(nexaClient);
           const userMessageTime = new Date();
           const savedMessages = assertSupabaseResult(await nexaClient.from('ai_chat_messages').insert([
             { conversation_id: convId, user_id: authUser.supabaseUid, sender: 'user', content: prompt.trim(), created_at: userMessageTime.toISOString() },
@@ -1853,7 +1888,6 @@ export async function handleApiRequest(req, res) {
             .update({ updated_at: new Date().toISOString() }).eq('id', convId).eq('user_id', authUser.supabaseUid)
             .select('id'), 'update conversation');
         } else {
-          usage = await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
           userMsgId = crypto.randomUUID();
           await db.query(`
             INSERT INTO ai_chat_messages (id, conversation_id, user_id, sender, content)
@@ -2761,6 +2795,21 @@ export async function handleApiRequest(req, res) {
           return sendJson(res, 403, {
             error: 'Forbidden: You are not an authorized participant for this booking.',
             code: 'FORBIDDEN_BOOKING_PARTICIPANT'
+          });
+        }
+
+        const normalizedStatus = String(booking.status || '').toLowerCase();
+        if (['cancelled', 'rejected', 'declined'].includes(normalizedStatus)) {
+          return sendJson(res, 403, {
+            error: 'This booking is no longer active.',
+            code: 'BOOKING_NOT_ACTIVE'
+          });
+        }
+
+        if (String(booking.payment_status || '').toLowerCase() !== 'paid') {
+          return sendJson(res, 403, {
+            error: 'Payment is required before accessing this booking conversation.',
+            code: 'BOOKING_PAYMENT_REQUIRED'
           });
         }
 

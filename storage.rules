@@ -29,24 +29,22 @@ service firebase.storage {
       allow write: if isOwner(userId) 
         && isImage() 
         && request.resource.size < 5 * 1024 * 1024;
+      allow delete: if isOwner(userId);
     }
 
     // 2. Study Materials & Assignment Uploads (Milestone 2)
     // Max size: 25MB, Documents & images only
     match /study-materials/{userId}/{fileId} {
-      allow read: if isAuthenticated();
+      allow read: if isOwner(userId);
       allow write: if isOwner(userId)
         && isDocument()
         && request.resource.size < 25 * 1024 * 1024;
       allow delete: if isOwner(userId);
     }
 
-    // 3. Chat Media Attachments (Milestone 2)
-    // Max size: 15MB
+    // 3. Chat Media Attachments (Disabled — Stream/Supabase handle chat media)
     match /chat-attachments/{conversationId}/{fileId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated() 
-        && request.resource.size < 15 * 1024 * 1024;
+      allow read, write: if false;
     }
 
     // Default Deny

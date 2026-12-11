@@ -92,7 +92,7 @@ export function NotificationCenter({ userId, onCountChange, onNavigate, fullPage
       </header>
       {loading ? <div className="p-5 space-y-3" aria-live="polite">{[0, 1, 2].slice(0, fullPage ? 3 : 2).map((n) => <div key={n} className="h-14 rounded-lg bg-black/5 dark:bg-white/5 animate-pulse" />)}</div>
         : error ? <div className="p-5 text-sm text-red-700 dark:text-red-300"><p>{error}</p><button type="button" onClick={load} className="mt-3 inline-flex items-center gap-1 font-semibold"><RefreshCw className="w-3.5 h-3.5"/>Retry</button></div>
-          : items.length === 0 ? <div className="px-5 py-10 text-center"><Bell className="w-7 h-7 mx-auto text-[#176B4D]/50"/><p className="mt-3 font-medium text-sm">You’re all caught up</p><p className="mt-1 text-xs text-muted">New account and tutoring updates will appear here.</p></div>
+        : items.length === 0 ? <div className="px-5 py-10 text-center"><Bell className="w-7 h-7 mx-auto text-[#176B4D]/50"/><p className="mt-3 font-medium text-sm">You’re all caught up</p><p className="mt-1 text-xs text-muted">Messages, calls, study reminders and account updates will appear here.</p></div>
             : <ul className={fullPage ? 'max-h-[70dvh] overflow-y-auto divide-y divide-black/5 dark:divide-white/10' : 'max-h-[min(65dvh,26rem)] overflow-y-auto divide-y divide-black/5 dark:divide-white/10'}>
               {items.map((item) => <li key={item.id}>
                 <button type="button" onClick={() => markRead(item)} className={`w-full text-left px-4 py-3 hover:bg-[#F6F7F3] dark:hover:bg-white/5 active:scale-[0.995] transition ${item.read_at ? '' : 'bg-[#176B4D]/[0.045]'}`}>

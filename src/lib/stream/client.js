@@ -23,6 +23,7 @@ let streamVideoConnectionSubscription = null;
 let streamVideoUserSubscription = null;
 let currentConnectedUserId = null;
 let connectionPromise = null;
+let connectionUserId = null;
 
 const diagnosticId = (value) => {
   if (!value || typeof value !== 'string') return null;
@@ -97,8 +98,9 @@ export async function connectStreamUser(userOverride = null) {
   }
 
   // If a connection is currently in flight for the same user, await it
-  if (connectionPromise && currentConnectedUserId === userId) {
-    return connectionPromise;
+  if (connectionPromise) {
+    if (connectionUserId === userId) return connectionPromise;
+    await connectionPromise.catch(() => {});
   }
 
   // If another user was previously connected, disconnect cleanly first
@@ -109,8 +111,10 @@ export async function connectStreamUser(userOverride = null) {
       console.warn('[stream-client] Disconnect warning during user switch:', discErr);
     }
     currentConnectedUserId = null;
+    connectionUserId = null;
   }
 
+  connectionUserId = userId;
   connectionPromise = (async () => {
     try {
       const userPayload = {
@@ -127,6 +131,7 @@ export async function connectStreamUser(userOverride = null) {
       throw err;
     } finally {
       connectionPromise = null;
+      connectionUserId = null;
     }
   })();
 
@@ -165,6 +170,7 @@ export async function disconnectStreamUser() {
 
   currentConnectedUserId = null;
   connectionPromise = null;
+  connectionUserId = null;
 }
 
 /**

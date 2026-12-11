@@ -10,6 +10,8 @@ import {
   useCallStateHooks,
 } from '@stream-io/video-react-sdk';
 import { logStreamCallDiagnostic } from '../../lib/stream/client';
+import { recordStreamCallOutcome } from '../../lib/stream/callHistory';
+import { playNotificationSound, startRingtone, stopRingtone } from '../../lib/notifications/soundService';
 import {
   Mic,
   MicOff,
@@ -94,7 +96,12 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [endCallError, setEndCallError] = useState('');
   const [callDuration, setCallDuration] = useState(0);
+  const [soundSettingsVersion, setSoundSettingsVersion] = useState(0);
   const callStartedAt = useRef(null);
+  const hasConnectedRef = useRef(false);
+  const completedOutcomeRecordedRef = useRef(false);
+  const connectionSoundPlayedRef = useRef(false);
+  const endedSoundPlayedRef = useRef(false);
   const stageRef = useRef(null);
   const isJoined = callingState === CallingState.JOINED;
   const isRinging = callingState === CallingState.RINGING;
@@ -103,12 +110,19 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const isReconnectFailed = callingState === CallingState.RECONNECTING_FAILED || callingState === CallingState.OFFLINE;
   const isLeft = callingState === CallingState.LEFT;
   const isConnected = isJoined && participantCount > 1;
-  const outgoingRinging = isJoined && call.isCreatedByMe && participantCount < 2;
-  const isOutgoingRinging = call.isCreatedByMe && (isRinging || outgoingRinging);
+  const hasRemoteAccepted = Object.keys(callSession?.accepted_by || {}).some((userId) => userId !== call.currentUserId);
+  const outgoingRinging = isJoined && call.isCreatedByMe && participantCount < 2 && !hasRemoteAccepted;
+  const isOutgoingRinging = call.isCreatedByMe && (isRinging || outgoingRinging) && !hasRemoteAccepted;
   const isMicMuted = micState?.status === 'disabled';
   const isCamMuted = camState?.status === 'disabled';
 
   useEffect(() => { setEndCallError(''); }, [call]);
+
+  useEffect(() => {
+    const update = () => setSoundSettingsVersion((value) => value + 1);
+    window.addEventListener('studora:sound-preferences', update);
+    return () => window.removeEventListener('studora:sound-preferences', update);
+  }, []);
 
   useEffect(() => {
     logStreamCallDiagnostic('call-state', {
@@ -127,21 +141,44 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
 
   useEffect(() => {
     callStartedAt.current = null;
+    hasConnectedRef.current = false;
+    completedOutcomeRecordedRef.current = false;
+    connectionSoundPlayedRef.current = false;
+    endedSoundPlayedRef.current = false;
     setCallDuration(0);
   }, [call]);
 
+  const ringingCallKey = call.cid || call.id;
+  useEffect(() => {
+    if (!isOutgoingRinging) return undefined;
+    startRingtone('outgoing-call', ringingCallKey);
+    return () => stopRingtone(ringingCallKey);
+  }, [isOutgoingRinging, ringingCallKey, soundSettingsVersion]);
+
   useEffect(() => {
     if (!isConnected) {
-      callStartedAt.current = null;
-      setCallDuration(0);
+      if (hasConnectedRef.current && callStartedAt.current) {
+        setCallDuration(Math.max(0, Math.floor((Date.now() - callStartedAt.current) / 1000)));
+      }
       return undefined;
     }
     if (!callStartedAt.current) callStartedAt.current = Date.now();
+    hasConnectedRef.current = true;
+    if (!connectionSoundPlayedRef.current) {
+      connectionSoundPlayedRef.current = true;
+      playNotificationSound('call-connected', { dedupeKey: ringingCallKey });
+    }
     const updateDuration = () => setCallDuration(Math.floor((Date.now() - callStartedAt.current) / 1000));
     updateDuration();
     const timer = window.setInterval(updateDuration, 1000);
     return () => window.clearInterval(timer);
-  }, [isConnected]);
+  }, [isConnected, ringingCallKey]);
+
+  useEffect(() => {
+    if (!isLeft || !hasConnectedRef.current || endedSoundPlayedRef.current) return;
+    endedSoundPlayedRef.current = true;
+    playNotificationSound('call-ended', { dedupeKey: ringingCallKey });
+  }, [isLeft, ringingCallKey]);
 
   useEffect(() => {
     const updateFullscreen = () => setIsFullscreen(document.fullscreenElement === stageRef.current);
@@ -181,10 +218,16 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const handleEndCall = async () => {
     setEndCallError('');
     try {
-      if (isOutgoingRinging) {
+      if (isOutgoingRinging && !hasConnectedRef.current) {
+        await recordStreamCallOutcome(call, 'cancelled', call.currentUserId);
         await call.leave({ reject: true, reason: 'cancel' });
       } else {
         await call.endCall();
+        await persistCompletedOutcome();
+        if (hasConnectedRef.current && !endedSoundPlayedRef.current) {
+          endedSoundPlayedRef.current = true;
+          playNotificationSound('call-ended', { dedupeKey: ringingCallKey });
+        }
       }
       logStreamCallDiagnostic('end-call-result', {
         callId: call.id,
@@ -203,8 +246,18 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
     }
   };
 
+  const persistCompletedOutcome = async () => {
+    if (!hasConnectedRef.current || completedOutcomeRecordedRef.current) return;
+    completedOutcomeRecordedRef.current = true;
+    await recordStreamCallOutcome(call, 'completed', call.currentUserId, {
+      connectedAt: callStartedAt.current ? new Date(callStartedAt.current).toISOString() : null,
+      durationSeconds: callDuration,
+    });
+  };
+
   useEffect(() => {
     if (!isLeft) return undefined;
+    void persistCompletedOutcome();
     const timer = window.setTimeout(() => onLeave?.(), 350);
     return () => window.clearTimeout(timer);
   }, [isLeft, onLeave]);
@@ -215,16 +268,21 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
       ? 'Reconnecting'
       : isConnected
         ? 'Connected'
-        : isRinging || outgoingRinging
-          ? 'Ringing'
-          : isJoining
-            ? 'Connecting'
-            : isLeft
-              ? 'Call ended'
-              : 'Preparing call';
+        : call.isCreatedByMe && hasRemoteAccepted
+          ? 'Connecting'
+        : isOutgoingRinging
+          ? 'Calling'
+          : isRinging
+            ? 'Ringing'
+            : isJoining
+              ? 'Connecting'
+              : isLeft
+                ? 'Call ended'
+                : 'Preparing call';
   const stageState = isReconnectFailed ? 'failed'
     : isReconnecting ? 'reconnecting'
       : isConnected ? 'connected'
+        : call.isCreatedByMe && hasRemoteAccepted ? 'connecting'
         : outgoingRinging || isRinging ? 'ringing'
           : isJoining ? 'connecting'
             : isLeft ? 'ended' : 'preparing';
@@ -292,7 +350,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
           </StreamTheme>
         )}
 
-        {(outgoingRinging || (isRinging && call.isCreatedByMe)) && (
+        {(outgoingRinging || (isRinging && call.isCreatedByMe && !hasRemoteAccepted)) && (
           <div className="studora-outgoing-call-overlay" aria-live="polite">
             <span className="studora-outgoing-avatar-rings">
               {recipientImage ? <img src={recipientImage} alt="" /> : <span>{getInitials(recipientName)}</span>}

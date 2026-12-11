@@ -33,6 +33,7 @@ import { safeStorage, supabase } from '../../lib/supabase/client';
 import { EmailPreferencesPanel } from '../../components/notifications/EmailPreferencesPanel';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { SubscriptionSettingsSection } from '../billing/SubscriptionSettingsSection';
+import { NotificationSoundSettings } from '../../components/notifications/NotificationSoundSettings';
 
 function profileListToText(value, fieldName) {
   if (Array.isArray(value)) return value.join(', ');
@@ -813,6 +814,8 @@ export function ProfilePage({
           </div>
 
           <EmailPreferencesPanel userId={userProfile?.id || userProfile?.user_id} />
+
+          <NotificationSoundSettings userId={userProfile?.id || userProfile?.user_id} />
 
           {/* Account Privacy & Security Controls */}
           <div className="glass-panel rounded-2xl p-6 shadow-sm space-y-4">

@@ -12,6 +12,8 @@ const options = [
   ['in_app_tutor_opt_in', 'In-app tutor updates', 'Tutor application and tutor session alerts in Studora.'],
   ['academic_digest_opt_in', 'Academic reminders', 'Optional study reminders and academic digests.'],
   ['in_app_academic_opt_in', 'In-app academic reminders', 'Study reminders and academic updates in Studora.'],
+  ['in_app_message_opt_in', 'In-app message alerts', 'Unread message notifications in Studora.'],
+  ['in_app_call_opt_in', 'In-app missed-call alerts', 'Missed calls and callback alerts in Studora.'],
   ['general_announcements_opt_in', 'General announcements', 'Important platform announcements by email.'],
   ['in_app_announcements_opt_in', 'In-app announcements', 'General announcements in Studora.'],
   ['promotional_opt_in', 'Promotional emails', 'Product news, offers and other promotional campaigns.']
@@ -55,7 +57,7 @@ export function EmailPreferencesPanel({ userId }) {
   };
 
   return <section className="glass-panel rounded-2xl p-6 shadow-sm space-y-4">
-    <header className="flex items-start gap-3"><span className="w-9 h-9 rounded-xl bg-[#DDEFE5] dark:bg-[#176B4D]/30 text-[#176B4D] flex items-center justify-center"><Mail className="w-4 h-4"/></span><span><h3 className="font-bold text-sm">Email notifications</h3><p className="text-xs text-muted mt-1">Choose which optional updates arrive by email. Security messages remain enabled.</p></span></header>
+    <header className="flex items-start gap-3"><span className="w-9 h-9 rounded-xl bg-[#DDEFE5] dark:bg-[#176B4D]/30 text-[#176B4D] flex items-center justify-center"><Mail className="w-4 h-4"/></span><span><h3 className="font-bold text-sm">Notification preferences</h3><p className="text-xs text-muted mt-1">Choose which optional updates arrive by email or in Studora. Security messages remain enabled.</p></span></header>
     {loading ? <div className="space-y-3">{[1, 2, 3].map((n) => <div key={n} className="h-12 rounded-lg bg-black/5 dark:bg-white/5 animate-pulse" />)}</div>
       : error && !prefs ? <div className="text-sm text-red-700 dark:text-red-300">{error}<button type="button" onClick={load} className="ml-3 inline-flex items-center gap-1 font-semibold"><RefreshCw className="w-3 h-3"/>Retry</button></div>
         : <div className="divide-y divide-black/5 dark:divide-white/10">

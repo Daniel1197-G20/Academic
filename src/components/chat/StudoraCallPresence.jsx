@@ -2,14 +2,30 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CallingState, StreamVideo, useCalls } from '@stream-io/video-react-sdk';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import { getStreamVideoClient, logStreamCallDiagnostic } from '../../lib/stream/client';
+import { recordStreamCallOutcome } from '../../lib/stream/callHistory';
+import { loadSoundPreferences, playNotificationSound, startRingtone, stopRingtone } from '../../lib/notifications/soundService';
 import { StudoraCallModal } from './StudoraCallModal';
 
 function IncomingCallPrompt({ onAccept, onDecline, hidden, recipientId }) {
   const calls = useCalls();
   const [resolvingCallId, setResolvingCallId] = useState(null);
+  const [soundSettingsVersion, setSoundSettingsVersion] = useState(0);
   const incomingCall = calls.find((call) =>
     !call.isCreatedByMe && call.state.callingState === CallingState.RINGING
   );
+  const incomingCallKey = incomingCall?.cid || incomingCall?.id;
+
+  useEffect(() => {
+    const update = () => setSoundSettingsVersion((value) => value + 1);
+    window.addEventListener('studora:sound-preferences', update);
+    return () => window.removeEventListener('studora:sound-preferences', update);
+  }, []);
+
+  useEffect(() => {
+    if (!incomingCallKey || hidden) return undefined;
+    startRingtone('incoming-call', incomingCallKey);
+    return () => stopRingtone(incomingCallKey);
+  }, [incomingCallKey, hidden, soundSettingsVersion]);
 
   useEffect(() => {
     if (!incomingCall) return;
@@ -23,6 +39,32 @@ function IncomingCallPrompt({ onAccept, onDecline, hidden, recipientId }) {
       callType: incomingCall.state.custom?.callType || 'video',
     });
   }, [incomingCall]);
+
+  useEffect(() => {
+    if (!incomingCall || !loadSoundPreferences(recipientId).browserNotifications || !('Notification' in window) || Notification.permission !== 'granted') return undefined;
+    const tag = `studora-incoming-call-${incomingCall.id}`;
+    const title = `${incomingCall.state.createdBy?.name || 'Studora user'} is calling`;
+    const options = {
+      body: incomingCall.state.custom?.callType === 'audio' ? 'Incoming voice call' : 'Incoming video call',
+      icon: '/icons/studora-192.png', tag, renotify: false,
+      data: { actionPath: `/calls?call_id=${encodeURIComponent(incomingCall.id)}` }
+    };
+    // The call event is delivered over the live Stream connection. This
+    // notification is best-effort while the page remains active in a tab.
+    if (navigator.serviceWorker?.controller) {
+      void navigator.serviceWorker.ready.then((registration) => registration.showNotification(title, options)).catch(() => {});
+      return () => { void navigator.serviceWorker.ready.then((registration) => registration.getNotifications({ tag })).then((items) => items.forEach((item) => item.close())).catch(() => {}); };
+    }
+    let notification;
+    try {
+      notification = new Notification(title, options);
+      notification.onclick = () => {
+        window.focus();
+        window.location.assign(options.data.actionPath);
+      };
+    } catch { return undefined; }
+    return () => notification.close();
+  }, [incomingCall?.id, recipientId, soundSettingsVersion]);
 
   if (!incomingCall || hidden) return null;
 
@@ -93,7 +135,14 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
         callCid: event.call_cid,
       });
     });
-    return () => subscription?.();
+    const missedSubscription = videoClient.on('call.missed', (event) => {
+      const connectedUserId = videoClient.state?.connectedUser?.id;
+      const isRecipientWhoMissed = event.members?.some((member) => member.user_id === connectedUserId || member.user?.id === connectedUserId)
+        || Boolean(event.call?.missed_by?.[connectedUserId]);
+      if (!connectedUserId || !isRecipientWhoMissed) return;
+      playNotificationSound('missed-call', { dedupeKey: event.ring_id || event.call_cid || event.call?.id });
+    });
+    return () => { subscription?.(); missedSubscription?.(); };
   }, [videoClient]);
 
   const acceptCall = async (call, type, name, image) => {
@@ -115,6 +164,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
       setCallerName(name);
       setCallerImage(image || null);
     } catch (error) {
+      await recordStreamCallOutcome(call, 'failed', videoClient?.state?.connectedUser?.id, { failureStage: 'accept' });
       logStreamCallDiagnostic('recipient-accept-result', {
         recipientId: videoClient?.state?.connectedUser?.id,
         callerId: call.state.createdBy?.id,
@@ -129,6 +179,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
 
   const declineCall = async (call) => {
     try {
+      await recordStreamCallOutcome(call, 'declined', videoClient?.state?.connectedUser?.id);
       await call.leave({ reject: true, reason: 'decline' });
       logStreamCallDiagnostic('recipient-reject-result', {
         recipientId: videoClient?.state?.connectedUser?.id,

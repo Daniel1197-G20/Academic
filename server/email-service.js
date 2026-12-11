@@ -14,6 +14,7 @@
  */
 
 import { Resend } from 'resend';
+import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { db } from './db.js';
 import {
@@ -37,6 +38,16 @@ const APP_URL = process.env.APP_URL || 'https://studora.online';
 
 // Lazy-initialized Resend client
 let resendClient = null;
+let emailLogClient = null;
+
+function getEmailLogClient() {
+  if (emailLogClient) return emailLogClient;
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  emailLogClient = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  return emailLogClient;
+}
 
 export function getResendClient() {
   if (!resendClient && RESEND_API_KEY) {
@@ -150,7 +161,45 @@ export async function sendEmail({
   }
 
   let retryLog = null;
-  if (idempotencyKey) {
+  let durableLog = null;
+  const emailLogClient = idempotencyKey ? getEmailLogClient() : null;
+  if (idempotencyKey && emailLogClient) {
+    const { data: prior, error: lookupError } = await emailLogClient.from('email_logs')
+      .select('id, status, resend_message_id, updated_at')
+      .eq('idempotency_key', idempotencyKey).maybeSingle();
+    if (lookupError) return { success: false, error: 'Email delivery could not be reserved in the notification store.' };
+    if (prior && ['sent', 'delivered'].includes(prior.status)) {
+      return { success: true, duplicate: true, messageId: prior.resend_message_id, logId: prior.id };
+    }
+    if (prior && prior.status === 'pending' && Date.now() - Date.parse(prior.updated_at || '') < 15 * 60_000) {
+      return { success: false, duplicate: true, pending: true, logId: prior.id };
+    }
+    if (prior) {
+      const { data, error } = await emailLogClient.from('email_logs').update({
+        status: 'pending', error_message: null, updated_at: new Date().toISOString()
+      }).eq('id', prior.id).eq('status', prior.status).eq('updated_at', prior.updated_at).select('id').maybeSingle();
+      if (error) return { success: false, error: 'Email retry could not be reserved.' };
+      if (!data) return { success: false, duplicate: true, pending: true, logId: prior.id };
+      durableLog = data;
+    } else {
+      const { data, error } = await emailLogClient.from('email_logs').insert({
+        recipient_email: recipientEmail,
+        recipient_user_id: recipientUserId,
+        template_type: templateType,
+        subject,
+        status: 'pending',
+        idempotency_key: idempotencyKey,
+      }).select('id').single();
+      if (error) {
+        // A concurrent request can win the unique idempotency reservation.
+        const { data: concurrent } = await emailLogClient.from('email_logs')
+          .select('id, status, resend_message_id').eq('idempotency_key', idempotencyKey).maybeSingle();
+        if (concurrent) return { success: ['sent', 'delivered'].includes(concurrent.status), duplicate: true, pending: concurrent.status === 'pending', messageId: concurrent.resend_message_id, logId: concurrent.id };
+        return { success: false, error: 'Email delivery could not be reserved in the notification store.' };
+      }
+      durableLog = data;
+    }
+  } else if (idempotencyKey) {
     const prior = await db.query('SELECT * FROM email_logs WHERE idempotency_key = $1 LIMIT 1;', [idempotencyKey]);
     if (prior.rows[0] && prior.rows[0].status === 'failed') {
       const retried = await db.query(`UPDATE email_logs SET status = 'pending', error_message = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *;`, [prior.rows[0].id]);
@@ -179,6 +228,7 @@ export async function sendEmail({
     };
     if (retryLog) await db.query(`UPDATE email_logs SET status = 'failed', error_message = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2;`, [failure.errorMessage, retryLog.id]);
     else await recordEmailLog(failure);
+    if (durableLog && emailLogClient) await emailLogClient.from('email_logs').update({ status: 'failed', error_message: failure.errorMessage, updated_at: new Date().toISOString() }).eq('id', durableLog.id);
     return { success: false, suppressed: suppression === true, error: failure.errorMessage };
   }
 
@@ -200,6 +250,7 @@ export async function sendEmail({
       };
       if (retryLog) await db.query(`UPDATE email_logs SET status = 'failed', error_message = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2;`, [failure.errorMessage, retryLog.id]);
       else await recordEmailLog(failure);
+      if (durableLog && emailLogClient) await emailLogClient.from('email_logs').update({ status: 'failed', error_message: failure.errorMessage, updated_at: new Date().toISOString() }).eq('id', durableLog.id);
       return { success: false, optedOut: true, error: 'User unsubscribed from promotions.' };
     }
   }
@@ -209,30 +260,37 @@ export async function sendEmail({
   let resendMessageId = null;
   let status = 'pending';
   let errorMsg = null;
-  let log = retryLog || await recordEmailLog({ campaignId, recipientEmail, recipientUserId, templateType, subject, status, idempotencyKey });
-  if (!log) return { success: false, error: 'Could not reserve email audit record.' };
+  let log = durableLog ? null : retryLog || await recordEmailLog({ campaignId, recipientEmail, recipientUserId, templateType, subject, status, idempotencyKey });
+  if (!log && !durableLog) return { success: false, error: 'Could not reserve email audit record.' };
 
   if (client && FROM_EMAIL.trim()) {
-    try {
-      const response = await client.emails.send({
-        from: FROM_EMAIL,
-        to: recipientEmail,
-        subject,
-        html,
-        text,
-        reply_to: replyTo
-      }, idempotencyKey ? { idempotencyKey } : undefined);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const response = await client.emails.send({
+          from: FROM_EMAIL,
+          to: recipientEmail,
+          subject,
+          html,
+          text,
+          reply_to: replyTo
+        }, idempotencyKey ? { idempotencyKey } : undefined);
 
-      if (response.error) {
-        throw new Error(response.error.message || 'Resend API returned an error.');
+        if (response.error) throw response.error;
+        resendMessageId = response.data?.id || null;
+        status = 'sent';
+        errorMsg = null;
+        break;
+      } catch (apiErr) {
+        const statusCode = Number(apiErr?.statusCode || apiErr?.status || 0);
+        const transient = !statusCode || statusCode === 429 || statusCode >= 500;
+        errorMsg = apiErr?.message || 'Resend API returned an error.';
+        if (!transient || attempt === 2) {
+          status = 'failed';
+          console.error(`[EmailService] Resend dispatch error to ${recipientEmail}:`, errorMsg);
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
       }
-
-      resendMessageId = response.data?.id || null;
-      status = 'sent';
-    } catch (apiErr) {
-      status = 'failed';
-      errorMsg = apiErr.message;
-      console.error(`[EmailService] Resend dispatch error to ${recipientEmail}:`, apiErr.message);
     }
   } else {
     status = 'failed';
@@ -242,17 +300,27 @@ export async function sendEmail({
     console.error(`[EmailService] ${errorMsg}`);
   }
 
-  await db.query(
+  if (log) await db.query(
     `UPDATE email_logs SET resend_message_id = $1, status = $2, error_message = $3,
       sent_at = $4, updated_at = CURRENT_TIMESTAMP WHERE id = $5;`,
     [resendMessageId, status, errorMsg, status === 'sent' ? new Date().toISOString() : null, log.id]
   );
-  log = { ...log, resend_message_id: resendMessageId, status };
+  if (durableLog && emailLogClient) {
+    const { error: persistError } = await emailLogClient.from('email_logs').update({
+      resend_message_id: resendMessageId,
+      status,
+      error_message: errorMsg,
+      sent_at: status === 'sent' ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    }).eq('id', durableLog.id);
+    if (persistError) console.error('[EmailService] Supabase delivery status update failed:', persistError.message);
+  }
+  if (log) log = { ...log, resend_message_id: resendMessageId, status };
 
   return {
     success: status === 'sent',
     messageId: resendMessageId,
-    logId: log?.id,
+    logId: durableLog?.id || log?.id,
     error: errorMsg
   };
 }
@@ -622,13 +690,25 @@ export async function processResendWebhook(payload) {
   const newStatus = eventStatuses[eventType];
   if (!newStatus) return { received: true, event: eventType, ignored: true };
 
+  const durableClient = getEmailLogClient();
+  let duplicateEvent = false;
+  if (payload.id && durableClient) {
+    const { error: eventError } = await durableClient.from('email_webhook_events').insert({
+      event_id: payload.id,
+      resend_message_id: messageId || null,
+      event_type: eventType,
+    });
+    if (eventError?.code === '23505') duplicateEvent = true;
+    if (eventError) throw new Error('Could not persist Resend webhook event.');
+  }
+
   if (payload.id) {
     const eventInsert = await db.query(
       `INSERT INTO email_webhook_events (event_id, resend_message_id, event_type)
        VALUES ($1, $2, $3) ON CONFLICT (event_id) DO NOTHING RETURNING event_id;`,
       [payload.id, messageId || null, eventType]
     );
-    if (!eventInsert.rows[0]) return { received: true, event: eventType, duplicate: true };
+    if (!eventInsert.rows[0]) duplicateEvent = true;
   }
 
   let updatedCampaignId = null;
@@ -644,7 +724,9 @@ export async function processResendWebhook(payload) {
         try { timeline = JSON.parse(timeline); } catch { timeline = []; }
       }
       if (!Array.isArray(timeline)) timeline = [];
-      timeline.push({ eventId: payload.id || null, type: eventType, receivedAt: new Date().toISOString() });
+      if (!payload.id || !timeline.some((item) => item.eventId === payload.id)) {
+        timeline.push({ eventId: payload.id || null, type: eventType, receivedAt: new Date().toISOString() });
+      }
       const terminalStatuses = ['delivered', 'bounced', 'complaint', 'failed'];
       const isTerminal = terminalStatuses.includes(logRow.status);
       const changedStatus = !isTerminal && logRow.status !== newStatus;
@@ -658,6 +740,27 @@ export async function processResendWebhook(payload) {
         [newStatus, JSON.stringify(timeline), logRow.id]
       );
       if (changedStatus) updatedCampaignId = updateRes.rows[0]?.campaign_id || null;
+    }
+
+    if (durableClient) {
+      const { data: durableRow, error: durableLookupError } = await durableClient.from('email_logs')
+        .select('id, status, events_timeline').eq('resend_message_id', messageId).maybeSingle();
+      if (durableLookupError) throw new Error('Could not read durable Resend email status.');
+      if (durableRow) {
+        const timeline = Array.isArray(durableRow.events_timeline) ? durableRow.events_timeline : [];
+        const durableTimeline = payload.id && timeline.some((item) => item.eventId === payload.id)
+          ? timeline
+          : [...timeline, { eventId: payload.id || null, type: eventType, receivedAt: new Date().toISOString() }];
+        const terminalStatuses = ['delivered', 'bounced', 'complaint', 'failed'];
+        const status = terminalStatuses.includes(durableRow.status) ? durableRow.status : newStatus;
+        const { error: durableUpdateError } = await durableClient.from('email_logs').update({
+          status,
+          delivered_at: status === 'delivered' ? new Date().toISOString() : undefined,
+          events_timeline: durableTimeline,
+          updated_at: new Date().toISOString(),
+        }).eq('id', durableRow.id);
+        if (durableUpdateError) throw new Error('Could not update durable Resend email status.');
+      }
     }
   }
 
@@ -689,5 +792,5 @@ export async function processResendWebhook(payload) {
     );
   }
 
-  return { received: true, event: eventType };
+  return { received: true, event: eventType, ...(duplicateEvent ? { duplicate: true } : {}) };
 }

@@ -52,6 +52,9 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
   const [prefTargetGpa, setPrefTargetGpa] = useState('');
   const [examSubject, setExamSubject] = useState('');
   const [examDate, setExamDate] = useState('');
+  const [prefReminderEnabled, setPrefReminderEnabled] = useState(true);
+  const [prefReminderTime, setPrefReminderTime] = useState('09:00');
+  const [prefReminderTimezone, setPrefReminderTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
 
   const fetchDailyPlanAndPrefs = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
@@ -81,6 +84,9 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
         setPrefDailyMinutes(prefRes.preferences.dailyAvailableMinutes || 60);
         setPrefAcademicGoals(prefRes.preferences.academicGoals || '');
         setPrefTargetGpa(prefRes.preferences.targetGpa || '');
+        setPrefReminderEnabled(prefRes.preferences.reminderEnabled !== false);
+        setPrefReminderTime(prefRes.preferences.reminderTime || '09:00');
+        setPrefReminderTimezone(prefRes.reminderTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       } else {
         console.warn('Failed to load study preferences:', prefResult.status === 'rejected' ? prefResult.reason : prefRes?.error);
         failures.push('study preferences');
@@ -165,7 +171,10 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
           dailyAvailableMinutes: Number(prefDailyMinutes),
           academicGoals: prefAcademicGoals,
           targetGpa: prefTargetGpa ? Number(prefTargetGpa) : null,
-          upcomingExams
+          upcomingExams,
+          reminderEnabled: prefReminderEnabled,
+          reminderTime: prefReminderTime,
+          reminderTimezone: prefReminderTimezone
         })
       });
 
@@ -174,7 +183,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
         setIsPrefsModalOpen(false);
         setExamSubject('');
         setExamDate('');
-        showToast?.({ type: 'success', title: 'Preferences Updated', message: 'Re-calibrating daily recommendations.' });
+        showToast?.({ type: 'success', title: 'Preferences Updated', message: res.reminderScheduleSynced ? 'Your reminder schedule is saved.' : 'Your preferences are saved. Scheduled reminders need the Supabase server key configured.' });
         // Auto regenerate to reflect new preferences
         handleRegeneratePlan();
       }
@@ -503,6 +512,21 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
               onChange={(e) => setPrefTargetGpa(e.target.value)}
               placeholder="e.g. 4.50"
             />
+          </div>
+
+          <div className="border-t border-border pt-3 space-y-2">
+            <label className="flex items-center gap-2 font-semibold text-ink">
+              <input type="checkbox" checked={prefReminderEnabled} onChange={(e) => setPrefReminderEnabled(e.target.checked)} />
+              Enable daily study reminders
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-muted">Local reminder time
+                <Input type="time" value={prefReminderTime} onChange={(e) => setPrefReminderTime(e.target.value)} disabled={!prefReminderEnabled} />
+              </label>
+              <label className="text-muted">Timezone (IANA)
+                <Input type="text" value={prefReminderTimezone} onChange={(e) => setPrefReminderTimezone(e.target.value)} placeholder="Africa/Lagos" disabled={!prefReminderEnabled} />
+              </label>
+            </div>
           </div>
 
           <div className="border-t border-border pt-3">

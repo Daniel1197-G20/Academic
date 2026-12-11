@@ -767,7 +767,13 @@
 .studora-call-direction { color: #475467; font-weight: 650; }
 .studora-call-direction.is-missed { color: #b42318; }
 .studora-call-status { flex: 0 0 auto; padding: 0.3rem 0.55rem; border-radius: 999px; background: #eff7f1; color: #176b4d; font-size: 0.68rem; font-weight: 750; }
-.studora-call-status.is-missed { background: #fff1f0; color: #b42318; }
+.studora-call-status.is-missed,
+.studora-call-status.is-failed { background: #fff1f0; color: #b42318; }
+.studora-call-status.is-no-answer,
+.studora-call-status.is-cancelled { background: #f2f4f7; color: #475467; }
+.studora-call-status.is-declined { background: #f4f0ff; color: #6941c6; }
+.studora-call-status.is-ringing,
+.studora-call-status.is-connecting { background: #fff8e8; color: #946200; }
 .studora-call-back { display: inline-flex; min-height: 2.65rem; flex: 0 0 auto; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.5rem 0.75rem; border: 1px solid #d9e9de; border-radius: 0.8rem; background: #fff; color: #176b4d; cursor: pointer; font-size: 0.75rem; font-weight: 700; }
 .studora-call-back:hover:not(:disabled) { background: #edf6f0; }
 .studora-call-back:disabled { cursor: not-allowed; opacity: 0.45; }
