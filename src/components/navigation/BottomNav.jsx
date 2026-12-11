@@ -1,80 +1,38 @@
 import React from 'react';
-import {
-  LayoutDashboard,
-  BookOpen,
-  CheckSquare,
-  Sparkles,
-  MessageSquare
-} from 'lucide-react';
+import { getBottomNavItems } from './bottomNavModel';
 
-export function BottomNav({ activeTab, onSelectTab, userProfile, unreadMessages = 0 }) {
-  const items = [
-        {
-          id: 'dashboard',
-          label: 'Home',
-          icon: LayoutDashboard,
-          isActive: (tab) => tab === 'dashboard' || tab === 'overview'
-        },
-        {
-          id: 'learning',
-          label: 'Learn',
-          icon: Sparkles,
-          isActive: (tab) => tab === 'learning' || tab === 'ai'
-        },
-        {
-          id: 'study',
-          label: 'Study',
-          icon: BookOpen,
-          isActive: (tab) => tab === 'study'
-        },
-        {
-          id: 'test-prep',
-          label: 'Test',
-          icon: CheckSquare,
-          isActive: (tab) => tab === 'test-prep' || tab === 'prep'
-        },
-        {
-          id: 'messages',
-          label: 'Chat',
-          icon: MessageSquare,
-          badge: unreadMessages > 0 ? unreadMessages : null,
-          isActive: (tab) => tab === 'messages' || tab === 'community' || tab === 'calls'
-        }
-      ];
+export function BottomNav({ activeTab, onSelectTab, isTutor = false, unreadMessages = 0 }) {
+  const items = getBottomNavItems({ isTutor, unreadMessages });
 
   return (
-    <nav
-      aria-label="Mobile Bottom Navigation"
-      className="xl:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] inset-x-3 sm:inset-x-6 z-40 max-w-md mx-auto pointer-events-none"
-    >
-      <div className="glass-floating-dock rounded-[24px] p-1.5 flex items-center justify-between gap-1 pointer-events-auto">
+    <nav aria-label="Primary mobile navigation" className="studora-mobile-nav-shell xl:hidden">
+      <div className="glass-floating-dock studora-mobile-nav-dock">
         {items.map((item) => {
           const Icon = item.icon;
           const active = item.isActive(activeTab);
+          const accessibleName = item.badge
+            ? `${item.label}, ${item.badge} unread messages`
+            : item.label;
 
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
-              aria-label={item.label}
+              aria-label={accessibleName}
               aria-current={active ? 'page' : undefined}
-              className={`flex-1 flex flex-col items-center justify-center py-1.5 px-0.5 min-h-[48px] min-w-[44px] rounded-[18px] transition-all duration-200 select-none relative whitespace-nowrap
-                ${active
-                  ? 'text-academic dark:text-[#A7F3D0] font-bold bg-[#176B4D]/12 dark:bg-[#176B4D]/35 border border-[#176B4D]/25 dark:border-[#176B4D]/45 shadow-sm scale-[1.02]'
-                  : 'text-[#667085] dark:text-white/60 hover:text-[#111827] dark:hover:text-white active:scale-95'}`}
+              title={item.label}
+              className={`studora-mobile-nav-link ${item.primary ? 'is-home' : ''} ${active ? 'is-active' : ''}`}
             >
-              <div className="relative">
-                <Icon className={`w-5 h-5 transition-transform duration-200 shrink-0 ${active ? 'scale-110 text-academic dark:text-[#A7F3D0]' : 'text-[#667085] dark:text-white/65'}`} />
+              <span className="studora-mobile-nav-icon-wrap">
+                <Icon aria-hidden="true" className="studora-mobile-nav-icon" strokeWidth={item.primary ? 2.1 : 1.9} />
                 {item.badge ? (
-                  <span className="absolute -top-1 -right-2 px-1.5 py-0.2 bg-[#EF4444] text-white text-[9px] font-bold rounded-full leading-tight">
-                    {item.badge}
+                  <span className="studora-mobile-nav-badge" aria-hidden="true">
+                    {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 ) : null}
-              </div>
-              <span className={`text-[10px] tracking-tight mt-0.5 transition-colors duration-150 ${active ? 'font-bold text-academic dark:text-[#A7F3D0]' : 'font-medium text-[#667085] dark:text-white/65'}`}>
-                {item.label}
               </span>
+              <span className="studora-mobile-nav-label">{item.label}</span>
             </button>
           );
         })}

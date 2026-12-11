@@ -1350,7 +1350,7 @@ function AppContent() {
         {!callViewActive && <BottomNav
           activeTab={activeTab}
           onSelectTab={navigateRoute}
-          userProfile={userProfile}
+          isTutor={currentUser?.role === 'tutor'}
           unreadMessages={unreadMessages}
         />}
 
