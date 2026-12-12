@@ -263,7 +263,7 @@ export async function createTutorBooking(supabaseJwt, params) {
 export async function initializeConfirmedBookingCheckout(bookingId, studentId, studentEmail) {
   if (!supabaseAdmin) throw Object.assign(new Error('Tutor payments require server Supabase credentials.'), { statusCode: 503 });
   const { data: booking, error } = await supabaseAdmin.from('tutor_bookings')
-    .select('id, student_id, tutor_id, subject, mode, status, payment_status, scheduled_at, session_price_kobo, currency, payment_reference')
+    .select('id, student_id, tutor_id, subject, mode, status, payment_status, scheduled_at, slot_time, session_price_kobo, currency, payment_reference')
     .eq('id', bookingId).maybeSingle();
   if (error) throw Object.assign(new Error('Unable to load booking.'), { statusCode: 500 });
   if (!booking) throw Object.assign(new Error('Booking not found.'), { statusCode: 404 });
@@ -271,7 +271,11 @@ export async function initializeConfirmedBookingCheckout(bookingId, studentId, s
   if (booking.status !== 'confirmed') throw Object.assign(new Error('The tutor must accept the booking before payment.'), { statusCode: 409 });
   if (booking.payment_status === 'paid') throw Object.assign(new Error('This booking is already paid.'), { statusCode: 409 });
   if (booking.status === 'cancelled' || !booking.payment_reference) throw Object.assign(new Error('This booking cannot be paid.'), { statusCode: 409 });
-  if (!booking.scheduled_at || new Date(booking.scheduled_at).getTime() <= Date.now()) {
+  const sessionStart = new Date(booking.scheduled_at || booking.slot_time || '').getTime();
+  if (!Number.isFinite(sessionStart)) {
+    throw Object.assign(new Error('This booking has no valid scheduled time and cannot be paid yet.'), { statusCode: 409 });
+  }
+  if (sessionStart <= Date.now()) {
     throw Object.assign(new Error('Payment is only available before the scheduled session starts.'), { statusCode: 409 });
   }
   const amount = Number(booking.session_price_kobo);

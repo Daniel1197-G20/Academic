@@ -139,7 +139,7 @@ Deno.serve(async (request) => {
     if (!user.email) return json({ error: 'Your account needs an email address to pay.' }, 400);
 
     const { data: booking, error: bookingError } = await admin.from('tutor_bookings')
-      .select('id, student_id, tutor_id, subject, mode, status, payment_status, payment_reference, scheduled_at, session_price_kobo, currency')
+      .select('id, student_id, tutor_id, subject, mode, status, payment_status, payment_reference, scheduled_at, slot_time, session_price_kobo, currency')
       .eq('id', bookingId).maybeSingle();
     if (bookingError) throw Object.assign(new Error('Unable to load booking.'), { status: 503 });
     if (!booking || booking.student_id !== user.id) return json({ error: 'Booking not found for this account.' }, 404);
@@ -148,7 +148,11 @@ Deno.serve(async (request) => {
     if (booking.status === 'cancelled' || !booking.payment_reference || ['refunded', 'reversed'].includes(booking.payment_status)) {
       return json({ error: 'This booking cannot be paid.' }, 409);
     }
-    if (!booking.scheduled_at || new Date(booking.scheduled_at).getTime() <= Date.now()) {
+    const sessionStart = new Date(booking.scheduled_at || booking.slot_time || '').getTime();
+    if (!Number.isFinite(sessionStart)) {
+      return json({ error: 'This booking has no valid scheduled time and cannot be paid yet.' }, 409);
+    }
+    if (sessionStart <= Date.now()) {
       return json({ error: 'Payment is only available before the scheduled session starts.' }, 409);
     }
     const amount = Number(booking.session_price_kobo);

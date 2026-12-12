@@ -91,6 +91,19 @@ const createBookingImplementation = financialServiceSrc.slice(
 );
 assert.doesNotMatch(createBookingImplementation, /paystackRequest|initializeConfirmedBookingCheckout/,
   'Unpaid booking creation does not start payment checkout');
+const checkoutImplementation = financialServiceSrc.slice(
+  financialServiceSrc.indexOf('export async function initializeConfirmedBookingCheckout('),
+  financialServiceSrc.indexOf('// ── 2. Verify and Confirm Session Payment')
+);
+assert.match(checkoutImplementation, /scheduled_at, slot_time, session_price_kobo/,
+  'Tutor payment checkout loads both canonical and legacy booking schedule fields');
+assert.match(checkoutImplementation, /new Date\(booking\.scheduled_at \|\| booking\.slot_time \|\| ''\)/,
+  'Tutor payment checkout uses the schedule fallback displayed in My Bookings');
+const tutorPaymentsFunction = await readFile(new URL('../supabase/functions/tutor-payments/index.ts', import.meta.url), 'utf8');
+assert.match(tutorPaymentsFunction, /scheduled_at, slot_time, session_price_kobo/,
+  'Supabase payment function loads both canonical and legacy booking schedule fields');
+assert.match(tutorPaymentsFunction, /new Date\(booking\.scheduled_at \|\| booking\.slot_time \|\| ''\)/,
+  'Supabase payment function validates the displayed schedule fallback');
 const lifecycleMigrationSrc = await readFile(new URL('../supabase/migrations/20261212120000_tutor_payment_lifecycle_hardening.sql', import.meta.url), 'utf8');
 assert.match(financialServiceSrc, /select\('id, student_id, tutor_id, subject, slot_time, status, payment_status, payment_reference, session_price_kobo, currency'\)/,
   'Tutor payment verification loads the booking status used by its eligibility check');
@@ -107,4 +120,4 @@ assert.match(lifecycleMigrationSrc, /CREATE OR REPLACE FUNCTION public\.finalize
 assert.match(migrationSrc, /REVOKE SELECT \([\s\S]*?platform_commission[\s\S]*?\) ON TABLE public\.tutor_bookings FROM anon, authenticated;/, 'Criterion 9: Commission columns revoked from anon and authenticated');
 assert.match(migrationSrc, /DROP POLICY IF EXISTS "Students can view own session ledger entries"/, 'Criterion 9: Ledger read policy dropped for students');
 
-console.log('Booking privacy and flow checks passed: 25 assertions.');
+console.log('Booking privacy and flow checks passed: 29 assertions.');
