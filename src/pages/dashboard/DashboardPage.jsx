@@ -238,6 +238,7 @@ export function DashboardPage({
 
   useEffect(() => {
     let isMounted = true;
+    let bookingChannel;
     async function fetchUpcomingBookings() {
       try {
         setSessionsLoading(true);
@@ -248,6 +249,14 @@ export function DashboardPage({
             setSessionsLoading(false);
           }
           return;
+        }
+
+        if (!bookingChannel) {
+          bookingChannel = supabase.channel(`student-bookings-${user.id}`)
+            .on('postgres_changes', {
+              event: '*', schema: 'public', table: 'tutor_bookings', filter: `student_id=eq.${user.id}`
+            }, () => fetchUpcomingBookings())
+            .subscribe();
         }
 
         const { data, error } = await supabase
@@ -323,7 +332,10 @@ export function DashboardPage({
     }
 
     fetchUpcomingBookings();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+      if (bookingChannel) supabase.removeChannel(bookingChannel);
+    };
   }, []);
 
   // Compute enrolled courses from actual study plans or registered semester courses

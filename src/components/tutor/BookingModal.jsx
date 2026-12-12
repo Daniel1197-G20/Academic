@@ -77,11 +77,11 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
       .order('day_of_week')
       .then(({ data, error: queryError }) => {
         if (currentRequest !== requestId.current) return;
-        if (queryError) setAvailabilityError('Weekly hours are temporarily unavailable. You can still request a preferred time for the tutor to confirm.');
+        if (queryError) setAvailabilityError('Weekly hours could not be loaded. Please try again later.');
         else setAvailability(data || []);
       })
       .catch(() => {
-        if (currentRequest === requestId.current) setAvailabilityError('Weekly hours are temporarily unavailable. You can still request a preferred time for the tutor to confirm.');
+        if (currentRequest === requestId.current) setAvailabilityError('Weekly hours could not be loaded. Please try again later.');
       })
       .finally(() => {
         if (currentRequest === requestId.current) setAvailabilityLoading(false);
@@ -96,7 +96,8 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
   }, [availability, slotDate]);
 
   const timeIsAvailable = useMemo(() => {
-    if (!slotDate || !slotTime || availabilityLoading || !availability.length) return true;
+    if (!availability.length) return false;
+    if (!slotDate || !slotTime || availabilityLoading) return true;
     const selected = slotTime.slice(0, 5);
     return rangesForDate.some(range => selected >= timeValue(range.start_time) && selected < timeValue(range.end_time));
   }, [availability.length, availabilityLoading, rangesForDate, slotDate, slotTime]);
@@ -121,6 +122,8 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
     event.preventDefault();
     setError('');
     if (!hasPrice) return setError('This tutor has not listed a session price yet.');
+    if (availabilityError) return setError('Tutor availability could not be loaded. Please try again later.');
+    if (!availability.length) return setError('This tutor has not published weekly availability yet.');
     if (!subject.trim()) return setError('Choose the subject you would like help with.');
     if (!slotDate || !slotTime) return setError('Choose a preferred date and start time.');
     const localStart = new Date(`${slotDate}T${slotTime}:00`);
@@ -149,15 +152,16 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Your booking could not be created. Please try again.');
-      if (result.success !== true || !result.bookingId) throw new Error('The booking was not confirmed by Studora. Please try again.');
-      const amount = Number(result.grossAmountKobo);
+      if (result.success !== true || !result.bookingId || result.booking?.id !== result.bookingId) throw new Error('The booking was not confirmed by Studora. Please try again.');
+      const amount = Number(result.booking.sessionPriceKobo ?? result.grossAmountKobo);
       if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('The tutor’s price could not be confirmed. Please try again.');
 
       const booking = {
         ...result,
+        ...result.booking,
         amountKobo: amount,
-        slotTime: localStart.toISOString(),
-        subject: subject.trim(),
+        slotTime: result.booking.slotTime,
+        subject: result.booking.subject,
         mode,
         tutorName: tutor.fullName,
         tutorId
@@ -205,7 +209,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
           <p className="hidden text-xs text-muted dark:text-white/50 sm:block">No payment is taken when you request a session.</p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button type="button" variant="outline" onClick={handleClose} disabled={loading} className="min-h-12 sm:min-h-11">Cancel</Button>
-            <Button type="submit" form={bookingFormId} variant="academic" loading={loading} disabled={!hasPrice || availabilityLoading} className="min-h-12 min-w-44 px-6 sm:min-h-11">
+            <Button type="submit" form={bookingFormId} variant="academic" loading={loading} disabled={!hasPrice || availabilityLoading || Boolean(availabilityError) || !availability.length} className="min-h-12 min-w-44 px-6 sm:min-h-11">
               {loading ? 'Sending request…' : 'Request Session'}
             </Button>
           </div>
@@ -308,7 +312,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
                   <div><p className="font-semibold">Tutor availability</p><p className="mt-0.5">{availability.map(item => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][Number(item.day_of_week)]} ${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(' · ')}</p>{slotDate && <p className="mt-1">{rangesForDate.length ? `Hours for this day: ${rangesForDate.map(item => `${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(', ')}` : 'This date is outside the tutor’s published hours.'}</p>}</div>
                 </div>
               ) : (
-                <p className="rounded-xl bg-canvas px-3.5 py-3 text-xs leading-relaxed text-muted dark:bg-white/[0.04] dark:text-white/60">No weekly hours are listed. You can request a preferred time and the tutor will confirm it.</p>
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-200/10 dark:bg-amber-300/[0.07] dark:text-amber-100">This tutor has not published weekly availability yet. Booking will be available after they add hours.</p>
               )}
 
               <div>

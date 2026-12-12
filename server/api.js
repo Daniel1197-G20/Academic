@@ -2185,13 +2185,6 @@ export async function handleApiRequest(req, res) {
         return sendJson(res, 400, { error: 'tutorId, subject, and slotTime are required.' });
       }
 
-      try {
-        // Enforce TUTOR_BOOKING entitlement (checks subscription tier)
-        await atomicIncrementUsage(authUser.userId, 'TUTOR_BOOKING');
-      } catch (err) {
-        return sendJson(res, err.statusCode || 403, { error: err.message, code: err.code });
-      }
-
       // Retrieve the Supabase JWT from the Authorization header (needed for RPC)
       const authHeader = req.headers['authorization'] || '';
       const supabaseJwt = authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;

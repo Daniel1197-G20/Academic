@@ -61,6 +61,11 @@ const supabaseAnon = createClient(supabaseUrl, supabaseAnonKey, {
   auth: { autoRefreshToken: false, persistSession: false }
 });
 
+const createStudentClient = (jwt) => createClient(supabaseUrl, supabaseAnonKey, {
+  auth: { autoRefreshToken: false, persistSession: false },
+  global: { headers: { Authorization: `Bearer ${jwt}` } }
+});
+
 // ── Paystack HTTP Helper ──────────────────────────────────────────────────────
 
 async function paystackRequest(endpoint, method = 'GET', data = null) {
@@ -179,15 +184,13 @@ export async function initializeBookingPayment(supabaseJwt, {
   tutorId, subject, slotTime, mode = 'virtual', notes, studentEmail
 }) {
   // Call the Supabase RPC with the student's own JWT — RPC verifies auth.uid() is the student
-  const { data: booking, error } = await supabaseAnon
+  const { data: booking, error } = await createStudentClient(supabaseJwt)
     .rpc('initialize_booking_payment', {
       p_tutor_id:  tutorId,
       p_subject:   subject,
       p_slot_time: slotTime,
       p_mode:      mode,
       p_notes:     notes || null
-    }, {
-      headers: { Authorization: `Bearer ${supabaseJwt}` }
     });
 
   if (error) {
@@ -215,13 +218,13 @@ export async function initializeBookingPayment(supabaseJwt, {
  * remains the source of pricing, commission, booking ID, and authorization. */
 export async function createTutorBooking(supabaseJwt, params) {
   const { tutorId, subject, slotTime, mode = 'virtual', notes } = params;
-  const { data: booking, error } = await supabaseAnon.rpc('initialize_booking_payment', {
+  const { data: booking, error } = await createStudentClient(supabaseJwt).rpc('initialize_booking_payment', {
     p_tutor_id: tutorId,
     p_subject: subject,
     p_slot_time: slotTime,
     p_mode: mode,
     p_notes: notes || null
-  }, { headers: { Authorization: `Bearer ${supabaseJwt}` } });
+  });
 
   if (error) {
     const err = new Error(error.message || 'Failed to create booking');
@@ -234,7 +237,21 @@ export async function createTutorBooking(supabaseJwt, params) {
   return {
     success: true,
     bookingId: booking.booking_id,
-    status: 'pending',
+    booking: {
+      id: booking.booking_id,
+      studentId: booking.student_id,
+      tutorId: booking.tutor_id,
+      subject: booking.subject,
+      slotTime: booking.slot_time,
+      status: booking.status,
+      mode: booking.mode,
+      notes: booking.notes,
+      createdAt: booking.created_at,
+      updatedAt: booking.updated_at,
+      sessionPriceKobo: Number(booking.gross_amount_kobo),
+      currency: booking.currency || 'NGN'
+    },
+    status: booking.status,
     paymentStatus: 'pending',
     grossAmountKobo: Number(booking.gross_amount_kobo),
     currency: booking.currency || 'NGN'

@@ -34,10 +34,7 @@ import {
 import { Button, Badge, Avatar, PageHeader, EmptyState, TutorCardSkeleton } from '../../components/ui';
 import { useTutorMarketplace } from '../../hooks/useTutorMarketplace';
 import { useDebounce } from '../../hooks/useDebounce';
-import { FeatureGate } from '../../components/billing/FeatureGate';
 import { BookingModal } from '../../components/tutor/BookingModal';
-import { api } from '../../services/api/client';
-import { MessageSquare } from 'lucide-react';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

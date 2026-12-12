@@ -47,13 +47,16 @@ import {
   XCircle,
   ChevronRight,
   PhoneCall,
-  UserCheck
+  UserCheck,
+  Plus,
+  Trash2
 } from 'lucide-react';
 import { Button, Badge, Avatar } from '../../components/ui';
 import { supabase } from '../../lib/supabase/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { EarningsSection } from './EarningsSection';
 import { PayoutSetupSection } from './PayoutSetupSection';
+import { validateAvailabilityRange } from '../../lib/tutor/availability';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -90,6 +93,9 @@ function SectionHeader({ title, subtitle, action }) {
   );
 }
 
+const AVAILABILITY_CONTROL = 'min-h-11 w-full rounded-xl border border-border bg-white px-3 py-2 text-sm text-ink outline-none focus:border-academic focus:ring-2 focus:ring-academic/15 dark:border-white/10 dark:bg-navy-900 dark:text-white';
+const WEEK_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
@@ -100,6 +106,15 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const [reviews, setReviews] = useState([]);
   const [reviewerProfiles, setReviewerProfiles] = useState({});
   const [sessions, setSessions] = useState([]);
+  const [availability, setAvailability] = useState([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [availabilityFormError, setAvailabilityFormError] = useState('');
+  const [availabilityDay, setAvailabilityDay] = useState('1');
+  const [availabilityStart, setAvailabilityStart] = useState('16:00');
+  const [availabilityEnd, setAvailabilityEnd] = useState('18:00');
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+  const [savingAvailabilityId, setSavingAvailabilityId] = useState(null);
   const [bookingFilter, setBookingFilter] = useState('all'); // 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled'
   const [respondingBookingId, setRespondingBookingId] = useState(null);
 
@@ -107,6 +122,98 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const [error, setError] = useState(null);
 
   const tutorId = userProfile?.id;
+
+  const fetchAvailability = useCallback(async () => {
+    if (!tutorId) return;
+    setAvailabilityLoading(true);
+    try {
+      const { data, error: queryError } = await supabase.from('tutor_availability')
+        .select('id, day_of_week, start_time, end_time, is_active')
+        .eq('tutor_id', tutorId)
+        .order('day_of_week')
+        .order('start_time');
+      if (queryError) throw queryError;
+      setAvailability(data || []);
+      setAvailabilityError('');
+    } catch (err) {
+      setAvailabilityError(err.message || 'Could not load your availability.');
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  }, [tutorId]);
+
+  useEffect(() => { fetchAvailability(); }, [fetchAvailability]);
+
+  const handleAddAvailability = async (event) => {
+    event.preventDefault();
+    if (availabilityLoading || availabilityError) return;
+    const day = Number(availabilityDay);
+    const validationError = validateAvailabilityRange(availability, day, availabilityStart, availabilityEnd);
+    if (validationError) {
+      setAvailabilityFormError(validationError);
+      return;
+    }
+    setAvailabilitySaving(true);
+    setAvailabilityFormError('');
+    try {
+      const { data, error: insertError } = await supabase.from('tutor_availability').insert({
+        id: crypto.randomUUID(),
+        tutor_id: tutorId,
+        day_of_week: day,
+        start_time: availabilityStart,
+        end_time: availabilityEnd,
+        is_active: true
+      }).select('id, day_of_week, start_time, end_time, is_active').single();
+      if (insertError) throw insertError;
+      setAvailability((rows) => [...rows, data].sort((a, b) => a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time)));
+      setAvailabilityFormError('');
+      showToast?.({ type: 'success', title: 'Availability added', message: 'Students can now request sessions during these hours.' });
+    } catch (err) {
+      setAvailabilityFormError(err.message || 'Could not save this availability.');
+    } finally {
+      setAvailabilitySaving(false);
+    }
+  };
+
+  const handleAvailabilityActive = async (row) => {
+    setSavingAvailabilityId(row.id);
+    try {
+      const { data, error: updateError } = await supabase.from('tutor_availability')
+        .update({ is_active: !row.is_active })
+        .eq('id', row.id)
+        .eq('tutor_id', tutorId)
+        .select('id')
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!data) throw new Error('Availability entry not found. Refresh and try again.');
+      setAvailability((rows) => rows.map((item) => item.id === row.id ? { ...item, is_active: !row.is_active } : item));
+      setAvailabilityFormError('');
+    } catch (err) {
+      setAvailabilityFormError(err.message || 'Could not update this availability.');
+    } finally {
+      setSavingAvailabilityId(null);
+    }
+  };
+
+  const handleRemoveAvailability = async (row) => {
+    setSavingAvailabilityId(row.id);
+    try {
+      const { data, error: deleteError } = await supabase.from('tutor_availability')
+        .delete()
+        .eq('id', row.id)
+        .eq('tutor_id', tutorId)
+        .select('id')
+        .maybeSingle();
+      if (deleteError) throw deleteError;
+      if (!data) throw new Error('Availability entry not found. Refresh and try again.');
+      setAvailability((rows) => rows.filter((item) => item.id !== row.id));
+      setAvailabilityFormError('');
+    } catch (err) {
+      setAvailabilityFormError(err.message || 'Could not remove this availability.');
+    } finally {
+      setSavingAvailabilityId(null);
+    }
+  };
 
   const fetchTutorData = useCallback(async () => {
     if (!tutorId) return;
@@ -238,8 +345,17 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       fetchTutorData();
     });
 
-    return () => unsub();
-  }, [fetchTutorData]);
+    const bookingChannel = supabase.channel(`tutor-bookings-${tutorId}`)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'tutor_bookings', filter: `tutor_id=eq.${tutorId}`
+      }, () => fetchTutorData())
+      .subscribe();
+
+    return () => {
+      unsub();
+      supabase.removeChannel(bookingChannel);
+    };
+  }, [fetchTutorData, tutorId]);
 
   // Handle Accept / Reject booking
   const handleBookingResponse = async (bookingId, action) => {
@@ -465,6 +581,63 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
           />
         </div>
       </div>
+
+      {/* ── Tutor weekly availability ── */}
+      <section className="rounded-card border border-border bg-white p-5 shadow-tactile-surface dark:border-gray-800 dark:bg-navy-800 sm:p-6">
+        <SectionHeader
+          title="Weekly Availability"
+          subtitle="Set the days and times students can request. Times are in West Africa Time (WAT)."
+        />
+        {availabilityError && <div role="alert" className="mb-4 flex flex-col gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger dark:border-danger-500/25 dark:bg-danger-500/10 dark:text-red-200 sm:flex-row sm:items-center sm:justify-between"><span>{availabilityError}</span><Button type="button" variant="secondary" size="sm" disabled={availabilityLoading} onClick={fetchAvailability}>Retry</Button></div>}
+        {availabilityFormError && <p role="alert" className="mb-4 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger dark:border-danger-500/25 dark:bg-danger-500/10 dark:text-red-200">{availabilityFormError}</p>}
+        <form onSubmit={handleAddAvailability} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_auto]">
+          <label className="block text-xs font-semibold text-ink dark:text-white">
+            Day
+            <select value={availabilityDay} onChange={(event) => setAvailabilityDay(event.target.value)} className={`${AVAILABILITY_CONTROL} mt-1.5`}>
+              {WEEK_DAYS.map((day, index) => <option key={day} value={index}>{day}</option>)}
+            </select>
+          </label>
+          <label className="block text-xs font-semibold text-ink dark:text-white">
+            Start time
+            <input type="time" required value={availabilityStart} onChange={(event) => setAvailabilityStart(event.target.value)} className={`${AVAILABILITY_CONTROL} mt-1.5`} />
+          </label>
+          <label className="block text-xs font-semibold text-ink dark:text-white">
+            End time
+            <input type="time" required value={availabilityEnd} onChange={(event) => setAvailabilityEnd(event.target.value)} className={`${AVAILABILITY_CONTROL} mt-1.5`} />
+          </label>
+          <Button type="submit" variant="academic" loading={availabilitySaving} disabled={availabilitySaving || availabilityLoading || Boolean(availabilityError) || !tutorId} icon={Plus} className="min-h-11 justify-center">
+            Add hours
+          </Button>
+        </form>
+
+        {availabilityLoading ? (
+          <p role="status" className="mt-5 flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading your hours…</p>
+        ) : availability.length === 0 ? (
+          <p className="mt-5 rounded-xl bg-canvas px-4 py-3 text-sm text-muted dark:bg-white/[0.04] dark:text-white/60">No hours published yet. Add a day and time range so students can book you.</p>
+        ) : (
+          <ul className="mt-5 divide-y divide-border rounded-xl border border-border dark:divide-white/10 dark:border-white/10">
+            {availability.map((row) => (
+              <li key={row.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-3">
+                  <span className={`h-2.5 w-2.5 rounded-full ${row.is_active ? 'bg-emerald-500' : 'bg-gray-400'}`} aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-ink dark:text-white">{WEEK_DAYS[Number(row.day_of_week)]}</p>
+                    <p className="text-xs text-muted dark:text-gray-400">{String(row.start_time).slice(0, 5)}–{String(row.end_time).slice(0, 5)} · {row.is_active ? 'Published' : 'Paused'}</p>
+                  </div>
+                </div>
+                <div className="flex gap-2 sm:justify-end">
+                  <Button type="button" variant="secondary" size="sm" disabled={savingAvailabilityId === row.id} onClick={() => handleAvailabilityActive(row)}>
+                    {row.is_active ? 'Pause' : 'Publish'}
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" disabled={savingAvailabilityId === row.id} icon={Trash2} onClick={() => handleRemoveAvailability(row)}>
+                    Remove
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {/* ── 6. Booking Management ── */}
       <div>
