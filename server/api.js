@@ -393,9 +393,6 @@ export async function parseJsonBody(req, maxBytes = 1024 * 1024) {
   });
 }
 
-// Helper for sending JSON response
-export function sendJson(res, statusCode, data) {
-  res.writeHead(statusCode, {
 async function parseProfileAvatar(req) {
   if (!/^multipart\/form-data\s*;/i.test(req.headers['content-type'] || '')) {
     const error = new Error('A multipart image upload is required.');
@@ -447,6 +444,9 @@ async function parseProfileAvatar(req) {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+// Helper for sending JSON response
+export function sendJson(res, statusCode, data) {
+  res.writeHead(statusCode, {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization'
   });
   res.end(JSON.stringify(data));
@@ -772,9 +772,6 @@ export async function handleApiRequest(req, res) {
       return sendJson(res, 200, { records: resRecords.rows });
     }
 
-    // --- 2. STUDENT PROFILE ---
-    if (pathname === '/api/profile' && method === 'PUT') {
-      const authUser = await getAuthenticatedUser(req);
     if (pathname === '/api/profile/avatar' && method === 'POST') {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
@@ -853,6 +850,9 @@ export async function handleApiRequest(req, res) {
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
 
       const updates = await parseJsonBody(req);
+    // --- 2. STUDENT PROFILE ---
+    if (pathname === '/api/profile' && method === 'PUT') {
+      const authUser = await getAuthenticatedUser(req);
       await db.query(`
         UPDATE profiles SET
           full_name = COALESCE($1, full_name),
