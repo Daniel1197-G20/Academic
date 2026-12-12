@@ -91,7 +91,20 @@ Deno.serve(async (request) => {
       isPrivateFile: false,
     });
   } catch (error) {
-    console.error('ImageKit profile image upload failed:', error instanceof Error ? error.name : 'ImageKitError');
+    const imageKitError = error as {
+      name?: string;
+      status?: number;
+      statusCode?: number;
+      code?: string;
+      error?: { code?: string; type?: string };
+      headers?: Headers;
+    };
+    console.error('ImageKit profile image upload failed:', {
+      name: imageKitError.name || 'ImageKitError',
+      status: imageKitError.status || imageKitError.statusCode || null,
+      code: imageKitError.error?.type || imageKitError.error?.code || imageKitError.code || null,
+      requestId: imageKitError.headers?.get('x-ik-requestid') || null,
+    });
     return json({ error: 'The profile picture could not be uploaded. Please try again.' }, 502);
   }
   if (!uploaded?.fileId || !uploaded?.url) {
