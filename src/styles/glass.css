@@ -458,8 +458,18 @@
   color: #176b4d;
 }
 
+.studora-mobile-nav-link.is-nexa .studora-mobile-nav-icon,
+.studora-mobile-nav-link.is-nexa .studora-mobile-nav-label {
+  color: #176b4d;
+}
+
 .dark .studora-mobile-nav-link.is-active {
   color: #b5e4c6;
+}
+
+.dark .studora-mobile-nav-link.is-nexa .studora-mobile-nav-icon,
+.dark .studora-mobile-nav-link.is-nexa .studora-mobile-nav-label {
+  color: #b8e5c8;
 }
 
 .studora-mobile-nav-link:focus-visible {

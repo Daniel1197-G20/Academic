@@ -1,8 +1,8 @@
 import React from 'react';
 import { getBottomNavItems } from './bottomNavModel';
 
-export function BottomNav({ activeTab, onSelectTab, isTutor = false, unreadMessages = 0 }) {
-  const items = getBottomNavItems({ isTutor, unreadMessages });
+export function BottomNav({ activeTab, onSelectTab, unreadMessages = 0 }) {
+  const items = getBottomNavItems({ unreadMessages });
 
   return (
     <nav aria-label="Primary mobile navigation" className="studora-mobile-nav-shell xl:hidden">
@@ -22,7 +22,7 @@ export function BottomNav({ activeTab, onSelectTab, isTutor = false, unreadMessa
               aria-label={accessibleName}
               aria-current={active ? 'page' : undefined}
               title={item.label}
-              className={`studora-mobile-nav-link ${item.primary ? 'is-home' : ''} ${active ? 'is-active' : ''}`}
+              className={`studora-mobile-nav-link ${item.primary ? 'is-home' : ''} ${item.accent ? 'is-nexa' : ''} ${active ? 'is-active' : ''}`}
             >
               <span className="studora-mobile-nav-icon-wrap">
                 <Icon aria-hidden="true" className="studora-mobile-nav-icon" strokeWidth={item.primary ? 2.1 : 1.9} />

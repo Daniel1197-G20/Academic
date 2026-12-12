@@ -4,16 +4,21 @@ import { getBottomNavItems } from './bottomNavModel.js';
 
 test('student navigation keeps five useful destinations in the requested positions', () => {
   const items = getBottomNavItems({ isTutor: false });
-  assert.deepEqual(items.map(({ label }) => label), ['Find Tutor', 'Study', 'Home', 'Learn', 'Chat']);
+  assert.deepEqual(items.map(({ label }) => label), ['Find Tutor', 'Study', 'Home', 'NEXA', 'Chat']);
   assert.deepEqual(items.map(({ id }) => id), ['tutors', 'study', 'dashboard', 'learning', 'messages']);
   assert.equal(items.some(({ id }) => id === 'profile' || id === 'calls' || id === 'tutor-dashboard'), false);
+  assert.equal(items[0].isActive('tutors'), true);
+  assert.equal(items[1].isActive('study'), true);
+  assert.equal(items[2].isActive('dashboard'), true);
+  assert.equal(items[3].isActive('learning'), true);
+  assert.equal(items[3].isActive('ai'), true);
+  assert.equal(items[4].isActive('messages'), true);
 });
 
-test('approved tutor navigation uses the existing tutor dashboard route', () => {
+test('tutor navigation keeps the same five required destinations', () => {
   const items = getBottomNavItems({ isTutor: true });
-  assert.deepEqual(items.map(({ label }) => label), ['Find Tutor', 'Study', 'Home', 'Tutor', 'Chat']);
-  assert.equal(items[3].id, 'tutor-dashboard');
-  assert.equal(items[3].isActive('tutor-dashboard'), true);
+  assert.deepEqual(items.map(({ label }) => label), ['Find Tutor', 'Study', 'Home', 'NEXA', 'Chat']);
+  assert.equal(items[3].id, 'learning');
   assert.equal(items[4].id, 'messages');
 });
 
