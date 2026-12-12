@@ -44,7 +44,7 @@ const PAYSTACK_WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET || null;
 // ── Supabase Service-Role Client (server-only) ────────────────────────────────
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'http://127.0.0.1:54321';
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || null;
+const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || null;
 
 // Service-role client for RPC calls that bypass RLS (confirm_session_payment, execute payout, etc.)
 // If no service key available in test mode, we degrade gracefully.
