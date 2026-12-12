@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  base: process.env.VITE_ADMIN_BASE_PATH || '/',
   server: {
     port: 3001,
     host: true,
@@ -14,6 +15,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: process.env.VITE_ADMIN_OUT_DIR || 'dist',
+    emptyOutDir: !process.env.VITE_ADMIN_OUT_DIR,
   },
 });

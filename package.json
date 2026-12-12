@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && VITE_ADMIN_BASE_PATH=/admin/ VITE_ADMIN_OUT_DIR=../dist/admin npm run admin:build",
     "preview": "vite preview",
     "admin:dev": "npm run --prefix admin dev",
     "admin:build": "npm run --prefix admin build"

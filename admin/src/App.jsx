@@ -18,7 +18,7 @@ import { AuditLogsPage } from './pages/AuditLogsPage';
 export default function App() {
   return (
     <AdminAuthProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<LoginPage />} />
