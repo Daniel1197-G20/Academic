@@ -53,7 +53,7 @@ export function Sidebar({
     { id: 'test-prep', label: 'Assessments', icon: FileCheck2, activeFor: ['test-prep', 'prep'] },
     { id: 'messages', label: 'Messages', icon: MessageSquare, activeFor: ['messages', 'community'], badge: unreadMessages > 0 ? unreadMessages : null },
     { id: 'calls', label: 'Calls', icon: PhoneCall, activeFor: ['calls'] },
-    { id: 'dashboard', label: 'My Bookings', icon: CalendarCheck, activeFor: [] },
+    ...(!isTutor ? [{ id: 'my-bookings', label: 'My Bookings', icon: CalendarCheck, activeFor: ['my-bookings'] }] : []),
     { id: 'ai', label: 'Resources', icon: LibraryBig, activeFor: [] },
     { id: 'cgpa', label: 'Progress', icon: TrendingUp, activeFor: [] },
     { id: 'settings/subscription', label: 'Settings', icon: Settings, activeFor: ['settings/subscription', 'settings', 'settings-subscription'] },

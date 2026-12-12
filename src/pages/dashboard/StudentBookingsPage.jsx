@@ -1,0 +1,140 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Calendar, Clock, Video, Monitor, XCircle } from 'lucide-react';
+import { supabase } from '../../lib/supabase/client';
+
+const statusText = {
+  pending: 'Waiting for tutor approval',
+  confirmed: 'Confirmed',
+  cancelled: 'Cancelled',
+  completed: 'Completed',
+};
+
+function countdown(date, now) {
+  const distance = new Date(date).getTime() - now;
+  if (!Number.isFinite(distance) || distance <= 0) return null;
+  const days = Math.floor(distance / 86_400_000);
+  const hours = Math.floor((distance % 86_400_000) / 3_600_000);
+  const minutes = Math.floor((distance % 3_600_000) / 60_000);
+  return days ? `In ${days}d ${hours}h` : hours ? `In ${hours}h ${minutes}m` : `In ${Math.max(1, minutes)}m`;
+}
+
+export function StudentBookingsPage({ onNavigate, showToast }) {
+  const [bookings, setBookings] = useState([]);
+  const [tutors, setTutors] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [cancellingId, setCancellingId] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    let channel;
+
+    async function loadBookings(showLoading = false) {
+      if (showLoading && mounted) setLoading(true);
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error('Sign in to view your bookings.');
+        if (!channel) {
+          channel = supabase.channel(`student-booking-status-${user.id}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'tutor_bookings', filter: `student_id=eq.${user.id}` }, () => loadBookings())
+            .subscribe();
+        }
+
+        let { data, error: queryError } = await supabase.from('tutor_bookings')
+          .select('id, subject, slot_time, scheduled_at, status, payment_status, mode, tutor_id, session_price_kobo, currency, created_at')
+          .eq('student_id', user.id).order('created_at', { ascending: false }).limit(50);
+        if (queryError) {
+          const fallback = await supabase.from('tutor_bookings')
+            .select('id, subject, slot_time, status, payment_status, mode, tutor_id, session_price_kobo, currency, created_at')
+            .eq('student_id', user.id).order('created_at', { ascending: false }).limit(50);
+          data = fallback.data;
+          queryError = fallback.error;
+        }
+        if (queryError) throw queryError;
+
+        const ids = [...new Set((data || []).map((booking) => booking.tutor_id).filter(Boolean))];
+        let tutorMap = {};
+        if (ids.length) {
+          const { data: rows, error: profileError } = await supabase.from('profiles')
+            .select('id, full_name, avatar_url').in('id', ids);
+          if (profileError) throw profileError;
+          tutorMap = Object.fromEntries((rows || []).map((row) => [row.id, row]));
+        }
+        if (mounted) {
+          setBookings(data || []);
+          setTutors(tutorMap);
+          setError('');
+        }
+      } catch (err) {
+        if (mounted && showLoading) setError(err.message || 'Could not load your bookings.');
+      } finally {
+        if (mounted && showLoading) setLoading(false);
+      }
+    }
+
+    loadBookings(true);
+    const clock = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => {
+      mounted = false;
+      window.clearInterval(clock);
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const cancelBooking = async (booking) => {
+    if (!window.confirm('Cancel this tutor booking? The tutor will be notified.')) return;
+    setCancellingId(booking.id);
+    try {
+      const { error: cancelError } = await supabase.rpc('student_cancel_tutor_booking', { p_booking_id: booking.id });
+      if (cancelError) throw cancelError;
+      setBookings((current) => current.map((item) => item.id === booking.id ? { ...item, status: 'cancelled' } : item));
+      showToast?.({ type: 'success', title: 'Booking cancelled', message: 'The tutor has been notified.' });
+    } catch (err) {
+      showToast?.({ type: 'error', title: 'Could not cancel booking', message: err.message });
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  return (
+    <main className="mx-auto w-full max-w-5xl space-y-6 pb-16">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5 dark:border-white/10">
+        <div>
+          <button type="button" onClick={() => onNavigate('dashboard')} className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-ink/5 dark:hover:bg-white/5"><ArrowLeft className="h-4 w-4" />Dashboard</button>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-academic dark:text-[#9FD0B5]">Tutor sessions</p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink dark:text-white">My Bookings</h1>
+          <p className="mt-1 text-sm text-muted dark:text-white/60">Check tutor responses, session times, and countdowns.</p>
+        </div>
+        <button type="button" onClick={() => onNavigate('tutors')} className="min-h-11 rounded-xl bg-academic px-4 text-sm font-bold text-white hover:bg-academic-700">Find a tutor</button>
+      </header>
+
+      {loading ? <div className="rounded-2xl border border-border p-8 text-center text-sm text-muted dark:border-white/10">Loading your bookings…</div>
+        : error ? <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">{error}</div>
+          : bookings.length === 0 ? <div className="rounded-2xl border border-dashed border-border p-10 text-center dark:border-white/15"><Calendar className="mx-auto h-8 w-8 text-academic" /><p className="mt-3 font-semibold text-ink dark:text-white">No tutor bookings yet</p><p className="mt-1 text-sm text-muted">Your booking requests and confirmed sessions will appear here.</p></div>
+            : <div className="space-y-3">{bookings.map((booking) => {
+              const sessionAt = booking.scheduled_at || booking.slot_time;
+              const time = new Date(sessionAt);
+              const isFuture = Number.isFinite(time.getTime()) && time.getTime() > now;
+              const isCancellable = ['pending', 'confirmed'].includes(booking.status) && booking.payment_status !== 'paid' && isFuture;
+              const VenueIcon = booking.mode === 'physical' ? Monitor : Video;
+              const price = Number.isFinite(Number(booking.session_price_kobo)) ? `₦${(Number(booking.session_price_kobo) / 100).toLocaleString()}` : null;
+              return <article key={booking.id} className="rounded-2xl border border-border bg-white/70 p-4 shadow-sm dark:border-white/10 dark:bg-white/5 sm:p-5">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-academic-100 text-academic dark:bg-white/10 dark:text-[#B9E4CB]"><VenueIcon className="h-5 w-5" /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold text-ink dark:text-white">{booking.subject || 'Tutoring'} session</h2><span className="rounded-full bg-academic/10 px-2.5 py-1 text-[11px] font-bold text-academic dark:text-[#9FD0B5]">{statusText[booking.status] || booking.status}</span></div>
+                    <p className="mt-1 text-sm text-muted dark:text-white/60">Tutor: {tutors[booking.tutor_id]?.full_name || 'Tutor'}</p>
+                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted dark:text-white/60">
+                      <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{Number.isFinite(time.getTime()) ? time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : booking.slot_time}</span>
+                      {isFuture && <span className="inline-flex items-center gap-1.5 font-semibold text-academic dark:text-[#9FD0B5]"><Clock className="h-3.5 w-3.5" />{countdown(sessionAt, now)}</span>}
+                      {price && <span>{price} / session</span>}
+                    </div>
+                  </div>
+                  {isCancellable && <button type="button" disabled={cancellingId === booking.id} onClick={() => cancelBooking(booking)} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"><XCircle className="h-4 w-4" />{cancellingId === booking.id ? 'Cancelling…' : 'Cancel booking'}</button>}
+                </div>
+              </article>;
+            })}</div>}
+    </main>
+  );
+}

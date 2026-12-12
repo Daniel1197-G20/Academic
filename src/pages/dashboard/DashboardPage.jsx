@@ -587,7 +587,7 @@ export function DashboardPage({
         <article className="glass-panel rounded-2xl p-4 sm:p-5 xl:col-span-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-academic dark:text-[#9FD0B5]">On your calendar</p><h2 className="mt-1 font-serif text-xl font-semibold text-ink dark:text-white">Upcoming activities</h2></div>
-            <button type="button" onClick={() => onNavigateTab('tutors')} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-bold text-academic hover:bg-academic-50 dark:text-[#9FD0B5] dark:hover:bg-white/5">Bookings <ArrowRight className="h-3.5 w-3.5" /></button>
+            <button type="button" onClick={() => onNavigateTab('my-bookings')} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-bold text-academic hover:bg-academic-50 dark:text-[#9FD0B5] dark:hover:bg-white/5">All bookings <ArrowRight className="h-3.5 w-3.5" /></button>
           </div>
           {sessionsLoading ? (
             <div className="space-y-3" aria-label="Loading upcoming activities"><div className="h-14 animate-pulse rounded-xl bg-ink/5 dark:bg-white/5" /><div className="h-14 animate-pulse rounded-xl bg-ink/5 dark:bg-white/5" /></div>
@@ -619,7 +619,7 @@ export function DashboardPage({
                       <CreditCard className="h-3.5 w-3.5" />{checkoutBookingId === session.id ? 'Loading…' : 'Pay now'}
                     </button>
                   ) : (
-                    <button type="button" onClick={() => onNavigateTab('messages')} className="min-h-10 shrink-0 rounded-lg px-2.5 text-[11px] font-bold text-academic hover:bg-academic-50 dark:text-[#9FD0B5] dark:hover:bg-white/10">Details</button>
+                    <button type="button" onClick={() => onNavigateTab('my-bookings')} className="min-h-10 shrink-0 rounded-lg px-2.5 text-[11px] font-bold text-academic hover:bg-academic-50 dark:text-[#9FD0B5] dark:hover:bg-white/10">Details</button>
                   )}
                   {canCancel && <button type="button" disabled={cancellingBookingId === session.id} onClick={() => handleBookingCancellation(session)} className="min-h-10 shrink-0 rounded-lg px-2.5 text-[11px] font-bold text-danger hover:bg-danger/10 disabled:opacity-50">{cancellingBookingId === session.id ? 'Cancelling…' : 'Cancel'}</button>}
                 </div>;

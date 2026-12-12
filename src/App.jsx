@@ -35,6 +35,7 @@ import { unlockSoundAudio } from './lib/notifications/soundService';
 // Lazy-loaded routes & heavy pages to code-split bundles
 const AuthPage = React.lazy(() => import('./pages/auth/AuthPage').then(m => ({ default: m.AuthPage })));
 const DashboardPage = React.lazy(() => import('./pages/dashboard/DashboardPage').then(m => ({ default: m.DashboardPage })));
+const StudentBookingsPage = React.lazy(() => import('./pages/dashboard/StudentBookingsPage').then(m => ({ default: m.StudentBookingsPage })));
 const MyCoursesPage = React.lazy(() => import('./pages/courses/MyCoursesPage').then(m => ({ default: m.MyCoursesPage })));
 const CgpaPage = React.lazy(() => import('./pages/cgpa/CgpaPage').then(m => ({ default: m.CgpaPage })));
 const StudyPlannerPage = React.lazy(() => import('./pages/study/StudyPlannerPage').then(m => ({ default: m.StudyPlannerPage })));
@@ -82,6 +83,7 @@ const AUTH_ROUTES = new Set([
 
 const PROTECTED_ROUTES = new Set([
   'dashboard',
+  'my-bookings',
   'overview',
   'cgpa',
   'study',
@@ -108,6 +110,7 @@ export function normalizeRoute(path) {
   const clean = (path || '').replace(/^\/+|\/+$/g, '').trim();
   if (!clean || clean === 'landing') return 'landing';
   if (clean === 'dashboard' || clean === 'overview') return 'dashboard';
+  if (clean === 'my-bookings' || clean === 'bookings') return 'my-bookings';
   if (clean === 'test-prep' || clean === 'prep' || clean === 'test' || clean === 'tests' || clean === 'assessment' || clean === 'assessments') return 'test-prep';
   if (clean === 'messages' || clean === 'community') return 'messages';
   if (clean === 'calls') return 'calls';
@@ -789,6 +792,7 @@ function AppContent() {
   // --- Logged-In Views ---
   const tabTitles = {
     dashboard: 'Overview',
+    'my-bookings': 'My Bookings',
     overview: 'Overview',
     cgpa: 'CGPA & Academic Records',
     study: 'Study Planner',
@@ -901,6 +905,10 @@ function AppContent() {
                     onToggleTopic={handleToggleTopic}
                     showToast={addToast}
                   />
+                )}
+
+                {activeTab === 'my-bookings' && (
+                  <StudentBookingsPage onNavigate={navigateRoute} showToast={addToast} />
                 )}
 
                 {activeTab === 'landing' && (
