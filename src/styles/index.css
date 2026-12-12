@@ -147,10 +147,10 @@
   background-image: radial-gradient(ellipse at 82% 4%, rgba(33, 134, 95, 0.12), transparent 38%), linear-gradient(155deg, #0B1D16 0%, #071510 55%, #071510 100%);
 }
 
-.dark .campus-background-photo { filter: saturate(0.62) brightness(0.54); }
+.dark .campus-background-photo { filter: saturate(0.46) brightness(0.4) contrast(0.94); }
 
-.dark .campus-background-wash {
-  background-image: linear-gradient(to bottom, rgba(7, 21, 16, 0.38), rgba(7, 21, 16, 0.72) 55%, #071510 100%);
+.dark .campus-background-wash.campus-background-wash {
+  background-image: linear-gradient(to bottom, rgba(7, 21, 16, 0.58), rgba(7, 21, 16, 0.82) 48%, #071510 100%);
 }
 
 @layer components {
@@ -740,6 +740,19 @@
   .streak-breathing {
     animation: none !important;
   }
+}
+
+@keyframes modalPanelIn {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(.99); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.modal-panel-enter { animation: modalPanelIn 220ms cubic-bezier(.16, 1, .3, 1) both; }
+.modal-panel-closing { opacity: 0; transform: translate3d(0, 12px, 0) scale(.99); transition: opacity 180ms ease-in, transform 180ms ease-in; }
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-panel-enter { animation: none; }
+  .modal-panel-closing { transition: none; }
 }
 
 /* Hide scrollbar utility */

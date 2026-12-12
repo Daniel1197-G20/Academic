@@ -43,7 +43,7 @@ export function UpgradePrompt({
   const targetPlanPrice = meta?.price || (targetPlanName === 'Pro' ? '₦5,000/mo' : targetPlanName === 'Premium' ? '₦10,000/mo' : '₦2,500/mo');
 
   return (
-    <div className={`bg-white border border-border rounded-card p-6 sm:p-8 shadow-tactile-raised text-center max-w-lg mx-auto ${className}`}>
+    <div className={`bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 sm:p-8 shadow-tactile-raised dark:shadow-none text-center max-w-lg mx-auto ${className}`}>
       {/* Tactile Lock Pill */}
       <div className="w-12 h-12 rounded-xl bg-academic-50 border border-academic-200 text-academic flex items-center justify-center mx-auto mb-4 shadow-tactile-surface">
         <Lock className="w-5 h-5 text-academic" />

@@ -2,16 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, AlertCircle, Clock, ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, LoadingSpinner, Badge } from '../../components/ui';
 import { useBilling } from '../../context/BillingContext';
+import { supabase } from '../../lib/supabase/client';
 
 export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, showToast }) {
   const { confirmPayment } = useBilling();
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  const [isTutorPayment, setIsTutorPayment] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const reference = params.get('reference') || params.get('trxref');
+    const tutorPayment = params.get('type') === 'tutor_session';
+    setIsTutorPayment(tutorPayment);
 
     if (!reference) {
       setError('No transaction reference found in payment callback URL.');
@@ -22,7 +26,21 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, sh
     let isMounted = true;
     async function verify() {
       try {
-        const data = await confirmPayment(reference);
+        let data;
+        if (tutorPayment) {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!session?.access_token) throw new Error('Sign in with the booking account to confirm this payment.');
+          const response = await fetch('/api/tutors/booking/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+            body: JSON.stringify({ reference })
+          });
+          const payload = await response.json();
+          if (!response.ok || payload.status !== 'paid') throw new Error(payload.error || 'Payment is still being confirmed.');
+          data = { verified: true, reference, bookingId: payload.bookingId };
+        } else {
+          data = await confirmPayment(reference);
+        }
         if (isMounted) {
           setResult(data);
           setLoading(false);
@@ -45,9 +63,9 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, sh
         {loading && (
           <div className="space-y-4 py-4">
             <LoadingSpinner size="lg" />
-            <h2 className="text-lg font-bold text-ink">Confirming your subscription...</h2>
+            <h2 className="text-lg font-bold text-ink">{isTutorPayment ? 'Confirming your session payment…' : 'Confirming your subscription...'}</h2>
             <p className="text-xs sm:text-sm text-muted leading-relaxed">
-              We are verifying your transaction with Paystack and activating your academic feature entitlements.
+              {isTutorPayment ? 'We are verifying the transaction with Paystack and updating your booking.' : 'We are verifying your transaction with Paystack and activating your academic feature entitlements.'}
             </p>
           </div>
         )}
@@ -61,10 +79,10 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, sh
             <div>
               <Badge variant="academic" size="sm">Payment Verified</Badge>
               <h2 className="text-xl font-bold text-ink mt-2">
-                Your {result.planName || 'Premium'} plan is active!
+                {isTutorPayment ? 'Your tutoring session is paid.' : `Your ${result.planName || 'Premium'} plan is active!`}
               </h2>
               <p className="text-xs sm:text-sm text-muted mt-1 leading-relaxed">
-                All feature entitlements and usage limits have been applied to your student workspace.
+                {isTutorPayment ? 'Your booking is ready for the scheduled session.' : 'All feature entitlements and usage limits have been applied to your student workspace.'}
               </p>
             </div>
 
@@ -95,13 +113,13 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, sh
             <div>
               <Badge variant="danger" size="sm">Verification Pending</Badge>
               <h2 className="text-xl font-bold text-ink mt-2">
-                Subscription Status Notice
+              {isTutorPayment ? 'Session payment is not confirmed yet' : 'Subscription Status Notice'}
               </h2>
               <p className="text-xs sm:text-sm text-muted mt-2 leading-relaxed">
                 {error}
               </p>
               <p className="text-[11px] text-muted/80 mt-1">
-                If your payment was completed, Paystack webhook synchronization will automatically activate your plan within 1-2 minutes. You don't need to pay again.
+                {isTutorPayment ? 'If you completed payment, wait for Paystack webhook synchronization and refresh your bookings. Do not start another checkout while this payment is pending.' : 'If your payment was completed, Paystack webhook synchronization will automatically activate your plan within 1-2 minutes. You don\'t need to pay again.'}
               </p>
             </div>
 

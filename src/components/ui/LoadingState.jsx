@@ -58,7 +58,7 @@ export function LoadingSpinner({ size = 'md', className = '' }) {
 
 export function CardSkeleton() {
   return (
-    <div className="bg-white border border-border rounded-card p-5 space-y-3 shadow-tactile-raised">
+    <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 space-y-3 shadow-tactile-raised dark:shadow-none">
       <Skeleton className="h-4 w-1/3" />
       <Skeleton className="h-3 w-2/3" />
       <div className="pt-2 flex gap-2">

@@ -51,12 +51,14 @@ assert.equal(paystackPayload.reference, 'STU_PRIVACY_TEST', 'Criterion 8: Paysta
 
 // Criterion 5 & 6: Tutor pricing is respected and missing tutor pricing handled safely
 const bookingModalSrc = await readFile(new URL('../src/components/tutor/BookingModal.jsx', import.meta.url), 'utf8');
-assert.match(bookingModalSrc, /Amount to Pay:/, 'BookingModal displays "Amount to Pay:"');
+assert.match(bookingModalSrc, /Session price/, 'BookingModal displays the session price in the summary');
 assert.doesNotMatch(bookingModalSrc, /Platform Service Fee|Tutor Remittance|commissionPercentage|commissionKobo|tutorAmountKobo/, 'BookingModal omits all commission & remittance references');
 assert.doesNotMatch(bookingModalSrc, /1000000|₦10,000/, 'BookingModal has no hardcoded fallback like ₦10,000');
-assert.match(bookingModalSrc, /payableAmountKobo == null/, 'BookingModal checks for missing tutor price');
+assert.match(bookingModalSrc, /const hasPrice = Number\.isSafeInteger\(payableAmountKobo\) && payableAmountKobo > 0/, 'BookingModal checks for a valid tutor price');
 assert.match(bookingModalSrc, /Price unavailable/, 'BookingModal displays Price unavailable when tutor price is missing');
-assert.match(bookingModalSrc, /disabled=\{loading \|\| payableAmountKobo == null\}/, 'BookingModal disables submit button when price is missing');
+assert.match(bookingModalSrc, /disabled=\{!hasPrice \|\| availabilityLoading\}/, 'BookingModal disables submit when price is missing or availability is loading');
+assert.match(bookingModalSrc, /Request booking/, 'BookingModal creates the booking without starting Paystack checkout');
+assert.match(bookingModalSrc, /setCreatedBooking\(booking\)/, 'BookingModal only displays confirmation after the server returns a booking');
 
 // Criterion 7: Client-side price manipulation is rejected
 // Verify that the BookingModal payload to /api/tutors/booking/initialize does NOT include any amount from client
@@ -72,6 +74,19 @@ assert.equal(
 
 const migrationSrc = await readFile(new URL('../supabase/migrations/20261113000000_studora_booking_financial_privacy.sql', import.meta.url), 'utf8');
 assert.match(migrationSrc, /SELECT tp\.id, tp\.session_price_kobo/, 'Criterion 7: initialize_booking_payment reads trusted session_price_kobo from tutor_profiles');
+
+const financialServiceSrc = await readFile(new URL('./tutor-financial-service.js', import.meta.url), 'utf8');
+const lifecycleMigrationSrc = await readFile(new URL('../supabase/migrations/20261212120000_tutor_payment_lifecycle_hardening.sql', import.meta.url), 'utf8');
+assert.match(financialServiceSrc, /select\('id, student_id, tutor_id, subject, slot_time, status, payment_status, payment_reference, session_price_kobo, currency'\)/,
+  'Tutor payment verification loads the booking status used by its eligibility check');
+assert.match(financialServiceSrc, /\/billing\/callback\?type=tutor_session/,
+  'Tutor payment callback uses the existing billing callback route');
+assert.match(lifecycleMigrationSrc, /CREATE UNIQUE INDEX IF NOT EXISTS uq_tutor_payment_attempts_one_open_booking/,
+  'Only one unresolved checkout attempt can exist per booking');
+assert.match(lifecycleMigrationSrc, /CREATE OR REPLACE FUNCTION public\.claim_tutor_withdrawal_for_transfer/,
+  'Withdrawal and ledger rows are claimed in one database transaction');
+assert.match(lifecycleMigrationSrc, /CREATE OR REPLACE FUNCTION public\.finalize_tutor_withdrawal/,
+  'Transfer result and earnings ledger are finalized atomically');
 
 // Criterion 9: Authorized admin financial reporting remains functional
 assert.match(migrationSrc, /REVOKE SELECT \([\s\S]*?platform_commission[\s\S]*?\) ON TABLE public\.tutor_bookings FROM anon, authenticated;/, 'Criterion 9: Commission columns revoked from anon and authenticated');

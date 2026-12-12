@@ -213,7 +213,9 @@ function AppContent() {
     safeStorage.setItem('studora-theme', isDark ? 'dark' : 'light');
   }, [isDark]);
 
-  const handleToggleDark = useCallback(() => setIsDark(d => !d), []);
+  const handleToggleDark = useCallback((value) => {
+    setIsDark(d => typeof value === 'boolean' ? value : !d);
+  }, []);
 
 
 
@@ -948,6 +950,8 @@ function AppContent() {
                     onNavigatePricing={() => navigateRoute('pricing')}
                     onLogout={handleLogout}
                     showToast={addToast}
+                    isDark={isDark}
+                    onToggleDark={handleToggleDark}
                   />
                 )}
 

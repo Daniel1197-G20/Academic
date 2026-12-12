@@ -4,35 +4,19 @@ import https from 'https';
 import { db } from './db.js';
 
 // Server-side Paystack Configuration (NEVER exposed to frontend)
-const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || 'sk_test_academic_platform_mock_key_2026';
-const PAYSTACK_PUBLIC_KEY = process.env.PAYSTACK_PUBLIC_KEY || 'pk_test_academic_platform_mock_key_2026';
+const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
 const PAYSTACK_BASE_URL = process.env.PAYSTACK_BASE_URL || 'https://api.paystack.co';
 
-if (process.env.NODE_ENV === 'production' && !process.env.PAYSTACK_SECRET_KEY) {
-  throw new Error('[server/billing-service.js] Missing required environment variable: PAYSTACK_SECRET_KEY');
-}
+export const IS_TEST_MODE = PAYSTACK_SECRET_KEY.startsWith('sk_test_');
 
-export const IS_TEST_MODE = PAYSTACK_SECRET_KEY.startsWith('sk_test_') || PAYSTACK_SECRET_KEY.includes('mock');
-if (process.env.NODE_ENV === 'production' && !PAYSTACK_SECRET_KEY.startsWith('sk_live_')) {
-  throw new Error('[server/billing-service.js] Production requires a live Paystack secret key (sk_live_...).');
-}
-
-// PAYSTACK_WEBHOOK_SECRET is required in production for the timestamped
-// Paystack-Signature header. The legacy x-paystack-signature continues to use
-// the configured Paystack API secret as documented by Paystack.
-if (!process.env.PAYSTACK_WEBHOOK_SECRET && (process.env.NODE_ENV === 'production' || !IS_TEST_MODE)) {
-  throw new Error('[server/billing-service.js] Missing required environment variable: PAYSTACK_WEBHOOK_SECRET');
-}
-// In test/dev mode a missing secret is tolerated — live webhooks are not expected.
 const PAYSTACK_WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET || null;
 
 /**
  * Helper to make HTTPS requests to Paystack API
  */
 async function paystackRequest(endpoint, method = 'GET', data = null) {
-  if (IS_TEST_MODE && !process.env.PAYSTACK_LIVE_HTTP) {
-    // Simulated safe response for test mode / offline pipelines
-    return mockPaystackResponse(endpoint, method, data);
+  if (!PAYSTACK_SECRET_KEY || (process.env.NODE_ENV === 'production' && !PAYSTACK_SECRET_KEY.startsWith('sk_live_'))) {
+    throw Object.assign(new Error('Paystack payments are not configured.'), { statusCode: 503 });
   }
 
   return new Promise((resolve, reject) => {
@@ -81,63 +65,6 @@ async function paystackRequest(endpoint, method = 'GET', data = null) {
     if (bodyStr) req.write(bodyStr);
     req.end();
   });
-}
-
-async function mockPaystackResponse(endpoint, method, data) {
-  if (endpoint.startsWith('/transaction/initialize')) {
-    const ref = data.reference || 'ACADEMIC_2026_' + crypto.randomBytes(4).toString('hex').toUpperCase();
-    return Promise.resolve({
-      status: true,
-      message: 'Authorization URL created (test mode)',
-      data: {
-        authorization_url: `/billing/callback?reference=${ref}&status=success`,
-        access_code: 'mock_acc_' + crypto.randomBytes(6).toString('hex'),
-        reference: ref
-      }
-    });
-  }
-
-  if (endpoint.startsWith('/transaction/verify/')) {
-    const ref = endpoint.replace('/transaction/verify/', '');
-    const txRes = await db.query(`
-      SELECT pt.amount_kobo, pt.currency, u.email
-      FROM payment_transactions pt
-      JOIN users u ON u.id = pt.user_id
-      WHERE pt.reference = $1 LIMIT 1;
-    `, [ref]);
-    const tx = txRes.rows[0];
-    return Promise.resolve({
-      status: true,
-      message: 'Verification successful (test mode)',
-      data: {
-        id: 999901,
-        domain: 'test',
-        status: 'success',
-        reference: ref,
-        amount: Number(tx?.amount_kobo ?? 250000),
-        gateway_response: 'Successful',
-        paid_at: new Date().toISOString(),
-        created_at: new Date().toISOString(),
-        channel: 'card',
-        currency: tx?.currency || 'NGN',
-        customer: {
-          id: 12345,
-          customer_code: 'CUS_mock_student_123',
-          email: tx?.email || 'student@example.com'
-        },
-        authorization: {
-          authorization_code: 'AUTH_mock_' + crypto.randomBytes(4).toString('hex'),
-          card_type: 'mastercard',
-          last4: '4081',
-          exp_month: '12',
-          exp_year: '2028',
-          bank: 'Test Bank'
-        }
-      }
-    });
-  }
-
-  return Promise.resolve({ status: true, message: 'Mock response', data: {} });
 }
 
 /**
@@ -703,6 +630,13 @@ export async function handlePaystackWebhook(rawBody, signature, paystackSignatur
   const rawBodyBytes = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody);
   const rawBodyText = rawBodyBytes.toString('utf8');
 
+  if (!PAYSTACK_WEBHOOK_SECRET) {
+    const err = new Error('Webhook signing secret is not configured.');
+    err.statusCode = 503;
+    err.code = 'WEBHOOK_SECRET_MISSING';
+    throw err;
+  }
+
   // Verify HMAC SHA512 Signature
   // In production (IS_TEST_MODE === false), PAYSTACK_WEBHOOK_SECRET is required and enforced at startup.
   // In test/dev mode, skip signature verification only when no secret is configured (PAYSTACK_WEBHOOK_SECRET is null).
@@ -742,14 +676,6 @@ export async function handlePaystackWebhook(rawBody, signature, paystackSignatur
       throw err;
     }
   }
-  if (!PAYSTACK_WEBHOOK_SECRET && !IS_TEST_MODE) {
-    const err = new Error('Webhook secret not configured; cannot verify signature.');
-    err.statusCode = 500;
-    err.code = 'WEBHOOK_SECRET_MISSING';
-    throw err;
-  }
-  // IS_TEST_MODE && no secret: signature check skipped intentionally (local dev without webhook secret)
-
   let event;
   try {
     event = JSON.parse(rawBodyText);

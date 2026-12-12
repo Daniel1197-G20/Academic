@@ -455,7 +455,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
   return (
     <div className="max-w-6xl space-y-6 pb-20 md:pb-8">
       {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 border-b border-border pb-5">
+      <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 border-b border-border dark:border-[#AAD2B9]/12 pb-5">
         <div className="flex items-start gap-4">
           <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic/20 border border-academic-200 dark:border-academic/30 flex items-center justify-center text-academic dark:text-emerald-200 shrink-0 shadow-tactile-surface">
             <Sparkles className="w-6 h-6" />
@@ -469,10 +469,10 @@ export function AiTutorPage({ onNavigate, showToast }) {
                 </span>
               )}
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-ink dark:text-[#F1F7F3] tracking-tight">
               Ask NEXA
             </h1>
-            <p className="text-xs sm:text-sm text-muted mt-0.5">
+            <p className="text-xs sm:text-sm text-muted dark:text-[#A8B8AE] mt-0.5">
               Your Personal Academic Intelligence. Learn smarter. Understand deeper. Achieve further.
             </p>
           </div>
@@ -488,13 +488,13 @@ export function AiTutorPage({ onNavigate, showToast }) {
       </div>
 
       {/* ── Tab Switcher ── */}
-      <div className="flex items-center gap-2 border-b border-border pb-1">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border dark:border-[#AAD2B9]/12 pb-2">
         <button
           type="button"
           onClick={() => setActiveTab('tutor')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-all ${activeTab === 'tutor'
-              ? 'bg-academic text-white shadow-tactile-btn'
-              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5'
+          className={`flex min-h-10 items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors duration-150 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'tutor'
+              ? 'bg-academic text-white shadow-tactile-btn dark:bg-[#21865F]'
+              : 'bg-canvas text-muted border border-border hover:text-ink hover:bg-white dark:bg-[#10271E] dark:text-[#A8B8AE] dark:border-[#AAD2B9]/10 dark:hover:bg-[#142D23] dark:hover:text-[#F1F7F3]'
             }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
@@ -503,9 +503,9 @@ export function AiTutorPage({ onNavigate, showToast }) {
         <button
           type="button"
           onClick={() => setActiveTab('analysis')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-all ${activeTab === 'analysis'
-              ? 'bg-academic text-white shadow-tactile-btn'
-              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5'
+          className={`flex min-h-10 items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors duration-150 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'analysis'
+              ? 'bg-academic text-white shadow-tactile-btn dark:bg-[#21865F]'
+              : 'bg-canvas text-muted border border-border hover:text-ink hover:bg-white dark:bg-[#10271E] dark:text-[#A8B8AE] dark:border-[#AAD2B9]/10 dark:hover:bg-[#142D23] dark:hover:text-[#F1F7F3]'
             }`}
         >
           <BarChart2 className="w-3.5 h-3.5" />
@@ -514,9 +514,9 @@ export function AiTutorPage({ onNavigate, showToast }) {
         <button
           type="button"
           onClick={() => setActiveTab('documents')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-all ${activeTab === 'documents'
-              ? 'bg-academic text-white shadow-tactile-btn'
-              : 'bg-canvas text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5'
+          className={`flex min-h-10 items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors duration-150 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'documents'
+              ? 'bg-academic text-white shadow-tactile-btn dark:bg-[#21865F]'
+              : 'bg-canvas text-muted border border-border hover:text-ink hover:bg-white dark:bg-[#10271E] dark:text-[#A8B8AE] dark:border-[#AAD2B9]/10 dark:hover:bg-[#142D23] dark:hover:text-[#F1F7F3]'
             }`}
         >
           <FileText className="w-3.5 h-3.5" />
@@ -539,10 +539,10 @@ export function AiTutorPage({ onNavigate, showToast }) {
         /* ── Chat Container Grid ── */
         <div className="flex flex-col md:flex-row gap-6 min-h-[500px]">
           {/* Left Sidebar: Conversations List */}
-          <div className="md:w-64 lg:w-72 shrink-0 bg-white dark:bg-surface-raised border border-border dark:border-border/12 rounded-card p-4 shadow-tactile-surface flex flex-col gap-4 min-h-0">
+          <div className="md:w-64 lg:w-72 shrink-0 bg-white dark:bg-gradient-to-br dark:from-[#10271E] dark:to-[#0B1D16] border border-border dark:border-[#AAD2B9]/10 rounded-card p-4 shadow-tactile-surface flex flex-col gap-4 min-h-0">
             <div className="flex flex-col min-h-0 flex-1">
               <div className="flex items-center justify-between mb-3 px-1">
-                <span className="text-xs font-bold text-ink flex items-center gap-1.5">
+                <span className="text-xs font-bold text-ink dark:text-[#F1F7F3] flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5 text-academic" />
                   History
                 </span>
@@ -550,7 +550,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   type="button"
                   onClick={fetchConversations}
                   disabled={conversationsLoading}
-                  className="text-muted hover:text-ink text-[11px]"
+                  className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:text-ink hover:bg-canvas dark:text-[#A8B8AE] dark:hover:text-[#F1F7F3] dark:hover:bg-[#FFFFFF]/[0.06] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-academic disabled:opacity-50"
                   title="Refresh saved chats"
                   aria-label="Refresh saved chats"
                 >
@@ -577,14 +577,14 @@ export function AiTutorPage({ onNavigate, showToast }) {
                       onClick={() => handleSelectConversation(c.id)}
                       className={`group p-2.5 rounded-btn border text-xs cursor-pointer transition-all flex items-center justify-between gap-2 ${activeConvId === c.id
                           ? 'bg-academic-50 dark:bg-academic/15 border-academic-300 dark:border-academic/40 text-academic dark:text-emerald-100 font-bold shadow-tactile-surface'
-                          : 'bg-canvas border-border text-ink hover:border-gray-300'
+                          : 'bg-canvas border-border text-ink hover:border-gray-300 dark:bg-[#0B1D16]/70 dark:border-[#AAD2B9]/10 dark:text-[#DCE9E0] dark:hover:bg-[#142D23] dark:hover:border-[#AAD2B9]/20'
                         }`}
                     >
                       <span className="truncate flex-1">{c.title}</span>
                       <button
                         type="button"
                         onClick={(e) => handleDeleteConversation(c.id, e)}
-                        className="opacity-0 group-hover:opacity-100 text-muted hover:text-danger transition-opacity p-1"
+                        className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-muted hover:text-danger dark:text-[#A8B8AE] dark:hover:text-[#F19A9A] transition-opacity p-1 focus-visible:opacity-100"
                         title="Delete chat"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -602,7 +602,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
           </div>
 
           {/* Right Chat Panel */}
-          <div className="flex-1 bg-white dark:bg-surface-raised border border-border dark:border-border/12 rounded-card flex flex-col justify-between shadow-tactile-raised overflow-hidden min-h-[480px]">
+          <div className="flex-1 bg-white dark:bg-gradient-to-br dark:from-[#10271E] dark:via-[#0D2119] dark:to-[#0B1D16] border border-border dark:border-[#AAD2B9]/10 rounded-card flex flex-col justify-between shadow-tactile-raised overflow-hidden min-h-[480px]">
             {/* Messages Area */}
             <div
               ref={messagesContainerRef}
@@ -615,8 +615,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
                     <Sparkles className="w-7 h-7" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-ink">What would you like to learn today?</h3>
-                    <p className="text-xs text-muted mt-1 leading-relaxed">
+                    <h3 className="text-base font-bold text-ink dark:text-[#F1F7F3]">What would you like to learn today?</h3>
+                    <p className="text-xs text-muted dark:text-[#A8B8AE] mt-1 leading-relaxed">
                       Ask any question across Computer Science, Mathematics, Physics, Chemistry, Engineering, Medicine, or Business.
                     </p>
                   </div>
@@ -628,10 +628,10 @@ export function AiTutorPage({ onNavigate, showToast }) {
                         key={sp.label}
                         type="button"
                         onClick={() => handleSendMessage(sp.prompt)}
-                        className="p-3 rounded-card bg-canvas dark:bg-[#132B21] border border-border dark:border-border/12 hover:border-academic-300 dark:hover:border-academic/40 hover:bg-academic-50/50 dark:hover:bg-academic/10 text-xs text-ink font-medium transition-all group flex items-start justify-between gap-2 shadow-tactile-surface active:scale-[0.99]"
+                        className="p-3 rounded-card bg-canvas dark:bg-[#142D23] border border-border dark:border-[#AAD2B9]/10 hover:border-academic-300 dark:hover:border-[#8FC9AE]/30 hover:bg-academic-50/50 dark:hover:bg-[#176B4D]/20 text-xs text-ink dark:text-[#F1F7F3] font-medium transition-colors duration-150 group flex items-start justify-between gap-2 shadow-tactile-surface active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic"
                       >
                         <span>{sp.prompt}</span>
-                        <ChevronRight className="w-4 h-4 text-muted group-hover:text-academic shrink-0 mt-0.5" />
+                        <ChevronRight className="w-4 h-4 text-muted dark:text-[#A8B8AE] group-hover:text-academic dark:group-hover:text-[#8FC9AE] shrink-0 mt-0.5" />
                       </button>
                     ))}
                   </div>
@@ -706,7 +706,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
             </div>
 
             {/* Input Box Area */}
-            <div className="p-4 border-t border-border dark:border-border/12 bg-white dark:bg-surface-raised shrink-0">
+            <div className="p-4 border-t border-border dark:border-[#AAD2B9]/10 bg-white dark:bg-[#0B1D16]/65 shrink-0">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

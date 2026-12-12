@@ -164,7 +164,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       // 3. Fetch real bookings belonging to this tutor
       const { data: bookingRows, error: bErr } = await supabase
         .from('tutor_bookings')
-        .select('id, student_id, tutor_id, subject, slot_time, status, notes, created_at, updated_at, mode, session_price_kobo, currency, payment_reference, payment_status')
+        .select('id, student_id, tutor_id, subject, slot_time, status, notes, created_at, updated_at, mode, session_started_at, session_completed_at, session_price_kobo, currency, payment_reference, payment_status')
         .eq('tutor_id', tutorId)
         .order('created_at', { ascending: false });
 
@@ -305,6 +305,27 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
         title: 'Completion Failed',
         message: err.message,
       });
+    }
+  };
+
+  const handleStartBooking = async (bookingId) => {
+    setRespondingBookingId(bookingId);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in again.');
+      const response = await fetch('/api/tutors/booking/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ bookingId })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to start session.');
+      showToast?.({ type: 'success', title: 'Session started', message: 'You can now continue in the tutoring chat or call.' });
+      await fetchTutorData();
+    } catch (err) {
+      showToast?.({ type: 'error', title: 'Session could not start', message: err.message });
+    } finally {
+      setRespondingBookingId(null);
     }
   };
 
@@ -567,6 +588,11 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
 
                     {b.status === 'confirmed' && (
                       <>
+                        {b.payment_status !== 'paid' && (
+                          <span className="rounded-full bg-warning-50 px-2.5 py-1.5 text-[11px] font-semibold text-warning-800 dark:bg-amber-500/10 dark:text-amber-200">
+                            Awaiting student payment
+                          </span>
+                        )}
                         <Button
                           variant="secondary"
                           size="sm"
@@ -576,15 +602,18 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
                         >
                           Chat
                         </Button>
-                        <Button
-                          variant="academic"
-                          size="sm"
-                          icon={CheckCircle2}
-                          onClick={() => handleCompleteBooking(b.id)}
-                          className="flex-1 md:flex-none justify-center"
-                        >
-                          Complete Session
-                        </Button>
+                        {b.payment_status === 'paid' && !b.session_started_at && (
+                          <Button variant="academic" size="sm" disabled={isActioning} icon={isActioning ? Loader2 : Video}
+                            onClick={() => handleStartBooking(b.id)} className="flex-1 md:flex-none justify-center">
+                            Start Session
+                          </Button>
+                        )}
+                        {b.payment_status === 'paid' && b.session_started_at && (
+                          <Button variant="academic" size="sm" disabled={isActioning} icon={isActioning ? Loader2 : CheckCircle2}
+                            onClick={() => handleCompleteBooking(b.id)} className="flex-1 md:flex-none justify-center">
+                            Complete Session
+                          </Button>
+                        )}
                       </>
                     )}
 

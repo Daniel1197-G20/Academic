@@ -18,12 +18,15 @@ import {
 } from './billing-service.js';
 import {
   initializeBookingPayment,
+  createTutorBooking,
+  initializeConfirmedBookingCheckout,
   verifyAndConfirmTutorPayment,
   executeTutorPayout,
   adminVerifyPayoutProfile,
   getTutorEarningsSummary,
   requestWithdrawal,
   completeBookingSession,
+  startTutorBookingSession,
   getNigerianBanks,
   handleTutorPaystackWebhook
 } from './tutor-financial-service.js';
@@ -1788,7 +1791,7 @@ export async function handleApiRequest(req, res) {
       // Route tutor session events (charge.success with STU_ prefix, transfer events with PAYOUT_ prefix)
       const isTutorSessionEvent =
         (eventType === 'charge.success' && reference.startsWith('STU_')) ||
-        ((eventType === 'transfer.success' || eventType === 'transfer.failed' || eventType === 'transfer.reversed') && reference.startsWith('PAYOUT_'));
+        ((eventType === 'transfer.success' || eventType === 'transfer.failed' || eventType === 'transfer.reversed') && reference.startsWith('payout_'));
 
       if (isTutorSessionEvent) {
         try {
@@ -2169,8 +2172,9 @@ export async function handleApiRequest(req, res) {
       }
     }
 
-    // POST /api/tutors/booking/initialize — student initiates booking + Paystack payment
-    if (pathname === '/api/tutors/booking/initialize' && method === 'POST') {
+    // POST /api/tutors/booking/create — booking is created without checkout.
+    // The old initialize route remains as an alias for existing clients.
+    if ((pathname === '/api/tutors/booking/create' || pathname === '/api/tutors/booking/initialize') && method === 'POST') {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
 
@@ -2197,15 +2201,30 @@ export async function handleApiRequest(req, res) {
       }
 
       try {
-        const result = await initializeBookingPayment(supabaseJwt, {
+        const result = await createTutorBooking(supabaseJwt, {
           tutorId,
           subject,
           slotTime,
           mode:         mode || 'virtual',
           notes:        notes || null,
-          studentEmail: authUser.email
         });
         return sendJson(res, 201, result);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: err.message });
+      }
+    }
+
+    // POST /api/tutors/booking/checkout — student pays a tutor-accepted booking.
+    if (pathname === '/api/tutors/booking/checkout' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
+      const { bookingId } = await parseJsonBody(req);
+      if (!bookingId) return sendJson(res, 400, { error: 'bookingId is required.' });
+      try {
+        const result = await initializeConfirmedBookingCheckout(
+          bookingId, authUser.supabaseUid || authUser.userId, authUser.email
+        );
+        return sendJson(res, 200, result);
       } catch (err) {
         return sendJson(res, err.statusCode || 400, { error: err.message });
       }
@@ -2264,6 +2283,21 @@ export async function handleApiRequest(req, res) {
 
       try {
         const result = await completeBookingSession(supabaseJwt, bookingId);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: err.message });
+      }
+    }
+
+    // POST /api/tutors/booking/start — server-side payment and schedule gate.
+    if (pathname === '/api/tutors/booking/start' && method === 'POST') {
+      const authHeader = req.headers['authorization'] || '';
+      const supabaseJwt = authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+      if (!supabaseJwt) return sendJson(res, 401, { error: 'Supabase JWT required.' });
+      const { bookingId } = await parseJsonBody(req);
+      if (!bookingId) return sendJson(res, 400, { error: 'bookingId is required.' });
+      try {
+        const result = await startTutorBookingSession(supabaseJwt, bookingId);
         return sendJson(res, 200, result);
       } catch (err) {
         return sendJson(res, err.statusCode || 400, { error: err.message });

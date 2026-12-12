@@ -64,19 +64,7 @@ function TutorCard({ tutor, onBook, onNavigate }) {
       {/* Centered Circular Portrait */}
       <div className="relative mb-3.5">
         <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white/80 shadow-md bg-gray-100 dark:bg-navy-800">
-          {tutor.avatarUrl ? (
-            <img
-              src={tutor.avatarUrl}
-              alt={tutor.fullName}
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full bg-[#176B4D] flex items-center justify-center text-white font-bold text-lg">
-              {(tutor.fullName || 'Tutor').trim().split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-            </div>
-          )}
+          <Avatar name={tutor.fullName || 'Tutor'} src={tutor.avatarUrl} size="xl" className="h-full w-full rounded-full bg-[#176B4D] text-white dark:bg-[#176B4D]/25 dark:text-[#B8E5C8]" border={false} />
         </div>
         {tutor.isVerified && (
           <div
@@ -338,7 +326,7 @@ export function TutorMarketplacePage({ currentUser, onNavigate, showToast }) {
 
       {/* Error state */}
       {!loading && error && (
-        <div className="bg-white border border-danger-100 rounded-card p-6 text-center space-y-3 shadow-tactile-surface">
+        <div className="bg-white dark:bg-surface-raised border border-danger-100 dark:border-danger-900/40 rounded-card p-6 text-center space-y-3 shadow-tactile-surface dark:shadow-none">
           <AlertCircle className="w-8 h-8 text-danger mx-auto" />
           <p className="text-sm font-semibold text-ink">Could not load tutors</p>
           <p className="text-xs text-muted">{error}</p>
@@ -407,6 +395,7 @@ export function TutorMarketplacePage({ currentUser, onNavigate, showToast }) {
           tutor={selectedTutorForBooking}
           isOpen={Boolean(selectedTutorForBooking)}
           onClose={() => setSelectedTutorForBooking(null)}
+          onNavigate={onNavigate}
           showToast={showToast}
         />
       )}

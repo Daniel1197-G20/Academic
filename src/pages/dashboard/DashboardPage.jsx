@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Video,
+  CreditCard,
   Monitor,
   Search,
   Sparkles,
@@ -24,7 +25,7 @@ import {
   Leaf,
   Zap
 } from 'lucide-react';
-import { AnimatedNumber, Skeleton, LoadingSpinner } from '../../components/ui';
+import { AnimatedNumber, Skeleton, LoadingSpinner, Avatar } from '../../components/ui';
 import { calculateCumulativeMetrics, DEFAULT_GRADING_SCALES } from '../../services/academic/cgpaEngine';
 import { useTutorMarketplace } from '../../hooks/useTutorMarketplace';
 import { supabase } from '../../lib/supabase/client';
@@ -213,6 +214,27 @@ export function DashboardPage({
   const [sessions, setSessions] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState(null);
+  const [checkoutBookingId, setCheckoutBookingId] = useState(null);
+
+  const handleBookingCheckout = async (bookingId) => {
+    setCheckoutBookingId(bookingId);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in again to continue.');
+      const response = await fetch('/api/tutors/booking/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ bookingId })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.authorizationUrl) throw new Error(result.error || 'Unable to start payment.');
+      window.location.assign(result.authorizationUrl);
+    } catch (error) {
+      showToast?.({ type: 'error', title: 'Payment unavailable', message: error.message });
+    } finally {
+      setCheckoutBookingId(null);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -235,6 +257,7 @@ export function DashboardPage({
             subject,
             slot_time,
             status,
+            payment_status,
             mode,
             tutor_id
           `)
@@ -279,6 +302,8 @@ export function DashboardPage({
               title: b.subject ? `${b.subject} Session` : 'Tutoring Session',
               time: formattedTime || 'Scheduled',
               rawDate: b.slot_time,
+              status: b.status,
+              paymentStatus: b.payment_status,
               mode: b.mode === 'physical' ? 'In-Person' : 'Online',
               avatar: tutorProfile?.avatar_url || null,
               tutorName: tutorProfile?.full_name || 'Tutor',
@@ -529,7 +554,13 @@ export function DashboardPage({
                 return <div key={session.id} className="flex items-center gap-3 rounded-xl border border-white/75 bg-white/55 p-3 dark:border-white/10 dark:bg-white/5">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-academic-100 text-academic dark:bg-white/10 dark:text-[#B9E4CB]"><SessionIcon className="h-4 w-4" /></span>
                   <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink dark:text-white">{session.title}</p><p className="mt-0.5 truncate text-[11px] text-muted dark:text-white/55">{session.tutorName} · {session.time}</p></div>
-                  <button type="button" onClick={() => onNavigateTab('messages')} className="min-h-10 shrink-0 rounded-lg px-2.5 text-[11px] font-bold text-academic hover:bg-academic-50 dark:text-[#9FD0B5] dark:hover:bg-white/10">Details</button>
+                  {session.status === 'confirmed' && session.paymentStatus !== 'paid' ? (
+                    <button type="button" disabled={checkoutBookingId === session.id} onClick={() => handleBookingCheckout(session.id)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-academic px-2.5 text-[11px] font-bold text-white hover:bg-academic-700 disabled:opacity-60">
+                      <CreditCard className="h-3.5 w-3.5" />{checkoutBookingId === session.id ? 'Loading…' : 'Pay now'}
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => onNavigateTab('messages')} className="min-h-10 shrink-0 rounded-lg px-2.5 text-[11px] font-bold text-academic hover:bg-academic-50 dark:text-[#9FD0B5] dark:hover:bg-white/10">Details</button>
+                  )}
                 </div>;
               })}
             </div>
@@ -557,7 +588,7 @@ export function DashboardPage({
               {displayTutors.map((tutor) => (
                 <article key={tutor.tutorId} className="flex min-w-0 flex-col rounded-xl border border-white/80 bg-white/55 p-3.5 dark:border-white/10 dark:bg-white/5">
                   <div className="flex items-center gap-3">
-                    {tutor.avatarUrl ? <img src={tutor.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-academic-100 dark:ring-white/10" /> : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-academic-100 text-xs font-bold text-academic dark:bg-white/10 dark:text-[#B9E4CB]">{tutor.fullName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span>}
+                    <Avatar name={tutor.fullName} src={tutor.avatarUrl} size="sm" className="h-11 w-11 text-xs ring-2 ring-academic-100 dark:ring-white/10" />
                     <div className="min-w-0"><p className="truncate text-xs font-bold text-ink dark:text-white">{tutor.fullName}</p><p className="truncate text-[10px] text-muted dark:text-white/55">{tutor.title}</p></div>
                   </div>
                   <div className="mt-3 flex min-h-6 items-center gap-1.5 text-[10px] text-muted dark:text-white/60">

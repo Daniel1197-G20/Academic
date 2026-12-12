@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { Button, Input, Badge, Modal, Avatar, PageHeader, Tabs } from '../../components/ui';
 import { api } from '../../services/api/client';
-import { safeStorage, supabase } from '../../lib/supabase/client';
+import { supabase } from '../../lib/supabase/client';
 import { EmailPreferencesPanel } from '../../components/notifications/EmailPreferencesPanel';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { SubscriptionSettingsSection } from '../billing/SubscriptionSettingsSection';
@@ -57,21 +57,23 @@ export function ProfilePage({
   onNavigateLegal,
   onNavigatePricing,
   onLogout,
-  showToast
+  showToast,
+  isDark = false,
+  onToggleDark
 }) {
   const [activeSubTab, setActiveSubTab] = useState('academic'); // 'academic' | 'subscription' | 'privacy' | 'account'
 
   // Academic Form States
   const [fullName, setFullName] = useState(userProfile?.full_name || '');
   const [avatarUrl, setAvatarUrl] = useState(userProfile?.avatar_url || '');
-  const [institution, setInstitution] = useState(userProfile?.institution || '');
-  const [department, setDepartment] = useState(userProfile?.department || '');
   const [avatarImageFailed, setAvatarImageFailed] = useState(false);
   const [avatarUploadProgress, setAvatarUploadProgress] = useState(0);
   useEffect(() => {
     setAvatarUrl(userProfile?.avatar_url || '');
     setAvatarImageFailed(false);
   }, [userProfile?.avatar_url]);
+  const [institution, setInstitution] = useState(userProfile?.institution || '');
+  const [department, setDepartment] = useState(userProfile?.department || '');
   const [courseOfStudy, setCourseOfStudy] = useState(
     userProfile?.course_of_study ||
     (userProfile?.study_preferences && typeof userProfile.study_preferences === 'object' && !Array.isArray(userProfile.study_preferences) ? userProfile.study_preferences.course_of_study : '') ||
@@ -161,27 +163,8 @@ export function ProfilePage({
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  // Appearance / Dark Mode State
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = safeStorage.getItem('studora_theme');
-      if (saved) return saved === 'dark';
-      return document.documentElement.classList.contains('dark') ||
-        (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    }
-    return false;
-  });
-
   const toggleTheme = (enableDark) => {
-    setIsDarkMode(enableDark);
-    if (typeof window !== 'undefined') {
-      safeStorage.setItem('studora_theme', enableDark ? 'dark' : 'light');
-      if (enableDark) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-    }
+    onToggleDark?.(enableDark);
     showToast?.({
       type: 'info',
       title: 'Appearance Updated',
@@ -217,14 +200,12 @@ export function ProfilePage({
         title: 'Invalid Image Format',
         message: 'Please select a JPEG, PNG, or WebP image file.'
       });
-    setAvatarUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     // Client-side 5MB max size validation
     const MAX_SIZE_BYTES = 5 * 1024 * 1024;
-      setAvatarImageFailed(false);
     if (file.size > MAX_SIZE_BYTES) {
       showToast({
         type: 'error',
@@ -236,14 +217,15 @@ export function ProfilePage({
     }
 
     setUploadingAvatar(true);
+    setAvatarUploadProgress(0);
     try {
       const res = await api.uploadProfileAvatar(file, setAvatarUploadProgress);
       const publicUrl = res.profile?.avatar_url;
       if (!publicUrl) throw new Error('The upload completed but no profile image URL was returned.');
 
       setAvatarUrl(publicUrl);
+      setAvatarImageFailed(false);
       if (onProfileUpdated) onProfileUpdated(res.profile || { ...userProfile, avatar_url: publicUrl });
-      setAvatarUploadProgress(0);
 
       // Notify peer devices of avatar change
       syncEngine.broadcastUpdate(SYNC_EVENTS.PROFILE_UPDATED, { avatar_url: publicUrl });
@@ -261,6 +243,7 @@ export function ProfilePage({
       });
     } finally {
       setUploadingAvatar(false);
+      setAvatarUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -747,7 +730,7 @@ export function ProfilePage({
               <button
                 type="button"
                 onClick={() => toggleTheme(false)}
-                className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between space-y-3 ${!isDarkMode
+                className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between space-y-3 ${!isDark
                     ? 'border-[#176B4D] bg-[#DDEFE5]/50 shadow-sm ring-2 ring-[#176B4D]/20'
                     : 'border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-white/5 hover:border-gray-300'
                   }`}
@@ -762,7 +745,7 @@ export function ProfilePage({
                       <p className="text-[11px] text-[#667085] dark:text-white/60">Soft off-white canvas with dark ink</p>
                     </div>
                   </div>
-                  {!isDarkMode && (
+                  {!isDark && (
                     <Badge variant="academic" size="sm">Active</Badge>
                   )}
                 </div>
@@ -772,7 +755,7 @@ export function ProfilePage({
               <button
                 type="button"
                 onClick={() => toggleTheme(true)}
-                className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between space-y-3 ${isDarkMode
+                className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between space-y-3 ${isDark
                     ? 'border-[#176B4D] bg-[#176B4D]/30 shadow-sm ring-2 ring-[#176B4D]/20'
                     : 'border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-white/5 hover:border-gray-300'
                   }`}
@@ -787,7 +770,7 @@ export function ProfilePage({
                       <p className="text-[11px] text-[#667085] dark:text-white/60">Deep navy & ink surfaces for low light</p>
                     </div>
                   </div>
-                  {isDarkMode && (
+                  {isDark && (
                     <Badge variant="academic" size="sm">Active</Badge>
                   )}
                 </div>
@@ -842,7 +825,7 @@ export function ProfilePage({
       {activeSubTab === 'privacy' && (
         <div className="space-y-6">
           {/* Transparency & Legal Docs */}
-          <div className="bg-white border border-border rounded-card p-6 shadow-tactile-raised space-y-4">
+          <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 shadow-tactile-raised dark:shadow-none space-y-4">
             <h3 className="text-base font-semibold text-ink flex items-center gap-2">
               <Shield className="w-4 h-4 text-academic" />
               Legal Policies & Information Architecture
@@ -890,7 +873,7 @@ export function ProfilePage({
           </div>
 
           {/* Data Portability (Export) */}
-          <div className="bg-white border border-border rounded-card p-6 shadow-subtle space-y-4">
+          <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 shadow-subtle dark:shadow-none space-y-4">
             <h3 className="text-base font-semibold text-ink flex items-center gap-2">
               <Download className="w-4 h-4 text-academic" />
               Data Portability & Full Account Export
@@ -922,7 +905,7 @@ export function ProfilePage({
           </div>
 
           {/* Privacy Inquiries */}
-          <div className="bg-white border border-border rounded-card p-5 shadow-subtle space-y-2">
+          <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-subtle dark:shadow-none space-y-2">
             <h4 className="text-xs font-semibold text-ink flex items-center gap-1.5">
               <Mail className="w-4 h-4 text-academic" />
               Privacy Officer & Data Protection
@@ -936,7 +919,7 @@ export function ProfilePage({
           </div>
 
           {/* Active Session Management */}
-          <div className="bg-white border border-border rounded-card p-5 shadow-subtle space-y-3">
+          <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-subtle dark:shadow-none space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h4 className="text-xs font-semibold text-ink flex items-center gap-1.5">
@@ -960,7 +943,7 @@ export function ProfilePage({
           </div>
 
           {/* Danger Zone: Permanent Account Deletion */}
-          <div className="bg-white border border-danger-100 rounded-card p-6 shadow-subtle space-y-4">
+          <div className="bg-white dark:bg-surface-raised border border-danger-100 dark:border-danger-900/40 rounded-card p-6 shadow-subtle dark:shadow-none space-y-4">
             <div className="flex items-center gap-2 text-danger">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h3 className="text-base font-bold text-danger">

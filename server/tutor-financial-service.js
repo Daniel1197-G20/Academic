@@ -29,26 +29,16 @@ import { getOrCreateDirectConversation, isStreamConfigured } from './stream-serv
 
 // ── Paystack Configuration (server-only) ──────────────────────────────────────
 
-const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || 'sk_test_academic_platform_mock_key_2026';
+const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
 const PAYSTACK_BASE_URL   = process.env.PAYSTACK_BASE_URL   || 'https://api.paystack.co';
 
-export const IS_TUTOR_TEST_MODE = PAYSTACK_SECRET_KEY.startsWith('sk_test_') || PAYSTACK_SECRET_KEY.includes('mock');
+// Test keys still make real requests to Paystack's test environment. Never
+// synthesize successful payments or transfers when a credential is missing.
+export const IS_TUTOR_TEST_MODE = PAYSTACK_SECRET_KEY.startsWith('sk_test_');
 
 // Never allow the development mock key or a test Paystack key to silently
 // activate the production tutor-finance routes.
-if (process.env.NODE_ENV === 'production') {
-  if (!process.env.PAYSTACK_SECRET_KEY || !PAYSTACK_SECRET_KEY.startsWith('sk_live_')) {
-    throw new Error('[tutor-financial-service.js] Production requires a live Paystack secret key (sk_live_...).');
-  }
-  if (!process.env.PAYSTACK_WEBHOOK_SECRET) {
-    throw new Error('[tutor-financial-service.js] Missing required env: PAYSTACK_WEBHOOK_SECRET');
-  }
-}
-
 // Webhook secret: must NOT fall back to secret key — that would make signatures forgeable.
-if (!process.env.PAYSTACK_WEBHOOK_SECRET && !IS_TUTOR_TEST_MODE) {
-  throw new Error('[tutor-financial-service.js] Missing required env: PAYSTACK_WEBHOOK_SECRET');
-}
 const PAYSTACK_WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET || null;
 
 // ── Supabase Service-Role Client (server-only) ────────────────────────────────
@@ -74,8 +64,8 @@ const supabaseAnon = createClient(supabaseUrl, supabaseAnonKey, {
 // ── Paystack HTTP Helper ──────────────────────────────────────────────────────
 
 async function paystackRequest(endpoint, method = 'GET', data = null) {
-  if (IS_TUTOR_TEST_MODE && !process.env.PAYSTACK_LIVE_HTTP) {
-    return mockTutorPaystackResponse(endpoint, method, data);
+  if (!PAYSTACK_SECRET_KEY || (process.env.NODE_ENV === 'production' && !PAYSTACK_SECRET_KEY.startsWith('sk_live_'))) {
+    throw Object.assign(new Error('Paystack payments are not configured.'), { statusCode: 503 });
   }
 
   return new Promise((resolve, reject) => {
@@ -126,76 +116,6 @@ async function paystackRequest(endpoint, method = 'GET', data = null) {
   });
 }
 
-function mockTutorPaystackResponse(endpoint, method, data) {
-  // Initialize transaction
-  if (endpoint.startsWith('/transaction/initialize')) {
-    const ref = data?.reference || 'STU_MOCK_' + crypto.randomBytes(4).toString('hex').toUpperCase();
-    return Promise.resolve({
-      status: true,
-      message: 'Authorization URL created (tutor test mode)',
-      data: {
-        authorization_url: `/billing/callback?reference=${ref}&status=success&type=tutor_session`,
-        access_code: 'mock_acc_' + crypto.randomBytes(6).toString('hex'),
-        reference: ref
-      }
-    });
-  }
-
-  // Verify transaction
-  if (endpoint.startsWith('/transaction/verify/')) {
-    const ref = decodeURIComponent(endpoint.replace('/transaction/verify/', ''));
-    return Promise.resolve({
-      status: true,
-      message: 'Verification successful (tutor test mode)',
-      data: {
-        id: Math.floor(Math.random() * 999999) + 100000,
-        domain: 'test',
-        status: 'success',
-        reference: ref,
-        amount: data?.amount_kobo || 1000000,
-        gateway_response: 'Successful',
-        paid_at: new Date().toISOString(),
-        currency: 'NGN',
-        customer: { email: 'student@test.studora.com', customer_code: 'CUS_mock_student' },
-        metadata: data?.metadata || {}
-      }
-    });
-  }
-
-  // Create transfer recipient
-  if (endpoint.startsWith('/transferrecipient')) {
-    return Promise.resolve({
-      status: true,
-      message: 'Transfer recipient created (test mode)',
-      data: {
-        recipient_code: 'RCP_mock_' + crypto.randomBytes(6).toString('hex'),
-        type: 'nuban',
-        name: data?.name || 'Test Tutor',
-        account_number: data?.account_number || '0000000000',
-        bank_code: data?.bank_code || '058'
-      }
-    });
-  }
-
-  // Initiate transfer
-  if (endpoint.startsWith('/transfer') && method === 'POST') {
-    const ref = data?.reference || 'TRF_MOCK_' + crypto.randomBytes(6).toString('hex').toUpperCase();
-    return Promise.resolve({
-      status: true,
-      message: 'Transfer queued (test mode)',
-      data: {
-        transfer_code: 'TRF_' + crypto.randomBytes(8).toString('hex').toUpperCase(),
-        reference: ref,
-        amount: data?.amount || 0,
-        status: 'pending',
-        recipient: { recipient_code: data?.recipient }
-      }
-    });
-  }
-
-  return Promise.resolve({ status: true, message: 'Mock tutor financial response', data: {} });
-}
-
 export function buildTutorSessionPaystackPayload(booking, {
   studentEmail, tutorId, subject, mode
 }) {
@@ -211,8 +131,18 @@ export function buildTutorSessionPaystackPayload(booking, {
       session_mode: mode,
       type: 'tutor_session'
     },
-    callback_url: process.env.PAYSTACK_TUTOR_CALLBACK_URL || `${process.env.VITE_APP_URL || ''}/tutors/payment/callback`
+    callback_url: getTutorPaymentCallbackUrl()
   };
+}
+
+function getTutorPaymentCallbackUrl() {
+  const configured = process.env.PAYSTACK_TUTOR_CALLBACK_URL;
+  if (configured) return configured;
+  const deploymentOrigin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : process.env.APP_URL;
+  if (!deploymentOrigin && process.env.NODE_ENV === 'production') {
+    throw new Error('Set PAYSTACK_TUTOR_CALLBACK_URL to the public billing callback URL.');
+  }
+  return `${deploymentOrigin || 'http://localhost:3000'}/billing/callback?type=tutor_session`;
 }
 
 export function buildTutorSessionBookingClientResponse(booking, paystackData) {
@@ -281,6 +211,127 @@ export async function initializeBookingPayment(supabaseJwt, {
   return buildTutorSessionBookingClientResponse(booking, paystackData);
 }
 
+/** Create a tutor booking without opening checkout. The existing database RPC
+ * remains the source of pricing, commission, booking ID, and authorization. */
+export async function createTutorBooking(supabaseJwt, params) {
+  const { tutorId, subject, slotTime, mode = 'virtual', notes } = params;
+  const { data: booking, error } = await supabaseAnon.rpc('initialize_booking_payment', {
+    p_tutor_id: tutorId,
+    p_subject: subject,
+    p_slot_time: slotTime,
+    p_mode: mode,
+    p_notes: notes || null
+  }, { headers: { Authorization: `Bearer ${supabaseJwt}` } });
+
+  if (error) {
+    const err = new Error(error.message || 'Failed to create booking');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!booking?.success) throw Object.assign(new Error('Booking creation failed'), { statusCode: 500 });
+
+  // Public response intentionally contains only the student-facing gross price.
+  return {
+    success: true,
+    bookingId: booking.booking_id,
+    status: 'pending',
+    paymentStatus: 'pending',
+    grossAmountKobo: Number(booking.gross_amount_kobo),
+    currency: booking.currency || 'NGN'
+  };
+}
+
+/** Start checkout only after the tutor has accepted. Price/reference are read
+ * from the trusted booking row; the request body carries no money values. */
+export async function initializeConfirmedBookingCheckout(bookingId, studentId, studentEmail) {
+  if (!supabaseAdmin) throw Object.assign(new Error('Tutor payments require server Supabase credentials.'), { statusCode: 503 });
+  const { data: booking, error } = await supabaseAdmin.from('tutor_bookings')
+    .select('id, student_id, tutor_id, subject, mode, status, payment_status, scheduled_at, session_price_kobo, currency, payment_reference')
+    .eq('id', bookingId).maybeSingle();
+  if (error) throw Object.assign(new Error('Unable to load booking.'), { statusCode: 500 });
+  if (!booking) throw Object.assign(new Error('Booking not found.'), { statusCode: 404 });
+  if (booking.student_id !== studentId) throw Object.assign(new Error('This booking does not belong to you.'), { statusCode: 403 });
+  if (booking.status !== 'confirmed') throw Object.assign(new Error('The tutor must accept the booking before payment.'), { statusCode: 409 });
+  if (booking.payment_status === 'paid') throw Object.assign(new Error('This booking is already paid.'), { statusCode: 409 });
+  if (booking.status === 'cancelled' || !booking.payment_reference) throw Object.assign(new Error('This booking cannot be paid.'), { statusCode: 409 });
+  if (!booking.scheduled_at || new Date(booking.scheduled_at).getTime() <= Date.now()) {
+    throw Object.assign(new Error('Payment is only available before the scheduled session starts.'), { statusCode: 409 });
+  }
+  const amount = Number(booking.session_price_kobo);
+  if (!Number.isSafeInteger(amount) || amount <= 0 || booking.currency !== 'NGN') {
+    throw Object.assign(new Error('Booking price or currency is invalid.'), { statusCode: 409 });
+  }
+
+  const { data: openAttempts, error: attemptLookupError } = await supabaseAdmin.from('tutor_payment_attempts')
+    .select('reference').eq('booking_id', booking.id).eq('status', 'initialized');
+  if (attemptLookupError) throw Object.assign(new Error('Unable to check existing payment attempts.'), { statusCode: 503 });
+  for (const previous of openAttempts || []) {
+    let prior;
+    try {
+      prior = await paystackRequest(`/transaction/verify/${encodeURIComponent(previous.reference)}`, 'GET');
+    } catch (error) {
+      if (error.statusCode !== 404) throw error;
+      const { error: updateError } = await supabaseAdmin.from('tutor_payment_attempts')
+        .update({ status: 'failed', updated_at: new Date().toISOString() }).eq('reference', previous.reference);
+      if (updateError) throw Object.assign(new Error('Unable to close an unrecognized payment attempt.'), { statusCode: 503 });
+      continue;
+    }
+    const state = prior.data?.status;
+    if (state === 'success') {
+      await verifyAndConfirmTutorPayment(previous.reference, { expectedUserId: studentId });
+      throw Object.assign(new Error('Payment has already been received. Refresh your bookings.'), { statusCode: 409 });
+    }
+    if (state === 'failed' || state === 'abandoned') {
+      const { error: updateError } = await supabaseAdmin.from('tutor_payment_attempts')
+        .update({ status: state, updated_at: new Date().toISOString() }).eq('reference', previous.reference);
+      if (updateError) throw Object.assign(new Error('Unable to close the previous payment attempt.'), { statusCode: 503 });
+    } else {
+      throw Object.assign(new Error('A payment attempt is still pending. Check its status before retrying.'), { statusCode: 409 });
+    }
+  }
+
+  const reference = `STU_${crypto.randomBytes(20).toString('hex').toUpperCase()}`;
+  const { error: attemptError } = await supabaseAdmin.from('tutor_payment_attempts').insert({
+    booking_id: booking.id, student_id: studentId, reference,
+    amount_kobo: amount, currency: booking.currency, status: 'initialized'
+  });
+  if (attemptError) throw Object.assign(new Error(attemptError.code === '23505'
+    ? 'A payment attempt is already pending for this booking.'
+    : 'Unable to prepare payment attempt.'), { statusCode: attemptError.code === '23505' ? 409 : 500 });
+  const payload = {
+    amount,
+    email: studentEmail,
+    reference,
+    currency: booking.currency,
+    metadata: {
+      booking_id: booking.id,
+      tutor_id: booking.tutor_id,
+      subject: booking.subject,
+      session_mode: booking.mode,
+      type: 'tutor_session'
+    },
+    callback_url: getTutorPaymentCallbackUrl()
+  };
+  let result;
+  try {
+    result = await paystackRequest('/transaction/initialize', 'POST', payload);
+  } catch (error) {
+    // A timeout has an unknown provider outcome. Keep the attempt open until
+    // verification proves it failed, so a retry cannot create a second charge.
+    if (error.statusCode) {
+      await supabaseAdmin.from('tutor_payment_attempts').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('reference', reference);
+    }
+    throw error;
+  }
+  const url = result?.data?.authorization_url;
+  if (!url || !url.startsWith('https://checkout.paystack.com/')) {
+    await supabaseAdmin.from('tutor_payment_attempts').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('reference', reference);
+    throw Object.assign(new Error('Paystack did not return a valid checkout URL.'), { statusCode: 502 });
+  }
+  return { success: true, bookingId: booking.id, paymentReference: reference,
+    authorizationUrl: url, grossAmountKobo: amount, currency: booking.currency };
+}
+
 // ── 2. Verify and Confirm Session Payment ─────────────────────────────────────
 
 /**
@@ -299,10 +350,18 @@ export async function verifyAndConfirmTutorPayment(reference, { expectedUserId }
     throw err;
   }
 
+  const { data: paymentAttempt } = supabaseAdmin
+    ? await supabaseAdmin.from('tutor_payment_attempts').select('reference').eq('reference', reference).maybeSingle()
+    : { data: null };
+
   // Verify with Paystack
   const paystackData = await paystackRequest(`/transaction/verify/${encodeURIComponent(reference)}`, 'GET');
 
   if (!paystackData.data || paystackData.data.status !== 'success') {
+    const state = paystackData.data?.status;
+    if (paymentAttempt && ['failed', 'abandoned'].includes(state)) {
+      await supabaseAdmin.from('tutor_payment_attempts').update({ status: state, updated_at: new Date().toISOString() }).eq('reference', reference);
+    }
     const err = new Error(`Payment verification failed. Paystack status: ${paystackData.data?.status || 'unknown'}`);
     err.statusCode = 402;
     throw err;
@@ -316,13 +375,17 @@ export async function verifyAndConfirmTutorPayment(reference, { expectedUserId }
 
   // Verify metadata identifies this as a tutor session
   const meta = paystackData.data.metadata || {};
-  if (meta.type && meta.type !== 'tutor_session') {
+  if (meta.type !== 'tutor_session') {
     const err = new Error('Reference is not a tutor session payment.');
     err.statusCode = 400;
     throw err;
   }
 
-  const bookingId         = meta.booking_id;
+  const adminClient = supabaseAdmin;
+  const { data: attempt } = adminClient
+    ? await adminClient.from('tutor_payment_attempts').select('booking_id, student_id, amount_kobo, currency, status').eq('reference', reference).maybeSingle()
+    : { data: null };
+  const bookingId         = attempt?.booking_id || meta.booking_id;
   const paystackTxnId     = String(paystackData.data.id || '');
 
   if (!bookingId) {
@@ -337,7 +400,7 @@ export async function verifyAndConfirmTutorPayment(reference, { expectedUserId }
   // Validate booking, ownership, reference, currency, and amount BEFORE confirming payment
   const { data: bookingRow, error: bookingLookupError } = await client
     .from('tutor_bookings')
-    .select('id, student_id, tutor_id, subject, slot_time, payment_status, payment_reference, session_price_kobo, currency')
+    .select('id, student_id, tutor_id, subject, slot_time, status, payment_status, payment_reference, session_price_kobo, currency')
     .eq('id', bookingId)
     .maybeSingle();
 
@@ -359,7 +422,14 @@ export async function verifyAndConfirmTutorPayment(reference, { expectedUserId }
     throw err;
   }
 
-  if (bookingRow.payment_reference && bookingRow.payment_reference !== reference) {
+  if (attempt && (attempt.student_id !== bookingRow.student_id || Number(attempt.amount_kobo) !== Number(bookingRow.session_price_kobo) || attempt.currency !== bookingRow.currency)) {
+    throw Object.assign(new Error('Payment attempt does not match the booking.'), { statusCode: 400 });
+  }
+  if (attempt && meta.booking_id !== attempt.booking_id) {
+    throw Object.assign(new Error('Payment metadata does not match its payment attempt.'), { statusCode: 400 });
+  }
+
+  if (!attempt && (!bookingRow.payment_reference || bookingRow.payment_reference !== reference)) {
     const err = new Error('Payment reference does not match the booking record.');
     err.statusCode = 400;
     throw err;
@@ -375,8 +445,19 @@ export async function verifyAndConfirmTutorPayment(reference, { expectedUserId }
 
   const expectedAmount = Number(bookingRow.session_price_kobo);
   const paidAmount = Number(paystackData.data.amount);
-  if (!Number.isFinite(expectedAmount) || expectedAmount <= 0 || !Number.isFinite(paidAmount) || paidAmount < expectedAmount) {
+  if (!Number.isSafeInteger(expectedAmount) || expectedAmount <= 0 || !Number.isSafeInteger(paidAmount) || paidAmount !== expectedAmount) {
     const err = new Error('Payment amount does not match the booking session price.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (bookingRow.status !== 'confirmed' || bookingRow.payment_status === 'refunded' || bookingRow.payment_status === 'reversed') {
+    const err = new Error('This booking is not eligible for payment confirmation.');
+    err.statusCode = 409;
+    throw err;
+  }
+  if (!paystackTxnId) {
+    const err = new Error('Paystack verification response is missing a transaction identifier.');
     err.statusCode = 400;
     throw err;
   }
@@ -390,6 +471,17 @@ export async function verifyAndConfirmTutorPayment(reference, { expectedUserId }
     const err = new Error(error.message || 'Failed to confirm session payment in database');
     err.statusCode = 500;
     throw err;
+  }
+  if (!result?.success) {
+    const err = new Error('Payment confirmation was not committed by the database.');
+    err.statusCode = 500;
+    throw err;
+  }
+  if (attempt && supabaseAdmin) {
+    const { error: attemptUpdateError } = await supabaseAdmin.from('tutor_payment_attempts').update({
+      status: 'success', paystack_transaction_id: paystackTxnId, verified_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    }).eq('reference', reference).neq('status', 'success');
+    if (attemptUpdateError) throw Object.assign(new Error('Payment is verified but attempt audit update failed; retry verification.'), { statusCode: 503 });
   }
 
   let tutorEmail = null;
@@ -456,6 +548,24 @@ export async function createPaystackRecipient({ accountName, accountNumber, bank
   return result.data.recipient_code;
 }
 
+async function initiateTutorTransfer(withdrawal, transferReference) {
+  const result = await paystackRequest('/transfer', 'POST', {
+    source: 'balance',
+    reason: `Studora tutor earnings payout — ${withdrawal.account_name}`,
+    amount: withdrawal.amount_kobo,
+    recipient: withdrawal.paystack_recipient_code,
+    currency: withdrawal.currency || 'NGN',
+    reference: transferReference
+  });
+  const transferCode = result.data?.transfer_code || null;
+  const { data: stored, error } = await supabaseAdmin.from('tutor_withdrawals').update({
+    paystack_transfer_code: transferCode,
+    updated_at: new Date().toISOString()
+  }).eq('id', withdrawal.id).eq('paystack_transfer_reference', transferReference).select('id').maybeSingle();
+  if (error || !stored) throw Object.assign(new Error('Transfer was initiated and is being reconciled. Do not retry the payout.'), { statusCode: 503 });
+  return { transferCode, transferReference, status: 'processing' };
+}
+
 // ── 4. Execute Tutor Payout (Paystack Transfer) ───────────────────────────────
 
 /**
@@ -467,6 +577,7 @@ export async function createPaystackRecipient({ accountName, accountNumber, bank
  * @returns {object} { success, withdrawalId, transferCode, transferReference }
  */
 export async function executeTutorPayout(withdrawalId, adminJwt) {
+  if (!supabaseAdmin) throw Object.assign(new Error('Secure payout processing requires server Supabase credentials.'), { statusCode: 503 });
   if (!withdrawalId) {
     const err = new Error('Withdrawal ID required');
     err.statusCode = 400;
@@ -474,12 +585,12 @@ export async function executeTutorPayout(withdrawalId, adminJwt) {
   }
 
   // Fetch withdrawal details from Supabase
-  const client = supabaseAdmin || supabaseAnon;
+  const client = supabaseAdmin;
   const headers = adminJwt ? { Authorization: `Bearer ${adminJwt}` } : {};
 
   const { data: wd, error: fetchErr } = await client
     .from('tutor_withdrawals')
-    .select('id, tutor_id, amount_kobo, currency, paystack_recipient_code, status, account_name')
+    .select('id, tutor_id, amount_kobo, currency, paystack_recipient_code, status, account_name, paystack_transfer_reference, paystack_transfer_code')
     .eq('id', withdrawalId)
     .single();
 
@@ -489,6 +600,28 @@ export async function executeTutorPayout(withdrawalId, adminJwt) {
     throw err;
   }
 
+  if (wd.status === 'processing' && wd.paystack_transfer_reference) {
+    // The initiation request may have timed out after Paystack accepted it.
+    // Verify the stable reference; never submit the same payout twice.
+    let verified;
+    try {
+      verified = await paystackRequest(`/transfer/verify/${encodeURIComponent(wd.paystack_transfer_reference)}`, 'GET');
+    } catch (error) {
+      if (error.statusCode !== 404) throw error;
+      // Reuse Paystack's stable reference after provider verification says the
+      // ambiguous earlier request never created a transfer.
+      return { success: true, withdrawalId, ...await initiateTutorTransfer(wd, wd.paystack_transfer_reference), reconciled: true };
+    }
+    const providerStatus = verified.data?.status;
+    if (providerStatus === 'success') await finalizeWithdrawal(wd.paystack_transfer_reference, 'paid');
+    if (providerStatus === 'failed' || providerStatus === 'reversed') {
+      await finalizeWithdrawal(wd.paystack_transfer_reference, providerStatus, verified.data?.gateway_response);
+    }
+    return { success: true, withdrawalId, transferCode: wd.paystack_transfer_code || verified.data?.transfer_code || null,
+      transferReference: wd.paystack_transfer_reference,
+      status: providerStatus === 'success' ? 'paid' : (providerStatus === 'failed' || providerStatus === 'reversed' ? providerStatus : 'processing'),
+      reconciled: true };
+  }
   if (wd.status !== 'admin_approved') {
     const err = new Error(`Withdrawal must be admin_approved to initiate transfer. Current status: ${wd.status}`);
     err.statusCode = 400;
@@ -502,52 +635,19 @@ export async function executeTutorPayout(withdrawalId, adminJwt) {
   }
 
   // Idempotency key based on withdrawal ID
-  const transferReference = `PAYOUT_${withdrawalId.replace('wd_', '').toUpperCase()}`;
+  const transferReference = `payout_${withdrawalId.replace(/^wd_/, '').toLowerCase()}`;
 
-  // Initiate Paystack Transfer (amount in kobo)
-  const transferResult = await paystackRequest('/transfer', 'POST', {
-    source:    'balance',
-    reason:    `Studora tutor earnings payout — ${wd.account_name}`,
-    amount:    wd.amount_kobo, // Paystack uses kobo for NGN
-    recipient: wd.paystack_recipient_code,
-    currency:  wd.currency || 'NGN',
-    reference: transferReference
+  // Atomically claim before contacting Paystack. A second concurrent request
+  // cannot initiate another transfer with a different reference.
+  const { data: claimed, error: claimError } = await client.rpc('claim_tutor_withdrawal_for_transfer', {
+    p_withdrawal_id: withdrawalId,
+    p_transfer_reference: transferReference
   });
-
-  const transferCode = transferResult.data?.transfer_code;
-  const actualRef    = transferResult.data?.reference || transferReference;
-
-  // Update withdrawal to 'processing' with transfer code
-  const { error: updateErr } = await client
-    .from('tutor_withdrawals')
-    .update({
-      status:                    'processing',
-      paystack_transfer_code:    transferCode || null,
-      paystack_transfer_reference: actualRef,
-      updated_at:                new Date().toISOString()
-    })
-    .eq('id', withdrawalId)
-    .eq('status', 'admin_approved'); // Only update if still in approved state (idempotent guard)
-
-  if (updateErr) {
-    // Non-fatal: transfer was initiated but status update failed
-    console.error('[tutor-financial-service] Warning: transfer initiated but DB status update failed:', updateErr.message);
+  if (claimError || !claimed?.success) {
+    throw Object.assign(new Error('Withdrawal could not be claimed for transfer; reload its current status.'), { statusCode: 409 });
   }
 
-  // Update associated ledger entries from withdrawal_requested → processing
-  await client
-    .from('tutor_session_ledger')
-    .update({ earning_status: 'processing', updated_at: new Date().toISOString() })
-    .eq('tutor_id', wd.tutor_id)
-    .eq('earning_status', 'withdrawal_requested');
-
-  return {
-    success:           true,
-    withdrawalId,
-    transferCode:      transferCode || null,
-    transferReference: actualRef,
-    status:            'processing'
-  };
+  return { success: true, withdrawalId, ...await initiateTutorTransfer(wd, transferReference) };
 }
 
 // ── 5. Finalize Withdrawal (webhook) ──────────────────────────────────────────
@@ -561,11 +661,12 @@ export async function executeTutorPayout(withdrawalId, adminJwt) {
  * @param {string} [failureReason]   - For failed transfers
  */
 export async function finalizeWithdrawal(transferReference, finalStatus, failureReason = null) {
-  const client = supabaseAdmin || supabaseAnon;
+  if (!supabaseAdmin) throw Object.assign(new Error('Secure payout processing requires server Supabase credentials.'), { statusCode: 503 });
+  const client = supabaseAdmin;
 
   const { data: wd, error: fetchErr } = await client
     .from('tutor_withdrawals')
-    .select('id, tutor_id, amount_kobo, status')
+    .select('id, tutor_id, amount_kobo, currency, status')
     .eq('paystack_transfer_reference', transferReference)
     .maybeSingle();
 
@@ -575,40 +676,26 @@ export async function finalizeWithdrawal(transferReference, finalStatus, failure
   }
 
   // Idempotent: already in terminal state
-  if (wd.status === finalStatus || wd.status === 'paid') {
+  if (wd.status === finalStatus || ['paid', 'failed', 'reversed'].includes(wd.status)) {
     return { handled: true, idempotent: true, withdrawalId: wd.id };
   }
 
-  if (finalStatus === 'paid') {
-    // Mark withdrawal paid
-    await client.from('tutor_withdrawals').update({
-      status:       'paid',
-      completed_at: new Date().toISOString(),
-      updated_at:   new Date().toISOString()
-    }).eq('id', wd.id);
-
-    // Mark ledger entries as paid
-    await client.from('tutor_session_ledger').update({
-      earning_status: 'paid',
-      updated_at:     new Date().toISOString()
-    }).eq('tutor_id', wd.tutor_id).eq('earning_status', 'processing');
-
-  } else if (finalStatus === 'failed') {
-    // Mark withdrawal failed (never delete — only mark)
-    await client.from('tutor_withdrawals').update({
-      status:         'failed',
-      failure_reason: failureReason || 'Transfer failed',
-      updated_at:     new Date().toISOString()
-    }).eq('id', wd.id);
-
-    // Return ledger entries from processing → available (so tutor can retry)
-    await client.from('tutor_session_ledger').update({
-      earning_status: 'available',
-      updated_at:     new Date().toISOString()
-    }).eq('tutor_id', wd.tutor_id).eq('earning_status', 'processing');
+  const verified = await paystackRequest(`/transfer/verify/${encodeURIComponent(transferReference)}`, 'GET');
+  const transfer = verified.data;
+  const expectedProviderStatus = { paid: 'success', failed: 'failed', reversed: 'reversed' }[finalStatus];
+  if (!transfer || transfer.reference !== transferReference || transfer.status !== expectedProviderStatus ||
+      Number(transfer.amount) !== Number(wd.amount_kobo) ||
+      String(transfer.currency || '').toUpperCase() !== String(wd.currency || 'NGN').toUpperCase()) {
+    throw Object.assign(new Error('Paystack transfer verification did not match the expected payout.'), { statusCode: 409 });
   }
 
-  return { handled: true, idempotent: false, withdrawalId: wd.id, finalStatus };
+  const { data, error } = await client.rpc('finalize_tutor_withdrawal', {
+    p_transfer_reference: transferReference,
+    p_final_status: finalStatus,
+    p_failure_reason: failureReason
+  });
+  if (error) throw Object.assign(new Error('Unable to atomically finalize payout and earnings.'), { statusCode: 503 });
+  return { ...data, withdrawalId: wd.id, finalStatus };
 }
 
 // ── 6. Paystack Webhook Handler (Tutor Session Events) ────────────────────────
@@ -630,6 +717,10 @@ export async function handleTutorPaystackWebhook(rawBody, signature, paystackSig
   }
   const rawBodyBytes = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody);
   const rawBodyText = rawBodyBytes.toString('utf8');
+
+  if (!PAYSTACK_WEBHOOK_SECRET) {
+    throw Object.assign(new Error('Tutor payment webhook signing secret is not configured.'), { statusCode: 503, code: 'WEBHOOK_SECRET_MISSING' });
+  }
 
   // 2. Verify HMAC-SHA512 signature (Paystack-Signature with 300s replay window, or legacy x-paystack-signature)
   let signatureValid = false;
@@ -656,14 +747,12 @@ export async function handleTutorPaystackWebhook(rawBody, signature, paystackSig
   }
 
   if (!signatureValid) {
-    if (PAYSTACK_WEBHOOK_SECRET || !IS_TUTOR_TEST_MODE) {
-      const err = new Error('Invalid Paystack webhook signature');
-      err.statusCode = 401;
-      err.code = 'WEBHOOK_INVALID_SIGNATURE';
-      throw err;
-    }
+    const err = new Error('Invalid Paystack webhook signature');
+    err.statusCode = 401;
+    err.code = 'WEBHOOK_INVALID_SIGNATURE';
+    throw err;
   }
-  if (!PAYSTACK_WEBHOOK_SECRET && !IS_TUTOR_TEST_MODE) {
+  if (!PAYSTACK_WEBHOOK_SECRET) {
     const err = new Error('Webhook secret not configured');
     err.statusCode = 500;
     err.code = 'WEBHOOK_SECRET_MISSING';
@@ -693,64 +782,78 @@ export async function handleTutorPaystackWebhook(rawBody, signature, paystackSig
     throw err;
   }
 
-  // Idempotency: Insert into payment_webhook_events
-  const hookDbId = 'wh_tut_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
-  const insertRes = await db.query(`
-    INSERT INTO payment_webhook_events (id, event_id, event_type, payload, processed)
-    VALUES ($1, $2, $3, $4, false)
-    ON CONFLICT (event_id) DO NOTHING
-    RETURNING id, processed;
-  `, [hookDbId, eventId, eventType, rawBodyText]);
-
-  if (insertRes.rows.length === 0) {
-    const checkRes = await db.query(`SELECT processed FROM payment_webhook_events WHERE event_id = $1;`, [eventId]);
-    if (checkRes.rows[0]?.processed) {
-      return { handled: true, duplicate: true, event: eventType };
+  // Persist tutor events in Supabase so idempotency works across Vercel
+  // instances. The local PGlite event table is only a development fallback.
+  if (!supabaseAdmin && process.env.NODE_ENV === 'production') {
+    throw Object.assign(new Error('Persistent webhook store is unavailable.'), { statusCode: 503 });
+  }
+  if (supabaseAdmin) {
+    const { error: insertError } = await supabaseAdmin.from('tutor_paystack_webhook_events').insert({
+      event_id: eventId, event_type: eventType, payload: event, processed: false
+    });
+    if (insertError?.code === '23505') {
+      const { data: saved, error: readError } = await supabaseAdmin.from('tutor_paystack_webhook_events')
+        .select('processed').eq('event_id', eventId).maybeSingle();
+      if (readError) throw Object.assign(new Error('Unable to read webhook idempotency record.'), { statusCode: 503 });
+      if (saved?.processed) return { handled: true, duplicate: true, event: eventType };
+    } else if (insertError) {
+      throw Object.assign(new Error('Unable to persist webhook event.'), { statusCode: 503 });
     }
+  } else {
+    const hookDbId = 'wh_tut_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+    await db.query(`INSERT INTO payment_webhook_events (id, event_id, event_type, payload, processed)
+      VALUES ($1, $2, $3, $4, false) ON CONFLICT (event_id) DO NOTHING`, [hookDbId, eventId, eventType, rawBodyText]);
   }
 
   // 4. Route events
+  let handledResult;
   switch (eventType) {
     case 'charge.success': {
       // Only handle tutor session payments (reference starts with STU_)
       const reference = data.reference || '';
       if (!reference.startsWith('STU_')) {
-        return { handled: false, event: eventType, reason: 'Not a tutor session reference' };
+        handledResult = { handled: false, event: eventType, reason: 'Not a tutor session reference' };
+        break;
       }
-
-      try {
-        const result = await verifyAndConfirmTutorPayment(reference);
-        return { handled: true, event: eventType, result };
-      } catch (err) {
-        // Log but don't fail the webhook — return 200 to prevent Paystack retries
-        console.error('[tutor-financial-service] charge.success processing error:', err.message);
-        return { handled: true, event: eventType, error: err.message };
-      }
+      handledResult = { handled: true, event: eventType, result: await verifyAndConfirmTutorPayment(reference) };
+      break;
     }
 
     case 'transfer.success': {
       const reference = data.reference || '';
-      if (!reference.startsWith('PAYOUT_')) {
-        return { handled: false, event: eventType, reason: 'Not a Studora payout reference' };
+      if (!reference.startsWith('payout_')) {
+        handledResult = { handled: false, event: eventType, reason: 'Not a Studora payout reference' };
+        break;
       }
       const result = await finalizeWithdrawal(reference, 'paid');
-      return { handled: true, event: eventType, result };
+      handledResult = { handled: true, event: eventType, result };
+      break;
     }
 
     case 'transfer.failed':
     case 'transfer.reversed': {
       const reference     = data.reference || '';
       const failureReason = data.gateway_response || data.reason || eventType;
-      if (!reference.startsWith('PAYOUT_')) {
-        return { handled: false, event: eventType, reason: 'Not a Studora payout reference' };
+      if (!reference.startsWith('payout_')) {
+        handledResult = { handled: false, event: eventType, reason: 'Not a Studora payout reference' };
+        break;
       }
-      const result = await finalizeWithdrawal(reference, 'failed', failureReason);
-      return { handled: true, event: eventType, result };
+      const result = await finalizeWithdrawal(reference, eventType === 'transfer.reversed' ? 'reversed' : 'failed', failureReason);
+      handledResult = { handled: true, event: eventType, result };
+      break;
     }
 
     default:
-      return { handled: false, event: eventType, reason: 'Unhandled event type' };
+      handledResult = { handled: false, event: eventType, reason: 'Unhandled event type' };
   }
+
+  if (supabaseAdmin) {
+    const { error: markError } = await supabaseAdmin.from('tutor_paystack_webhook_events')
+      .update({ processed: true, processing_error: null, processed_at: new Date().toISOString() })
+      .eq('event_id', eventId);
+    if (markError) throw Object.assign(new Error('Webhook processed but could not persist completion state.'), { statusCode: 503 });
+  }
+  return handledResult;
 }
 
 // ── 7. Payout Profile Verification ───────────────────────────────────────────
@@ -852,6 +955,15 @@ export async function completeBookingSession(supabaseJwt, bookingId) {
     throw err;
   }
 
+  return data;
+}
+
+export async function startTutorBookingSession(supabaseJwt, bookingId) {
+  if (!bookingId) throw Object.assign(new Error('Booking ID is required'), { statusCode: 400 });
+  const { data, error } = await supabaseAnon.rpc('start_tutor_booking_session', {
+    p_booking_id: bookingId
+  }, { headers: { Authorization: `Bearer ${supabaseJwt}` } });
+  if (error) throw Object.assign(new Error(error.message || 'Unable to start session.'), { statusCode: 400 });
   return data;
 }
 

@@ -161,7 +161,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
       {/* ── 1. Session Pricing ── */}
-      <div className="bg-white border border-border rounded-card p-6 shadow-tactile-raised space-y-4">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 shadow-tactile-raised dark:shadow-none space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-academic-50 border border-academic-200 flex items-center justify-center text-academic">
             <DollarSign className="w-5 h-5" />
@@ -199,7 +199,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
               value={priceNaira}
               onChange={(e) => setPriceNaira(e.target.value)}
               placeholder="e.g. 5000"
-              className="w-full text-sm p-2.5 bg-white border border-border rounded-btn text-ink focus:border-academic focus:outline-none font-mono font-bold"
+              className="w-full text-sm p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none font-mono font-bold"
               required
             />
             <p className="text-[10px] text-muted mt-1 font-mono">
@@ -222,7 +222,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
       </div>
 
       {/* ── 2. Bank Account / Payout Setup ── */}
-      <div className="bg-white border border-border rounded-card p-6 shadow-tactile-raised space-y-4">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 shadow-tactile-raised dark:shadow-none space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-navy-50 border border-navy-200 flex items-center justify-center text-navy-700">
@@ -257,7 +257,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
                 const b = banks.find((item) => item.code === e.target.value);
                 if (b) setBankName(b.name);
               }}
-              className="w-full text-xs p-2.5 bg-white border border-border rounded-btn text-ink focus:border-academic focus:outline-none"
+              className="w-full text-xs p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none"
               required
             >
               <option value="">Select a Nigerian bank…</option>
@@ -277,7 +277,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
               placeholder="e.g. 0123456789"
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
-              className="w-full text-xs p-2.5 bg-white border border-border rounded-btn text-ink focus:border-academic focus:outline-none font-mono"
+              className="w-full text-xs p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none font-mono"
               required
             />
           </div>
@@ -289,7 +289,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
               placeholder="Must match bank account name exactly"
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
-              className="w-full text-xs p-2.5 bg-white border border-border rounded-btn text-ink focus:border-academic focus:outline-none"
+              className="w-full text-xs p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none"
               required
             />
           </div>

@@ -344,7 +344,7 @@ export function LearningWorkspacePage({
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Card 1: Diagnosed Weakness / Remediation */}
-              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-border/15 space-y-2">
+              <div className="p-4 rounded-xl bg-white/70 dark:bg-[#142D23] border border-border dark:border-[#AAD2B9]/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5" />
@@ -374,7 +374,7 @@ export function LearningWorkspacePage({
               </div>
 
               {/* Card 2: Daily Questions Summary */}
-              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-border/15 space-y-2">
+              <div className="p-4 rounded-xl bg-white/70 dark:bg-[#142D23] border border-border dark:border-[#AAD2B9]/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#176B4D] dark:text-[#A7F3D0] flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5" />
@@ -396,7 +396,7 @@ export function LearningWorkspacePage({
               </div>
 
               {/* Card 3: Educational Videos */}
-              <div className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-border dark:border-border/15 space-y-2">
+              <div className="p-4 rounded-xl bg-white/70 dark:bg-[#142D23] border border-border dark:border-[#AAD2B9]/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
                     <Video className="w-3.5 h-3.5" />
@@ -505,11 +505,11 @@ export function LearningWorkspacePage({
                   {dailyQuestions.questions.map((q, idx) => (
                     <div
                       key={q.id || idx}
-                      className="p-4 rounded-xl bg-white dark:bg-surface-raised border border-border dark:border-border/15 shadow-sm space-y-2"
+                      className="p-4 rounded-xl bg-white dark:bg-[#142D23] border border-border dark:border-[#AAD2B9]/10 shadow-sm space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-xs text-ink dark:text-white flex items-center gap-2">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-muted">
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-100 dark:bg-[#0B1D16] text-muted dark:text-[#A8B8AE]">
                             Q{idx + 1}
                           </span>
                           {q.topicName || q.subjectName}

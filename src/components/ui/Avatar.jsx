@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 export function Avatar({
   name = 'Student',
@@ -7,6 +7,8 @@ export function Avatar({
   className = '',
   border = true
 }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [src]);
   const sizeClasses = {
     sm: 'w-7 h-7 text-[11px]',
     md: 'w-8 h-8 text-xs',
@@ -23,7 +25,7 @@ export function Avatar({
 
   const initials = getInitials(name);
 
-  if (src && typeof src === 'string' && src.trim() !== '') {
+  if (src && typeof src === 'string' && src.trim() !== '' && !imageFailed) {
     return (
       <img
         src={src}
@@ -33,9 +35,7 @@ export function Avatar({
         className={`rounded-full object-cover shrink-0 select-none ${sizeClasses[size] || sizeClasses.md} ${
           border ? 'border border-border shadow-subtle' : ''
         } ${className}`}
-        onError={(e) => {
-          e.target.style.display = 'none';
-        }}
+        onError={() => setImageFailed(true)}
       />
     );
   }
@@ -43,9 +43,9 @@ export function Avatar({
   return (
     <div
       aria-label={`${name}'s avatar`}
-      className={`rounded-full bg-academic-100 text-academic font-sans font-bold flex items-center justify-center shrink-0 select-none ${
+      className={`rounded-full bg-academic-100 text-academic dark:bg-[#176B4D]/25 dark:text-[#B8E5C8] font-sans font-bold flex items-center justify-center shrink-0 select-none ${
         sizeClasses[size] || sizeClasses.md
-      } ${border ? 'border border-academic-200/60' : ''} ${className}`}
+      } ${border ? 'border border-academic-200/60 dark:border-white/10' : ''} ${className}`}
     >
       <span>{initials}</span>
     </div>

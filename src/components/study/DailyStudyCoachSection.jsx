@@ -194,7 +194,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-6 text-center space-y-2">
+      <div className="bg-white dark:bg-[#10271E] border border-border dark:border-[#AAD2B9]/10 rounded-card p-6 text-center space-y-2">
         <div className="w-8 h-8 rounded-xl bg-academic-50 text-academic flex items-center justify-center mx-auto animate-pulse">
           <Sparkles className="w-4 h-4 animate-spin" />
         </div>
@@ -219,17 +219,17 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
         </div>
       )}
       {/* ── Top Header Strip ── */}
-      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 shadow-tactile-surface flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#10271E] border border-border dark:border-[#AAD2B9]/10 rounded-card p-5 shadow-tactile-surface flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic-900/40 text-academic flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-[#176B4D]/20 text-academic dark:text-[#A8D8B8] flex items-center justify-center shrink-0">
             <Sparkles className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-ink dark:text-white">Daily AI Study Coach</h2>
-              <Badge variant="academic">Today's Adaptive Plan</Badge>
+              <Badge variant="academic" className="dark:bg-[#176B4D]/20 dark:text-[#B8E5C8] dark:border-[#8FC9AE]/20 dark:shadow-none">Today's Adaptive Plan</Badge>
             </div>
-            <p className="text-xs text-muted mt-0.5 leading-relaxed">
+            <p className="text-xs text-muted dark:text-[#A8B8AE] mt-0.5 leading-relaxed">
               {dailyPlan?.aiCoachingNote || "Evidence-calibrated learning plan tailored to your strengths, weaknesses, and exams."}
             </p>
           </div>
@@ -239,7 +239,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
           <button
             type="button"
             onClick={() => setIsPrefsModalOpen(true)}
-            className="px-3 py-1.5 rounded-xl border border-border bg-canvas hover:bg-black/5 dark:hover:bg-white/5 text-xs text-ink font-semibold flex items-center gap-1.5 transition-colors"
+            className="px-3 py-1.5 rounded-xl border border-border dark:border-[#AAD2B9]/12 bg-canvas dark:bg-[#0B1D16] hover:bg-black/5 dark:hover:bg-white/5 text-xs text-ink dark:text-[#DCE9E0] font-semibold flex items-center gap-1.5 transition-colors"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-muted" />
             <span>Preferences</span>
@@ -248,7 +248,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
             type="button"
             onClick={handleRegeneratePlan}
             disabled={regenerating}
-            className="p-2 rounded-xl bg-canvas hover:bg-black/5 dark:hover:bg-white/5 text-muted hover:text-ink text-xs transition-colors"
+            className="p-2 rounded-xl bg-canvas dark:bg-[#0B1D16] hover:bg-black/5 dark:hover:bg-white/5 text-muted dark:text-[#A8B8AE] hover:text-ink dark:hover:text-white text-xs transition-colors"
             title="Re-calibrate Plan"
           >
             <RefreshCw className={`w-4 h-4 ${regenerating ? 'animate-spin' : ''}`} />
@@ -301,16 +301,16 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
 
       {/* ── Daily Personalized Questions Card (Phase B) ── */}
       {dailyQuestionsData && dailyQuestionsData.questions && dailyQuestionsData.questions.length > 0 && (
-        <div className="bg-gradient-to-r from-[#DDEFE5]/70 to-white dark:from-[#176B4D]/20 dark:to-[#0B1D16] border border-[#176B4D]/30 dark:border-[#8FC9AE]/15 rounded-card p-4 sm:p-5 shadow-sm space-y-3">
+        <div className="bg-gradient-to-r from-[#DDEFE5]/70 to-white dark:from-[#176B4D]/20 dark:via-[#142D23] dark:to-[#10271E] border border-[#176B4D]/30 dark:border-[#8FC9AE]/15 rounded-card p-4 sm:p-5 shadow-sm space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#176B4D] text-white flex items-center justify-center shrink-0 shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-[#176B4D] dark:bg-[#21865F] text-white flex items-center justify-center shrink-0 shadow-sm">
                 <BookOpen className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-bold text-ink dark:text-white">Daily Personalized Questions</h3>
-                  <Badge variant="academic">Profile Grounded</Badge>
+                  <Badge variant="academic" className="dark:bg-[#176B4D]/20 dark:text-[#B8E5C8] dark:border-[#8FC9AE]/20 dark:shadow-none">Profile Grounded</Badge>
                 </div>
                 <p className="text-xs text-muted dark:text-white/70 mt-0.5">
                   {dailyQuestionsData.rationale}
@@ -351,10 +351,10 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
           {showQuestionsPreview && (
             <div className="pt-3 border-t border-[#176B4D]/20 space-y-2">
               {dailyQuestionsData.questions.map((q, idx) => (
-                <div key={q.id || idx} className="p-3 rounded-xl bg-white dark:bg-white/5 border border-border dark:border-border/15 text-xs space-y-1">
+                <div key={q.id || idx} className="p-3 rounded-xl bg-white dark:bg-[#142D23] border border-border dark:border-[#AAD2B9]/10 text-xs space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-ink dark:text-white flex items-center gap-2">
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-muted">
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-[#0B1D16] text-muted dark:text-[#A8B8AE]">
                         Q{idx + 1}
                       </span>
                       {q.topicName || q.subjectName || 'Curriculum Practice'}
@@ -397,7 +397,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
                     ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40 shadow-tactile-surface'
                     : isHigh
                     ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40 shadow-tactile-surface'
-                    : 'bg-white dark:bg-surface-raised border-border dark:border-border/15 shadow-tactile-surface'
+                    : 'bg-white dark:bg-[#142D23] border-border dark:border-[#AAD2B9]/10 shadow-tactile-surface'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -407,7 +407,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
                     className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                       isCompleted
                         ? 'bg-emerald-600 text-white'
-                        : 'border border-border dark:border-gray-700 hover:border-academic text-transparent hover:text-academic'
+                        : 'border border-border dark:border-[#8FC9AE]/35 hover:border-academic dark:hover:border-[#8FC9AE] text-transparent hover:text-academic dark:hover:text-[#8FC9AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic'
                     }`}
                     title={isCompleted ? 'Completed' : 'Mark Task as Completed'}
                   >
@@ -416,18 +416,18 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
 
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`text-xs font-bold ${isCompleted ? 'line-through text-muted' : 'text-ink dark:text-white'}`}>
+                      <span className={`text-xs font-bold ${isCompleted ? 'line-through text-muted' : 'text-ink dark:text-[#F1F7F3]'}`}>
                         {task.title}
                       </span>
-                      {isUrgent && <Badge variant="danger" size="sm">Urgent Exam</Badge>}
-                      {isHigh && <Badge variant="warning" size="sm">Priority Weakness</Badge>}
-                      <span className="text-[11px] font-mono text-muted flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
+                      {isUrgent && <Badge variant="danger" size="sm" className="dark:bg-[#482322]/70 dark:text-[#F2B5AE] dark:border-[#D97970]/25 dark:shadow-none">Urgent Exam</Badge>}
+                      {isHigh && <Badge variant="warning" size="sm" className="dark:bg-[#3A301A]/75 dark:text-[#E8CF91] dark:border-[#C7A95B]/25 dark:shadow-none">Priority Weakness</Badge>}
+                      <span className="text-[11px] font-mono text-muted dark:text-[#A8B8AE] flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-current" />
                         {task.estimatedDurationMinutes} mins
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-muted leading-relaxed">
+                    <p className="text-[11px] text-muted dark:text-[#A8B8AE] leading-relaxed">
                       {task.learningObjective}
                     </p>
 
@@ -444,7 +444,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
                     <button
                       type="button"
                       onClick={() => handleSkipTask(task.id)}
-                      className="px-2.5 py-1 text-[11px] text-muted hover:text-ink transition-colors"
+                      className="px-2.5 py-1 text-[11px] text-muted dark:text-[#A8B8AE] hover:text-ink dark:hover:text-white transition-colors"
                     >
                       Skip
                     </button>

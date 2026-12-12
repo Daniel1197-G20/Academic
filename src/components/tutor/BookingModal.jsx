@@ -1,250 +1,359 @@
-
-
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Video,
-  MapPin,
-  CreditCard,
   AlertCircle,
+  CalendarDays,
+  Check,
+  Clock3,
   Loader2,
+  MapPin,
+  ShieldCheck,
+  Star,
+  Video,
+  WalletCards
 } from 'lucide-react';
-import { Button, Modal } from '../ui';
+import { Avatar, Button, Modal } from '../ui';
 import { supabase } from '../../lib/supabase/client';
 
-export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, showToast }) {
-  const [subject, setSubject] = useState(tutor?.subjectNames?.[0] || '');
+const CONTROL = 'min-h-12 w-full rounded-xl border border-border bg-white px-3.5 py-3 text-base text-ink outline-none transition focus:border-[#176B4D] focus:ring-2 focus:ring-[#176B4D]/15 dark:border-white/10 dark:bg-[#0B1C15] dark:text-white';
+
+const timeValue = (value = '') => String(value).slice(0, 5);
+const todayLocal = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+const dateLabel = (value) => value
+  ? new Date(`${value}T12:00:00`).toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  : 'Choose a date';
+const timeLabel = (value) => value
+  ? new Date(`2000-01-01T${value}`).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })
+  : 'Choose a start time';
+
+function getInitials(name = '') {
+  return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'T';
+}
+
+function getTutorDay(date) {
+  return date ? new Date(`${date}T12:00:00`).getDay() : null;
+}
+
+export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onNavigate, showToast }) {
+  const tutorId = tutor?.tutorId || tutor?.id;
+  const [subject, setSubject] = useState('');
+  const [slotDate, setSlotDate] = useState('');
   const [slotTime, setSlotTime] = useState('');
   const [mode, setMode] = useState('virtual');
   const [notes, setNotes] = useState('');
+  const [availability, setAvailability] = useState([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [authorizationUrl, setAuthorizationUrl] = useState('');
-  const [payableAmountKobo, setPayableAmountKobo] = useState(
-    Number.isSafeInteger(Number(tutor?.sessionPriceKobo)) && Number(tutor?.sessionPriceKobo) > 0
-      ? Number(tutor.sessionPriceKobo)
-      : null
-  );
+  const [error, setError] = useState('');
+  const [createdBooking, setCreatedBooking] = useState(null);
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef(null);
+  const requestId = useRef(0);
+  const bookingFormId = useId();
 
   useEffect(() => {
-    const price = Number(tutor?.sessionPriceKobo);
+    if (!isOpen || !tutorId) return undefined;
+    const currentRequest = ++requestId.current;
     setSubject(tutor?.subjectNames?.[0] || '');
-    setPayableAmountKobo(tutor?.sessionPriceKobo != null && Number.isSafeInteger(price) && price > 0 ? price : null);
-    setAuthorizationUrl('');
-    setError(null);
-  }, [tutor?.tutorId, tutor?.id, tutor?.sessionPriceKobo]);
+    setSlotDate('');
+    setSlotTime('');
+    setMode('virtual');
+    setNotes('');
+    setError('');
+    setCreatedBooking(null);
+    setClosing(false);
+    clearTimeout(closeTimer.current);
+    setAvailability([]);
+    setAvailabilityError('');
+    setAvailabilityLoading(true);
 
-  if (!tutor) return null;
-
-  const sessionPriceNaira = payableAmountKobo == null
-    ? 'Price unavailable'
-    : (payableAmountKobo / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' });
-
-  const handleBookSubmit = async (e) => {
-    e.preventDefault();
-    if (authorizationUrl) {
-      window.location.href = authorizationUrl;
-      return;
-    }
-    if (payableAmountKobo == null) {
-      setError('This tutor has not listed a session price yet. Please choose another tutor or check back later.');
-      return;
-    }
-    if (!subject.trim()) {
-      setError('Please select or enter a subject.');
-      return;
-    }
-    if (!slotTime.trim()) {
-      setError('Please select a preferred date and time.');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      // Get current Supabase session JWT
-      const { data: sessionData } = await supabase.auth.getSession();
-      const jwt = sessionData?.session?.access_token;
-
-      if (!jwt) {
-        throw new Error('Please sign in to book a tutoring session.');
-      }
-
-      const response = await fetch('/api/tutors/booking/initialize', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${jwt}`,
-        },
-        body: JSON.stringify({
-          tutorId: tutor.tutorId || tutor.id,
-          subject: subject.trim(),
-          slotTime: slotTime.trim(),
-          mode,
-          notes: notes.trim() || null,
-        }),
+    supabase.from('tutor_availability')
+      .select('day_of_week, start_time, end_time')
+      .eq('tutor_id', tutorId)
+      .eq('is_active', true)
+      .order('day_of_week')
+      .then(({ data, error: queryError }) => {
+        if (currentRequest !== requestId.current) return;
+        if (queryError) setAvailabilityError('Weekly hours are temporarily unavailable. You can still request a preferred time for the tutor to confirm.');
+        else setAvailability(data || []);
+      })
+      .catch(() => {
+        if (currentRequest === requestId.current) setAvailabilityError('Weekly hours are temporarily unavailable. You can still request a preferred time for the tutor to confirm.');
+      })
+      .finally(() => {
+        if (currentRequest === requestId.current) setAvailabilityLoading(false);
       });
 
-      const data = await response.json();
+    return () => { requestId.current += 1; };
+  }, [isOpen, tutorId]);
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to initialize booking');
-      }
+  const rangesForDate = useMemo(() => {
+    const day = getTutorDay(slotDate);
+    return availability.filter(item => Number(item.day_of_week) === day);
+  }, [availability, slotDate]);
 
-      if (data.authorizationUrl) {
-        const serverAmountKobo = Number(data.grossAmountKobo);
-        if (!Number.isSafeInteger(serverAmountKobo) || serverAmountKobo <= 0) {
-          throw new Error('The tutor price could not be confirmed. Please try again.');
-        }
-        if (serverAmountKobo !== payableAmountKobo) {
-          setPayableAmountKobo(serverAmountKobo);
-          setAuthorizationUrl(data.authorizationUrl);
-          setError('The tutor updated their session price. Review the current amount, then continue to Paystack.');
-          return;
-        }
-        showToast?.({
-          type: 'success',
-          title: 'Booking Initialized',
-          message: 'Redirecting to Paystack checkout to complete payment…',
-        });
-        window.location.href = data.authorizationUrl;
-      } else {
-        onPaymentInitialized?.(data);
-        onClose();
-      }
-    } catch (err) {
-      setError(err.message);
+  const timeIsAvailable = useMemo(() => {
+    if (!slotDate || !slotTime || availabilityLoading || !availability.length) return true;
+    const selected = slotTime.slice(0, 5);
+    return rangesForDate.some(range => selected >= timeValue(range.start_time) && selected < timeValue(range.end_time));
+  }, [availability.length, availabilityLoading, rangesForDate, slotDate, slotTime]);
+
+  const payableAmountKobo = Number(tutor?.sessionPriceKobo);
+  const hasPrice = Number.isSafeInteger(payableAmountKobo) && payableAmountKobo > 0;
+  const priceLabel = hasPrice
+    ? (payableAmountKobo / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })
+    : 'Price unavailable';
+  const reviewCount = Number(tutor?.reviewCount) || 0;
+  const rating = Number(tutor?.rating);
+
+  const handleClose = () => {
+    if (loading || closing) return;
+    setClosing(true);
+    closeTimer.current = setTimeout(() => onClose?.(), 180);
+  };
+
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError('');
+    if (!hasPrice) return setError('This tutor has not listed a session price yet.');
+    if (!subject.trim()) return setError('Choose the subject you would like help with.');
+    if (!slotDate || !slotTime) return setError('Choose a preferred date and start time.');
+    const localStart = new Date(`${slotDate}T${slotTime}:00`);
+    if (!Number.isFinite(localStart.getTime()) || localStart <= new Date()) return setError('Choose a future date and time.');
+    if (availability.length && !rangesForDate.length) return setError('This date is outside the tutor’s published weekly availability.');
+    if (availability.length && !timeIsAvailable) return setError('Choose a start time within the tutor’s published hours.');
+
+    setLoading(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in to request a tutoring session.');
+
+      const response = await fetch('/api/tutors/booking/create', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({
+          tutorId,
+          subject: subject.trim(),
+          slotTime: localStart.toISOString(),
+          mode,
+          notes: notes.trim() || null
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Your booking could not be created. Please try again.');
+      if (result.success !== true || !result.bookingId) throw new Error('The booking was not confirmed by Studora. Please try again.');
+      const amount = Number(result.grossAmountKobo);
+      if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('The tutor’s price could not be confirmed. Please try again.');
+
+      const booking = {
+        ...result,
+        amountKobo: amount,
+        slotTime: localStart.toISOString(),
+        subject: subject.trim(),
+        mode,
+        tutorName: tutor.fullName,
+        tutorId
+      };
+      setCreatedBooking(booking);
+      onPaymentInitialized?.(result);
+      showToast?.({ type: 'success', title: 'Booking requested', message: 'Your tutor will review the request. Payment is due before the session begins.' });
+    } catch (requestError) {
+      setError(requestError.name === 'AbortError'
+        ? 'The request took too long to respond. Check your bookings before trying again.'
+        : requestError.message || 'A network error interrupted the request. Please try again.');
     } finally {
+      clearTimeout(timeout);
       setLoading(false);
     }
   };
 
+  if (!tutor) return null;
+
+  const ratingIsReal = reviewCount > 0 && Number.isFinite(rating) && rating > 0;
+  const title = createdBooking ? 'Booking request received' : `Book a session`;
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Book Session with ${tutor.fullName}`} maxWidth="max-w-xl">
-      <form onSubmit={handleBookSubmit} className="space-y-4">
-        {error && (
-          <div className="p-3 rounded-btn bg-danger-50 dark:bg-danger-700/15 border border-danger-200 dark:border-danger-500/30 text-xs text-danger dark:text-danger-100 flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Tutor info banner */}
-        <div className="bg-academic-50 dark:bg-academic-900/35 border border-academic-200 dark:border-academic-700/60 rounded-btn p-3.5 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-academic text-white font-bold flex items-center justify-center text-sm shrink-0">
-            {tutor.fullName?.[0] || 'T'}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-ink truncate">{tutor.fullName}</p>
-            <p className="text-xs text-muted dark:text-white/60 truncate">{tutor.title || 'Verified Studora Tutor'}</p>
-          </div>
+    <Modal
+      isOpen={isOpen}
+      closing={closing}
+      onClose={handleClose}
+      closeOnBackdrop={!loading}
+      closeOnEscape={!loading}
+      mobileSheet
+      title={title}
+      description={createdBooking ? 'Your session is awaiting tutor confirmation.' : 'Choose a time that works for your learning goals.'}
+      headerIcon={<CalendarDays className="h-5 w-5" />}
+      maxWidth="max-w-5xl"
+      bodyClassName="no-scrollbar p-0"
+      footerClassName="px-5 py-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-7"
+      className={createdBooking ? 'h-auto' : 'h-[min(820px,calc(100dvh-32px))]'}
+      footer={createdBooking ? (
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="min-h-11" onClick={handleClose}>Back to tutors</Button>
+          {onNavigate && <Button type="button" variant="academic" className="min-h-11" onClick={() => onNavigate('dashboard')}>View my bookings</Button>}
         </div>
-
-        {/* Subject Selection */}
-        <div>
-          <label className="block text-xs font-semibold text-ink dark:text-white/85 mb-1">Select Subject *</label>
-          {tutor.subjectNames && tutor.subjectNames.length > 0 ? (
-            <select
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="w-full text-xs p-2.5 bg-white dark:bg-navy-900 border border-border dark:border-navy-700 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none"
-              required
-            >
-              {tutor.subjectNames.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type="text"
-              placeholder="e.g. Organic Chemistry, Calculus"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="w-full text-xs p-2.5 bg-white dark:bg-navy-900 border border-border dark:border-navy-700 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none"
-              required
-            />
-          )}
-        </div>
-
-        {/* Session Mode */}
-        <div>
-          <label className="block text-xs font-semibold text-ink dark:text-white/85 mb-1">Session Mode *</label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setMode('virtual')}
-              className={`p-2.5 rounded-btn border text-xs font-medium flex items-center justify-center gap-2 transition-all ${mode === 'virtual'
-                  ? 'bg-academic-50 dark:bg-academic-900/60 border-academic-300 dark:border-academic-500 text-academic dark:text-academic-200 font-bold shadow-tactile-surface'
-                  : 'bg-white dark:bg-navy-900 border-border dark:border-navy-700 text-muted dark:text-white/65 hover:text-ink dark:hover:text-white'
-                }`}
-            >
-              <Video className="w-4 h-4" />
-              Virtual (Online Video)
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('physical')}
-              className={`p-2.5 rounded-btn border text-xs font-medium flex items-center justify-center gap-2 transition-all ${mode === 'physical'
-                  ? 'bg-academic-50 dark:bg-academic-900/60 border-academic-300 dark:border-academic-500 text-academic dark:text-academic-200 font-bold shadow-tactile-surface'
-                  : 'bg-white dark:bg-navy-900 border-border dark:border-navy-700 text-muted dark:text-white/65 hover:text-ink dark:hover:text-white'
-                }`}
-            >
-              <MapPin className="w-4 h-4" />
-              Physical (In-Person)
-            </button>
+      ) : (
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="hidden text-xs text-muted dark:text-white/50 sm:block">No payment is taken when you request a session.</p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button type="button" variant="outline" onClick={handleClose} disabled={loading} className="min-h-12 sm:min-h-11">Cancel</Button>
+            <Button type="submit" form={bookingFormId} variant="academic" loading={loading} disabled={!hasPrice || availabilityLoading} className="min-h-12 min-w-44 px-6 sm:min-h-11">
+              {loading ? 'Sending request…' : 'Request Session'}
+            </Button>
           </div>
         </div>
+      )}
+    >
+      {createdBooking ? (
+        <div className="space-y-5 px-5 py-6 sm:px-7">
+            <div className="flex items-center gap-3 rounded-2xl border border-[#176B4D]/15 bg-[#176B4D]/[0.045] p-4 dark:border-[#8FC9AE]/20 dark:bg-[#8FC9AE]/[0.07]">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#176B4D] text-white"><Check className="h-5 w-5" /></span>
+              <div>
+                <p className="text-sm font-bold text-ink dark:text-white">Request submitted</p>
+                <p className="mt-0.5 text-sm text-muted dark:text-white/65">Book now and pay before the session begins.</p>
+              </div>
+            </div>
 
-        {/* Preferred Date & Time */}
-        <div>
-          <label className="block text-xs font-semibold text-ink dark:text-white/85 mb-1">Preferred Date & Time *</label>
-          <input
-            type="datetime-local"
-            value={slotTime}
-            onChange={(e) => setSlotTime(e.target.value)}
-            className="w-full text-xs p-2.5 bg-white dark:bg-navy-900 border border-border dark:border-navy-700 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none font-mono"
-            required
-          />
-        </div>
+            <div className="rounded-2xl border border-border bg-white p-4 dark:border-white/10 dark:bg-white/[0.035]">
+              <div className="flex items-center gap-3">
+                <Avatar name={tutor.fullName} src={tutor.avatarUrl} size="lg" className="h-12 w-12" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-ink dark:text-white">{tutor.fullName}</p>
+                  <p className="truncate text-xs text-muted dark:text-white/60">{subject} · {mode === 'virtual' ? 'Online session' : 'In-person session'}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-300/10 dark:text-amber-200">Awaiting response</span>
+              </div>
+              <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 dark:border-white/10 sm:grid-cols-2">
+                <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Date</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">{dateLabel(slotDate)}</dd></div>
+                <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Preferred start time</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">{timeLabel(slotTime)}</dd></div>
+                <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Session length</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">To be confirmed with tutor</dd></div>
+                <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Session price</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">{(createdBooking.amountKobo / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })}</dd></div>
+              </dl>
+              <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F6F7F3] px-3 py-2.5 text-xs font-semibold text-[#176B4D] dark:bg-white/[0.05] dark:text-[#B8E5C8]">
+                <WalletCards className="h-4 w-4" /> Payment status: Pay later, before your session
+              </div>
+              <p className="mt-3 text-[11px] leading-relaxed text-muted dark:text-white/55">Booking reference: <span className="font-mono font-semibold text-ink dark:text-white">{createdBooking.bookingId}</span></p>
+            </div>
 
-        {/* Notes for Tutor */}
-        <div>
-          <label className="block text-xs font-semibold text-ink dark:text-white/85 mb-1">Notes / Specific Topics (Optional)</label>
-          <textarea
-            rows={2}
-            placeholder="Tell the tutor what specific topics or exam prep you need help with…"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className="w-full text-xs p-2.5 bg-white dark:bg-navy-900 border border-border dark:border-navy-700 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none resize-none"
-          />
+            <div className="flex gap-3 text-xs leading-relaxed text-muted dark:text-white/60">
+              <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-[#176B4D] dark:text-[#A7F3D0]" />
+              <p>Next: your tutor will accept or decline the request. Once accepted, you can pay from your bookings. Payment must be verified before the session can start.</p>
+            </div>
         </div>
+      ) : (
+        <form id={bookingFormId} onSubmit={handleSubmit} className="min-w-0">
+          <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px]">
+            <section className="min-w-0 space-y-5 px-5 py-5 sm:px-7 sm:py-6 lg:pr-6">
+              {error && <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-3 text-sm text-danger dark:border-danger-500/25 dark:bg-danger-500/10 dark:text-red-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>{error}</span></div>}
 
-        <div className="bg-canvas dark:bg-navy-900/80 border border-border dark:border-navy-700 rounded-btn p-4 flex items-center justify-between gap-4">
-          <span className="text-sm font-semibold text-ink dark:text-white">Amount to Pay:</span>
-          <span className="text-base font-extrabold font-mono text-academic dark:text-academic-300 text-right">
-            {sessionPriceNaira}
-          </span>
-        </div>
+              <div>
+                <label htmlFor="booking-subject" className="mb-2 block text-sm font-semibold text-ink dark:text-white">Subject or course</label>
+                {tutor.subjectNames?.length ? (
+                  <select id="booking-subject" value={subject} onChange={event => setSubject(event.target.value)} className={CONTROL} required>
+                    {tutor.subjectNames.map(name => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                ) : (
+                  <input id="booking-subject" value={subject} onChange={event => setSubject(event.target.value)} className={CONTROL} placeholder="For example, Organic Chemistry" required />
+                )}
+              </div>
 
-        {/* Action Buttons */}
-        <div className="pt-2 flex items-center justify-end gap-2">
-          <Button variant="secondary" size="sm" type="button" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button
-            variant="academic"
-            size="sm"
-            type="submit"
-            disabled={loading || payableAmountKobo == null}
-            icon={loading ? Loader2 : CreditCard}
-            className="shadow-tactile-btn"
-          >
-            {loading ? 'Initializing Paystack…' : authorizationUrl ? 'Continue to Paystack' : payableAmountKobo != null ? `Pay ${sessionPriceNaira} with Paystack` : 'Price unavailable'}
-          </Button>
-        </div>
-      </form>
+              <fieldset>
+                <legend className="mb-2 block text-sm font-semibold text-ink dark:text-white">Session format</legend>
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    ['virtual', Video, 'Online', 'Meet by video'],
+                    ['physical', MapPin, 'In person', 'Meet face to face']
+                  ].map(([value, Icon, label, detail]) => (
+                    <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)} className={`group flex min-h-[76px] cursor-pointer items-center gap-3 rounded-2xl border px-3.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176B4D] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#10231B] ${mode === value ? 'border-[#176B4D]/45 bg-[#176B4D]/[0.055] shadow-[0_4px_14px_-10px_rgba(23,107,77,.55)] dark:border-[#8FC9AE]/35 dark:bg-[#8FC9AE]/[0.08]' : 'border-border bg-white hover:border-[#176B4D]/25 hover:bg-[#176B4D]/[0.025] dark:border-white/10 dark:bg-white/[0.025] dark:hover:border-[#8FC9AE]/25'}`}>
+                      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${mode === value ? 'bg-[#176B4D] text-white dark:bg-[#8FC9AE] dark:text-[#10231B]' : 'bg-canvas text-muted group-hover:text-[#176B4D] dark:bg-white/[0.06] dark:text-white/65'}`}><Icon className="h-[18px] w-[18px]" /></span>
+                      <span className="min-w-0"><span className="block text-sm font-semibold text-ink dark:text-white">{label}</span><span className="mt-0.5 block truncate text-xs text-muted dark:text-white/55">{detail}</span></span>
+                      {mode === value && <Check className="ml-auto h-4 w-4 shrink-0 text-[#176B4D] dark:text-[#A7F3D0]" />}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="booking-date" className="mb-2 block text-sm font-semibold text-ink dark:text-white">Preferred date</label>
+                  <div className="relative">
+                    <CalendarDays className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input id="booking-date" type="date" min={todayLocal()} value={slotDate} onChange={event => { setSlotDate(event.target.value); setSlotTime(''); }} className={`${CONTROL} pl-10`} required />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="booking-time" className="mb-2 block text-sm font-semibold text-ink dark:text-white">Preferred time</label>
+                  <div className="relative">
+                    <Clock3 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input id="booking-time" type="time" value={slotTime} onChange={event => setSlotTime(event.target.value)} className={`${CONTROL} pl-10`} required />
+                  </div>
+                </div>
+              </div>
+
+              {availabilityLoading ? (
+                <div role="status" className="flex min-h-12 items-center gap-2 rounded-xl bg-canvas px-3.5 text-xs text-muted dark:bg-white/[0.04] dark:text-white/60"><Loader2 className="h-4 w-4 animate-spin" />Loading tutor availability…</div>
+              ) : availabilityError ? (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-200/10 dark:bg-amber-300/[0.07] dark:text-amber-100">{availabilityError}</p>
+              ) : availability.length ? (
+                <div className={`flex gap-2.5 rounded-xl px-3.5 py-3 text-xs leading-relaxed ${slotDate && !rangesForDate.length ? 'bg-amber-50 text-amber-900 dark:bg-amber-300/[0.07] dark:text-amber-100' : 'bg-[#176B4D]/[0.045] text-[#355C4A] dark:bg-[#8FC9AE]/[0.07] dark:text-[#B8E5C8]'}`}>
+                  <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div><p className="font-semibold">Tutor availability</p><p className="mt-0.5">{availability.map(item => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][Number(item.day_of_week)]} ${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(' · ')}</p>{slotDate && <p className="mt-1">{rangesForDate.length ? `Hours for this day: ${rangesForDate.map(item => `${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(', ')}` : 'This date is outside the tutor’s published hours.'}</p>}</div>
+                </div>
+              ) : (
+                <p className="rounded-xl bg-canvas px-3.5 py-3 text-xs leading-relaxed text-muted dark:bg-white/[0.04] dark:text-white/60">No weekly hours are listed. You can request a preferred time and the tutor will confirm it.</p>
+              )}
+
+              <div>
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <label htmlFor="booking-notes" className="text-sm font-semibold text-ink dark:text-white">Learning goals <span className="font-normal text-muted dark:text-white/55">(optional)</span></label>
+                  <span className="shrink-0 text-xs tabular-nums text-muted dark:text-white/50">{notes.length}/1000</span>
+                </div>
+                <textarea id="booking-notes" rows={3} maxLength={1000} value={notes} onChange={event => setNotes(event.target.value)} className={`${CONTROL} min-h-[88px] resize-y text-sm leading-relaxed`} placeholder="What would you like to work on together?" />
+              </div>
+            </section>
+
+            <aside className="min-w-0 border-t border-border bg-[#F7F9F6] px-5 py-5 dark:border-white/10 dark:bg-white/[0.025] sm:px-7 lg:border-l lg:border-t-0 lg:px-5 lg:py-5">
+              <div className="relative h-36 overflow-hidden rounded-2xl bg-gradient-to-br from-[#DCEDE3] via-[#B7DCC6] to-[#176B4D]/70 dark:from-[#234D39] dark:via-[#1A3E2E] dark:to-[#10231B]">
+                {tutor.avatarUrl ? (
+                  <Avatar name={tutor.fullName} src={tutor.avatarUrl} size="xl" className="h-full w-full rounded-none" border={false} />
+                ) : (
+                  <span className="grid h-full w-full place-items-center text-4xl font-bold tracking-tight text-[#176B4D] dark:text-[#B8E5C8]">{getInitials(tutor.fullName)}</span>
+                )}
+                {tutor.isVerified && <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#0E5A3C] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm"><ShieldCheck className="h-3.5 w-3.5" />Verified Tutor</span>}
+              </div>
+              <div className="mt-3 min-w-0">
+                <h3 className="break-words text-xl font-bold leading-tight tracking-tight text-ink dark:text-white">{tutor.fullName}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-muted dark:text-white/60">{tutor.title || tutor.subjectNames?.[0] || 'Academic tutor'}</p>
+              </div>
+
+              {ratingIsReal && <div className="mt-4 flex items-center gap-2 text-sm"><span className="inline-flex items-center gap-1.5 font-bold text-ink dark:text-white"><Star className="h-4 w-4 fill-amber-400 text-amber-500" />{rating.toFixed(1)}</span><span className="text-xs text-muted dark:text-white/55">{reviewCount} {reviewCount === 1 ? 'review' : 'reviews'}</span></div>}
+
+              {(tutor.subjectNames?.length > 0 || tutor.department || tutor.academicLevel) && <div className="mt-4 border-t border-border pt-4 dark:border-white/10"><p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted dark:text-white/50">Expertise</p><div className="mt-2 flex flex-wrap gap-1.5">{tutor.subjectNames?.slice(0, 4).map(name => <span key={name} className="rounded-lg border border-[#176B4D]/10 bg-white px-2 py-1 text-[11px] font-medium text-[#315B48] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#C8E6D5]">{name}</span>)}{tutor.department && <span className="rounded-lg border border-[#176B4D]/10 bg-white px-2 py-1 text-[11px] font-medium text-[#315B48] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#C8E6D5]">{tutor.department}</span>}{tutor.academicLevel && <span className="rounded-lg border border-[#176B4D]/10 bg-white px-2 py-1 text-[11px] font-medium text-[#315B48] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#C8E6D5]">{tutor.academicLevel}</span>}</div></div>}
+
+              {(tutor.bio || tutor.teachingApproach) && <div className="mt-3 border-t border-border pt-3 dark:border-white/10"><p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted dark:text-white/50">About your tutor</p><p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted dark:text-white/65">{tutor.bio || tutor.teachingApproach}</p></div>}
+
+              <div className="mt-3 rounded-2xl border border-[#176B4D]/12 bg-white p-3.5 shadow-[0_6px_20px_-18px_rgba(12,54,36,.45)] dark:border-white/10 dark:bg-[#10231B]">
+                <div className="flex items-center justify-between gap-2"><p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted dark:text-white/50">Session summary</p><span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800 dark:bg-amber-300/10 dark:text-amber-200">Pay later</span></div>
+                <p className="mt-3 text-xs text-muted dark:text-white/55">{subject || 'Choose a subject'} · {mode === 'virtual' ? 'Online' : 'In person'}</p>
+                <p className="mt-1 text-xs font-medium text-ink dark:text-white">{slotDate ? `${dateLabel(slotDate)}${slotTime ? ` · ${timeLabel(slotTime)}` : ''}` : 'Choose a preferred date and time'}</p>
+                <div className="mt-3 flex items-end justify-between gap-3 border-t border-border pt-3 dark:border-white/10"><span className="text-xs text-muted dark:text-white/55">Session price</span><span className="text-lg font-bold tracking-tight text-[#176B4D] dark:text-[#B8E5C8]">{priceLabel}</span></div>
+                <p className="mt-2 text-[11px] leading-relaxed text-muted dark:text-white/55">Book now and pay before the session begins. No payment is taken yet.</p>
+              </div>
+
+              <p className="mt-3 flex gap-2 text-[11px] leading-relaxed text-muted dark:text-white/55"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#176B4D] dark:text-[#A7F3D0]" />Your request goes to a verified Studora tutor. You’ll pay securely before the session.</p>
+            </aside>
+          </div>
+
+        </form>
+      )}
     </Modal>
   );
 }

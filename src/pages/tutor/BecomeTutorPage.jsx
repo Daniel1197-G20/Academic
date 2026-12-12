@@ -57,7 +57,7 @@ const MAX_RETRIES = 3;
 // ── Small reusable layout helpers ───────────────────────────────────────────
 function SectionCard({ children, className = '' }) {
   return (
-    <div className={`bg-white border border-border rounded-card p-5 sm:p-6 shadow-tactile-raised ${className}`}>
+    <div className={`bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-5 sm:p-6 shadow-tactile-raised dark:shadow-none ${className}`}>
       {children}
     </div>
   );

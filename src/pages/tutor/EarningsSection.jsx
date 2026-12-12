@@ -134,7 +134,7 @@ export function EarningsSection({ userProfile, showToast }) {
 
   if (error) {
     return (
-      <div className="p-4 rounded-card bg-white border border-danger-100 text-center space-y-2">
+      <div className="p-4 rounded-card bg-white dark:bg-surface-raised border border-danger-100 dark:border-danger-900/40 text-center space-y-2">
         <AlertCircle className="w-6 h-6 text-danger mx-auto" />
         <p className="text-xs font-semibold text-ink">Could not load earnings</p>
         <p className="text-[11px] text-muted">{error}</p>
@@ -154,7 +154,7 @@ export function EarningsSection({ userProfile, showToast }) {
     <div className="space-y-6">
       {/* ── Stats Overview Grid ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white border border-border rounded-card p-4 shadow-tactile-surface">
+        <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-4 shadow-tactile-surface dark:shadow-none">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted">Available Balance</span>
             <Wallet className="w-4 h-4 text-academic" />
@@ -163,7 +163,7 @@ export function EarningsSection({ userProfile, showToast }) {
           <p className="text-[10px] text-muted mt-0.5">Ready for withdrawal</p>
         </div>
 
-        <div className="bg-white border border-border rounded-card p-4 shadow-tactile-surface">
+        <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-4 shadow-tactile-surface dark:shadow-none">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted">Pending Earnings</span>
             <Clock className="w-4 h-4 text-gold-600" />
@@ -172,7 +172,7 @@ export function EarningsSection({ userProfile, showToast }) {
           <p className="text-[10px] text-muted mt-0.5">Releases on session completion</p>
         </div>
 
-        <div className="bg-white border border-border rounded-card p-4 shadow-tactile-surface">
+        <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-4 shadow-tactile-surface dark:shadow-none">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted">Total Earned</span>
             <DollarSign className="w-4 h-4 text-emerald-600" />
@@ -181,7 +181,7 @@ export function EarningsSection({ userProfile, showToast }) {
           <p className="text-[10px] text-muted mt-0.5">Tutor share (80%) net</p>
         </div>
 
-        <div className="bg-white border border-border rounded-card p-4 shadow-tactile-surface">
+        <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-4 shadow-tactile-surface dark:shadow-none">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted">Total Withdrawn</span>
             <ArrowUpRight className="w-4 h-4 text-navy-700" />
@@ -192,7 +192,7 @@ export function EarningsSection({ userProfile, showToast }) {
       </div>
 
       {/* ── Request Withdrawal Action ── */}
-      <div className="bg-academic-50 border border-academic-200 rounded-card p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-tactile-surface">
+      <div className="bg-academic-50 dark:bg-[#176B4D]/15 border border-academic-200 dark:border-[#AAD2B9]/15 rounded-card p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-tactile-surface dark:shadow-none">
         <div>
           <h4 className="text-sm font-bold text-ink">Ready to withdraw your earnings?</h4>
           <p className="text-xs text-muted mt-0.5">
@@ -215,11 +215,11 @@ export function EarningsSection({ userProfile, showToast }) {
       <div>
         <h3 className="text-sm font-bold text-ink mb-3">Withdrawal History</h3>
         {withdrawals.length === 0 ? (
-          <div className="bg-white border border-border rounded-card p-8 text-center text-xs text-muted">
+          <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-8 text-center text-xs text-muted">
             No withdrawal requests yet.
           </div>
         ) : (
-          <div className="bg-white border border-border rounded-card overflow-hidden shadow-tactile-surface">
+          <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card overflow-hidden shadow-tactile-surface dark:shadow-none">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-canvas border-b border-border text-muted font-mono uppercase text-[10px]">
@@ -310,7 +310,7 @@ export function EarningsSection({ userProfile, showToast }) {
               placeholder="e.g. 10000"
               value={wdAmountNaira}
               onChange={(e) => setWdAmountNaira(e.target.value)}
-              className="w-full text-xs p-2.5 bg-white border border-border rounded-btn text-ink focus:border-academic focus:outline-none font-mono"
+              className="w-full text-xs p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none font-mono"
               required
             />
           </div>

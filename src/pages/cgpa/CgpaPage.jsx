@@ -228,7 +228,7 @@ export function CgpaPage({
             <button
               type="button"
               onClick={() => setIsScaleModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-ink hover:bg-gray-50 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border dark:border-border/15 bg-white dark:bg-surface-raised text-xs font-semibold text-ink hover:bg-gray-50 dark:hover:bg-surface-muted transition-colors"
             >
               <Sliders className="w-3.5 h-3.5 text-muted" />
               Scale: {activeScale.scaleName}
@@ -270,7 +270,7 @@ export function CgpaPage({
       />
 
       {/* 2. Primary CGPA Hero Banner — Signature Precision Instrument */}
-      <div className="bg-white border border-border rounded-hero p-6 sm:p-7 shadow-tactile-hero">
+      <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-hero p-6 sm:p-7 shadow-tactile-hero dark:shadow-none">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2.5">
             <span className="text-[11px] font-semibold text-muted tracking-wider uppercase">
@@ -330,7 +330,7 @@ export function CgpaPage({
             {cumulative.trend.map((t) => (
               <div 
                 key={t.index} 
-                className="bg-white border border-border p-3.5 rounded-card shadow-tactile-raised flex flex-col justify-between"
+                className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 p-3.5 rounded-card shadow-tactile-raised dark:shadow-none flex flex-col justify-between"
               >
                 <div>
                   <span className="text-[10px] font-semibold text-muted uppercase tracking-tight">{t.label}</span>
@@ -362,7 +362,7 @@ export function CgpaPage({
         </div>
 
         {cumulative.semesterBreakdown.length === 0 ? (
-          <div className="text-center p-12 border border-dashed border-border rounded-card bg-white shadow-tactile-surface">
+          <div className="text-center p-12 border border-dashed border-border dark:border-border/15 rounded-card bg-white dark:bg-surface-raised shadow-tactile-surface dark:shadow-none">
             <GraduationCap className="w-10 h-10 text-muted mx-auto mb-3 opacity-60" />
             <h3 className="text-sm font-semibold text-ink">No semesters recorded yet</h3>
             <p className="text-xs text-muted mt-1 max-w-sm mx-auto mb-4">
@@ -374,7 +374,7 @@ export function CgpaPage({
           </div>
         ) : (
           cumulative.semesterBreakdown.map((sem) => (
-            <div key={sem.id} className="bg-white border border-border rounded-card shadow-tactile-raised overflow-hidden">
+            <div key={sem.id} className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card shadow-tactile-raised dark:shadow-none overflow-hidden">
               {/* Semester Header Bar */}
               <div className="p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-border gap-3 bg-canvas/60">
                 <div className="flex items-center gap-3">
@@ -392,7 +392,7 @@ export function CgpaPage({
                 </div>
 
                 <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
-                  <div className="px-3 py-1 bg-white rounded-lg border border-border text-xs flex items-center gap-1.5 shadow-subtle">
+                  <div className="px-3 py-1 bg-white dark:bg-surface-inset rounded-lg border border-border dark:border-border/15 text-xs flex items-center gap-1.5 shadow-subtle dark:shadow-none">
                     <span className="text-muted font-medium">Semester GPA:</span>
                     <span className="font-bold text-academic text-sm">{sem.gpa.toFixed(2)}</span>
                   </div>
@@ -615,7 +615,7 @@ export function CgpaPage({
                 className={`p-4 rounded-xl border cursor-pointer transition-colors flex items-start justify-between
                   ${isCurrent 
                     ? 'bg-academic-50 border-academic-300' 
-                    : 'bg-white border-border hover:border-gray-300'}`}
+                    : 'bg-white dark:bg-surface-raised border-border dark:border-border/15 hover:border-gray-300 dark:hover:border-white/20'}`}
               >
                 <div>
                   <div className="flex items-center gap-2">
