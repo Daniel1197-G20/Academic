@@ -10,6 +10,7 @@ import {
 export function getBottomNavItems({ isTutor = false, unreadMessages = 0 } = {}) {
   return [
     { id: 'tutors', label: 'Find Tutor', icon: UserRoundSearch, isActive: (tab) => tab === 'tutors' },
+    { id: 'study', label: 'Study', icon: BookOpen, isActive: (tab) => ['study', 'study-session'].includes(tab) },
     {
       id: 'messages',
       label: 'Chat',
@@ -27,6 +28,5 @@ export function getBottomNavItems({ isTutor = false, unreadMessages = 0 } = {}) 
     isTutor
       ? { id: 'tutor-dashboard', label: 'Tutor', icon: GraduationCap, isActive: (tab) => tab === 'tutor-dashboard' }
       : { id: 'learning', label: 'Learn', icon: Sparkles, isActive: (tab) => ['learning', 'ai'].includes(tab) },
-    { id: 'study', label: 'Study', icon: BookOpen, isActive: (tab) => ['study', 'study-session'].includes(tab) },
   ];
 }
