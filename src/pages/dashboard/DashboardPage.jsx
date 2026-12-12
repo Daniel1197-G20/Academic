@@ -215,6 +215,7 @@ export function DashboardPage({
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState(null);
   const [checkoutBookingId, setCheckoutBookingId] = useState(null);
+  const [sessionClock, setSessionClock] = useState(Date.now());
 
   const handleBookingCheckout = async (bookingId) => {
     setCheckoutBookingId(bookingId);
@@ -235,6 +236,11 @@ export function DashboardPage({
       setCheckoutBookingId(null);
     }
   };
+
+  useEffect(() => {
+    const clock = window.setInterval(() => setSessionClock(Date.now()), 60_000);
+    return () => window.clearInterval(clock);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -268,10 +274,10 @@ export function DashboardPage({
             status,
             payment_status,
             mode,
-            tutor_id
+            tutor_id,
+            scheduled_at
           `)
           .eq('student_id', user.id)
-          .in('status', ['confirmed', 'pending'])
           .order('created_at', { ascending: false })
           .limit(5);
 
@@ -313,6 +319,7 @@ export function DashboardPage({
               rawDate: b.slot_time,
               status: b.status,
               paymentStatus: b.payment_status,
+              scheduledAt: b.scheduled_at,
               mode: b.mode === 'physical' ? 'In-Person' : 'Online',
               avatar: tutorProfile?.avatar_url || null,
               tutorName: tutorProfile?.full_name || 'Tutor',
@@ -563,9 +570,21 @@ export function DashboardPage({
             <div className="space-y-2.5">
               {sessions.slice(0, 3).map((session) => {
                 const SessionIcon = session.icon || Calendar;
+                const startsIn = session.scheduledAt ? new Date(session.scheduledAt).getTime() - sessionClock : NaN;
+                const countdown = Number.isFinite(startsIn) && startsIn > 0
+                  ? startsIn >= 86_400_000
+                    ? `In ${Math.floor(startsIn / 86_400_000)}d ${Math.floor((startsIn % 86_400_000) / 3_600_000)}h`
+                    : startsIn >= 3_600_000
+                      ? `In ${Math.floor(startsIn / 3_600_000)}h ${Math.floor((startsIn % 3_600_000) / 60_000)}m`
+                      : `In ${Math.max(1, Math.floor(startsIn / 60_000))}m`
+                  : null;
+                const statusLabel = session.status === 'confirmed' ? 'Confirmed'
+                  : session.status === 'pending' ? 'Awaiting tutor'
+                    : session.status === 'cancelled' ? 'Declined / cancelled'
+                      : session.status === 'completed' ? 'Completed' : session.status;
                 return <div key={session.id} className="flex items-center gap-3 rounded-xl border border-white/75 bg-white/55 p-3 dark:border-white/10 dark:bg-white/5">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-academic-100 text-academic dark:bg-white/10 dark:text-[#B9E4CB]"><SessionIcon className="h-4 w-4" /></span>
-                  <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink dark:text-white">{session.title}</p><p className="mt-0.5 truncate text-[11px] text-muted dark:text-white/55">{session.tutorName} · {session.time}</p></div>
+                  <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink dark:text-white">{session.title}</p><p className="mt-0.5 truncate text-[11px] text-muted dark:text-white/55">{session.tutorName} · {session.time}</p><p className="mt-1 text-[10px] font-semibold text-academic dark:text-[#9FD0B5]">{statusLabel}{countdown ? ` · ${countdown}` : ''}</p></div>
                   {session.status === 'confirmed' && session.paymentStatus !== 'paid' ? (
                     <button type="button" disabled={checkoutBookingId === session.id} onClick={() => handleBookingCheckout(session.id)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-academic px-2.5 text-[11px] font-bold text-white hover:bg-academic-700 disabled:opacity-60">
                       <CreditCard className="h-3.5 w-3.5" />{checkoutBookingId === session.id ? 'Loading…' : 'Pay now'}

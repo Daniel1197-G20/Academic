@@ -269,15 +269,29 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       );
 
       // 3. Fetch real bookings belonging to this tutor
-      const { data: bookingRows, error: bErr } = await supabase
+      let { data: bookingRows, error: bErr } = await supabase
         .from('tutor_bookings')
         .select('id, student_id, tutor_id, subject, slot_time, status, notes, created_at, updated_at, mode, session_started_at, session_completed_at, session_price_kobo, currency, payment_reference, payment_status')
         .eq('tutor_id', tutorId)
         .order('created_at', { ascending: false });
 
-      if (bErr) console.warn('Notice loading bookings:', bErr.message);
+      let lifecycleFieldsUnavailable = false;
+      if (bErr) {
+        console.warn('Retrying tutor bookings without optional session lifecycle fields:', bErr.message);
+        const fallback = await supabase
+          .from('tutor_bookings')
+          .select('id, student_id, tutor_id, subject, slot_time, status, notes, created_at, updated_at, mode, session_price_kobo, currency, payment_reference, payment_status')
+          .eq('tutor_id', tutorId)
+          .order('created_at', { ascending: false });
+        bookingRows = fallback.data;
+        bErr = fallback.error;
+        lifecycleFieldsUnavailable = !bErr;
+      }
+      if (bErr) throw new Error(`Could not load booking requests: ${bErr.message}`);
       const bList = bookingRows || [];
-      setBookings(bList);
+      setBookings(lifecycleFieldsUnavailable
+        ? bList.map((booking) => ({ ...booking, lifecycleFieldsUnavailable: true }))
+        : bList);
 
       // Fetch student profiles for these bookings
       if (bList.length > 0) {
@@ -775,13 +789,13 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
                         >
                           Chat
                         </Button>
-                        {b.payment_status === 'paid' && !b.session_started_at && (
+                        {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && !b.session_started_at && (
                           <Button variant="academic" size="sm" disabled={isActioning} icon={isActioning ? Loader2 : Video}
                             onClick={() => handleStartBooking(b.id)} className="flex-1 md:flex-none justify-center">
                             Start Session
                           </Button>
                         )}
-                        {b.payment_status === 'paid' && b.session_started_at && (
+                        {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && b.session_started_at && (
                           <Button variant="academic" size="sm" disabled={isActioning} icon={isActioning ? Loader2 : CheckCircle2}
                             onClick={() => handleCompleteBooking(b.id)} className="flex-1 md:flex-none justify-center">
                             Complete Session
