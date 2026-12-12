@@ -2,13 +2,19 @@ import {
   BookOpen,
   House,
   MessageSquare,
+  Presentation,
   Sparkles,
   UserRoundSearch,
 } from 'lucide-react';
 
-export function getBottomNavItems({ unreadMessages = 0 } = {}) {
+export function getBottomNavItems({ unreadMessages = 0, isTutor = false } = {}) {
   return [
-    { id: 'tutors', label: 'Find Tutor', icon: UserRoundSearch, isActive: (tab) => tab === 'tutors' },
+    {
+      id: isTutor ? 'tutor-dashboard' : 'tutors',
+      label: isTutor ? 'Tutor Dashboard' : 'Find Tutor',
+      icon: isTutor ? Presentation : UserRoundSearch,
+      isActive: (tab) => tab === (isTutor ? 'tutor-dashboard' : 'tutors'),
+    },
     { id: 'study', label: 'Study', icon: BookOpen, isActive: (tab) => ['study', 'study-session'].includes(tab) },
     {
       id: 'dashboard',

@@ -17,6 +17,7 @@ import {
   UserRound,
   ChevronLeft,
   ChevronRight,
+  Presentation,
 } from 'lucide-react';
 import { StudoraMark } from '../ui';
 import { useBilling } from '../../context/BillingContext';
@@ -58,7 +59,7 @@ export function Sidebar({
     { id: 'settings/subscription', label: 'Settings', icon: Settings, activeFor: ['settings/subscription', 'settings', 'settings-subscription'] },
     { id: 'notifications', label: 'Notifications', icon: Bell, activeFor: ['notifications'], badge: unreadNotifications > 0 ? unreadNotifications : null },
     { id: 'profile', label: 'Profile', icon: UserRound, activeFor: ['profile'] },
-    ...(isTutor ? [{ id: 'tutor-dashboard', label: 'Tutor Dashboard', icon: Sparkles, activeFor: ['tutor-dashboard'] }] : []),
+    ...(isTutor ? [{ id: 'tutor-dashboard', label: 'Tutor Dashboard', icon: Presentation, activeFor: ['tutor-dashboard'] }] : []),
   ];
 
   const positionIndicator = () => {

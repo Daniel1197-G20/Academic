@@ -15,9 +15,11 @@ test('student navigation keeps five useful destinations in the requested positio
   assert.equal(items[4].isActive('messages'), true);
 });
 
-test('tutor navigation keeps the same five required destinations', () => {
+test('tutor navigation opens the tutor dashboard in place of tutor discovery', () => {
   const items = getBottomNavItems({ isTutor: true });
-  assert.deepEqual(items.map(({ label }) => label), ['Find Tutor', 'Study', 'Home', 'NEXA', 'Chat']);
+  assert.deepEqual(items.map(({ label }) => label), ['Tutor Dashboard', 'Study', 'Home', 'NEXA', 'Chat']);
+  assert.equal(items[0].id, 'tutor-dashboard');
+  assert.equal(items[0].isActive('tutor-dashboard'), true);
   assert.equal(items[3].id, 'learning');
   assert.equal(items[4].id, 'messages');
 });

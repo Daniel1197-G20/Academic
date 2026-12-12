@@ -1355,6 +1355,7 @@ function AppContent() {
           activeTab={activeTab}
           onSelectTab={navigateRoute}
           unreadMessages={unreadMessages}
+          isTutor={userProfile?.role === 'tutor'}
         />}
 
         {/* Universal Cookie Settings Modal */}

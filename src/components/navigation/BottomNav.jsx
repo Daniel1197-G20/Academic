@@ -1,8 +1,8 @@
 import React from 'react';
 import { getBottomNavItems } from './bottomNavModel';
 
-export function BottomNav({ activeTab, onSelectTab, unreadMessages = 0 }) {
-  const items = getBottomNavItems({ unreadMessages });
+export function BottomNav({ activeTab, onSelectTab, unreadMessages = 0, isTutor = false }) {
+  const items = getBottomNavItems({ unreadMessages, isTutor });
 
   return (
     <nav aria-label="Primary mobile navigation" className="studora-mobile-nav-shell xl:hidden">
