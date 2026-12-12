@@ -215,6 +215,7 @@ export function DashboardPage({
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState(null);
   const [checkoutBookingId, setCheckoutBookingId] = useState(null);
+  const [cancellingBookingId, setCancellingBookingId] = useState(null);
   const [sessionClock, setSessionClock] = useState(Date.now());
 
   const handleBookingCheckout = async (bookingId) => {
@@ -234,6 +235,21 @@ export function DashboardPage({
       showToast?.({ type: 'error', title: 'Payment unavailable', message: error.message });
     } finally {
       setCheckoutBookingId(null);
+    }
+  };
+
+  const handleBookingCancellation = async (booking) => {
+    if (!window.confirm('Cancel this tutor booking? The tutor will be notified.')) return;
+    setCancellingBookingId(booking.id);
+    try {
+      const { error } = await supabase.rpc('student_cancel_tutor_booking', { p_booking_id: booking.id });
+      if (error) throw error;
+      setSessions((current) => current.map((session) => session.id === booking.id ? { ...session, status: 'cancelled' } : session));
+      showToast?.({ type: 'success', title: 'Booking cancelled', message: 'The tutor has been notified.' });
+    } catch (error) {
+      showToast?.({ type: 'error', title: 'Could not cancel booking', message: error.message });
+    } finally {
+      setCancellingBookingId(null);
     }
   };
 
@@ -265,7 +281,7 @@ export function DashboardPage({
             .subscribe();
         }
 
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('tutor_bookings')
           .select(`
             id,
@@ -281,6 +297,17 @@ export function DashboardPage({
           .order('created_at', { ascending: false })
           .limit(5);
 
+        if (error) {
+          console.warn('Retrying student bookings without the optional schedule column:', error.message);
+          const fallback = await supabase
+            .from('tutor_bookings')
+            .select('id, subject, slot_time, status, payment_status, mode, tutor_id')
+            .eq('student_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(5);
+          data = fallback.data;
+          error = fallback.error;
+        }
         if (error) throw error;
 
         const tutorIds = [...new Set((data || []).map((booking) => booking.tutor_id).filter(Boolean))];
@@ -319,7 +346,7 @@ export function DashboardPage({
               rawDate: b.slot_time,
               status: b.status,
               paymentStatus: b.payment_status,
-              scheduledAt: b.scheduled_at,
+              scheduledAt: b.scheduled_at || b.slot_time,
               mode: b.mode === 'physical' ? 'In-Person' : 'Online',
               avatar: tutorProfile?.avatar_url || null,
               tutorName: tutorProfile?.full_name || 'Tutor',
@@ -582,6 +609,8 @@ export function DashboardPage({
                   : session.status === 'pending' ? 'Awaiting tutor'
                     : session.status === 'cancelled' ? 'Declined / cancelled'
                       : session.status === 'completed' ? 'Completed' : session.status;
+                const canCancel = ['pending', 'confirmed'].includes(session.status)
+                  && session.paymentStatus !== 'paid' && Number.isFinite(startsIn) && startsIn > 0;
                 return <div key={session.id} className="flex items-center gap-3 rounded-xl border border-white/75 bg-white/55 p-3 dark:border-white/10 dark:bg-white/5">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-academic-100 text-academic dark:bg-white/10 dark:text-[#B9E4CB]"><SessionIcon className="h-4 w-4" /></span>
                   <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink dark:text-white">{session.title}</p><p className="mt-0.5 truncate text-[11px] text-muted dark:text-white/55">{session.tutorName} · {session.time}</p><p className="mt-1 text-[10px] font-semibold text-academic dark:text-[#9FD0B5]">{statusLabel}{countdown ? ` · ${countdown}` : ''}</p></div>
@@ -592,6 +621,7 @@ export function DashboardPage({
                   ) : (
                     <button type="button" onClick={() => onNavigateTab('messages')} className="min-h-10 shrink-0 rounded-lg px-2.5 text-[11px] font-bold text-academic hover:bg-academic-50 dark:text-[#9FD0B5] dark:hover:bg-white/10">Details</button>
                   )}
+                  {canCancel && <button type="button" disabled={cancellingBookingId === session.id} onClick={() => handleBookingCancellation(session)} className="min-h-10 shrink-0 rounded-lg px-2.5 text-[11px] font-bold text-danger hover:bg-danger/10 disabled:opacity-50">{cancellingBookingId === session.id ? 'Cancelling…' : 'Cancel'}</button>}
                 </div>;
               })}
             </div>

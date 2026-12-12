@@ -215,10 +215,12 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     }
   };
 
-  const fetchTutorData = useCallback(async () => {
+  const fetchTutorData = useCallback(async ({ background = false } = {}) => {
     if (!tutorId) return;
-    setLoading(true);
-    setError(null);
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       // 1. Fetch own tutor profile — id is the user's UUID
       const { data: profileData, error: profErr } = await supabase
@@ -345,9 +347,9 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       setSessions(sessRows || []);
 
     } catch (err) {
-      setError(err.message);
+      if (!background) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [tutorId]);
 
@@ -356,13 +358,13 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
 
     // Subscribe to tutor updates across devices
     const unsub = syncEngine.subscribe(SYNC_EVENTS.TUTOR_DATA_UPDATED, () => {
-      fetchTutorData();
+      fetchTutorData({ background: true });
     });
 
     const bookingChannel = supabase.channel(`tutor-bookings-${tutorId}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'tutor_bookings', filter: `tutor_id=eq.${tutorId}`
-      }, () => fetchTutorData())
+      }, () => fetchTutorData({ background: true }))
       .subscribe();
 
     return () => {
@@ -390,7 +392,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       });
 
       // Refresh list
-      fetchTutorData();
+      await fetchTutorData({ background: true });
     } catch (err) {
       showToast?.({
         type: 'error',
@@ -428,7 +430,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
         title: 'Session Completed',
         message: 'The tutoring session has been marked as completed.',
       });
-      fetchTutorData();
+      fetchTutorData({ background: true });
     } catch (err) {
       showToast?.({
         type: 'error',
