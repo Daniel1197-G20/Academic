@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "@imagekit/nodejs": "npm:@imagekit/nodejs@7.15.0",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.117.2"
+  }
+}

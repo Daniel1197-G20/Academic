@@ -287,8 +287,9 @@ class ApiClient {
     form.append('avatar', file);
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/profile/avatar');
+      xhr.open('POST', `${clientConfig.supabase.url}/functions/v1/profile-avatar`);
       xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
+      xhr.setRequestHeader('apikey', clientConfig.supabase.anonKey);
       xhr.timeout = 60000;
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));

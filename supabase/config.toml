@@ -423,6 +423,12 @@ entrypoint = "./functions/billing/index.ts"
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/billing/*.html" ]
 
+[functions.profile-avatar]
+enabled = true
+verify_jwt = true
+import_map = "./functions/profile-avatar/deno.json"
+entrypoint = "./functions/profile-avatar/index.ts"
+
 [functions.paystack-webhook]
 enabled = true
 verify_jwt = false
