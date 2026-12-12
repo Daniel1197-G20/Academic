@@ -610,7 +610,7 @@ export function DashboardPage({
                     : session.status === 'cancelled' ? 'Declined / cancelled'
                       : session.status === 'completed' ? 'Completed' : session.status;
                 const canCancel = ['pending', 'confirmed'].includes(session.status)
-                  && session.paymentStatus !== 'paid' && Number.isFinite(startsIn) && startsIn > 0;
+                  && !['paid', 'refunded', 'reversed'].includes(session.paymentStatus);
                 return <div key={session.id} className="flex items-center gap-3 rounded-xl border border-white/75 bg-white/55 p-3 dark:border-white/10 dark:bg-white/5">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-academic-100 text-academic dark:bg-white/10 dark:text-[#B9E4CB]"><SessionIcon className="h-4 w-4" /></span>
                   <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink dark:text-white">{session.title}</p><p className="mt-0.5 truncate text-[11px] text-muted dark:text-white/55">{session.tutorName} · {session.time}</p><p className="mt-1 text-[10px] font-semibold text-academic dark:text-[#9FD0B5]">{statusLabel}{countdown ? ` · ${countdown}` : ''}</p></div>

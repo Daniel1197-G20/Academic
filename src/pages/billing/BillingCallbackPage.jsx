@@ -4,7 +4,7 @@ import { Button, LoadingSpinner, Badge } from '../../components/ui';
 import { useBilling } from '../../context/BillingContext';
 import { supabase } from '../../lib/supabase/client';
 
-export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, showToast }) {
+export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, onNavigatePricing, showToast }) {
   const { confirmPayment } = useBilling();
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState(null);
@@ -94,10 +94,10 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, sh
               <Button
                 variant="academic"
                 size="md"
-                onClick={onNavigateDashboard}
+                onClick={isTutorPayment && onNavigateBookings ? onNavigateBookings : onNavigateDashboard}
                 className="w-full flex items-center justify-center gap-2 shadow-tactile-btn"
               >
-                <span>Continue to Dashboard</span>
+                <span>{isTutorPayment ? 'View My Bookings' : 'Continue to Dashboard'}</span>
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </div>
@@ -127,10 +127,10 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigatePricing, sh
               <Button
                 variant="academic"
                 size="md"
-                onClick={onNavigateDashboard}
+                onClick={isTutorPayment && onNavigateBookings ? onNavigateBookings : onNavigateDashboard}
                 className="w-full"
               >
-                Go to Dashboard
+                {isTutorPayment ? 'Return to My Bookings' : 'Go to Dashboard'}
               </Button>
               {onNavigatePricing && (
                 <Button

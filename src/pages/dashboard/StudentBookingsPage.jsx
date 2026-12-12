@@ -25,6 +25,7 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
   const [cancellingId, setCancellingId] = useState(null);
+  const [checkoutId, setCheckoutId] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -97,6 +98,25 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
     }
   };
 
+  const payForBooking = async (bookingId) => {
+    setCheckoutId(bookingId);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in again to continue.');
+      const response = await fetch('/api/tutors/booking/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ bookingId })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.authorizationUrl) throw new Error(result.error || 'Unable to start payment.');
+      window.location.assign(result.authorizationUrl);
+    } catch (err) {
+      showToast?.({ type: 'error', title: 'Payment unavailable', message: err.message });
+      setCheckoutId(null);
+    }
+  };
+
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 pb-16">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5 dark:border-white/10">
@@ -116,7 +136,9 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
               const sessionAt = booking.scheduled_at || booking.slot_time;
               const time = new Date(sessionAt);
               const isFuture = Number.isFinite(time.getTime()) && time.getTime() > now;
-              const isCancellable = ['pending', 'confirmed'].includes(booking.status) && booking.payment_status !== 'paid' && isFuture;
+              const isCancellable = ['pending', 'confirmed'].includes(booking.status)
+                && !['paid', 'refunded', 'reversed'].includes(booking.payment_status);
+              const canPay = booking.status === 'confirmed' && booking.payment_status !== 'paid' && isFuture;
               const VenueIcon = booking.mode === 'physical' ? Monitor : Video;
               const price = Number.isFinite(Number(booking.session_price_kobo)) ? `₦${(Number(booking.session_price_kobo) / 100).toLocaleString()}` : null;
               return <article key={booking.id} className="rounded-2xl border border-border bg-white/70 p-4 shadow-sm dark:border-white/10 dark:bg-white/5 sm:p-5">
@@ -129,9 +151,13 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
                       <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{Number.isFinite(time.getTime()) ? time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : booking.slot_time}</span>
                       {isFuture && <span className="inline-flex items-center gap-1.5 font-semibold text-academic dark:text-[#9FD0B5]"><Clock className="h-3.5 w-3.5" />{countdown(sessionAt, now)}</span>}
                       {price && <span>{price} / session</span>}
+                      {booking.status === 'confirmed' && <span className={booking.payment_status === 'paid' ? 'font-semibold text-academic' : 'font-semibold text-amber-700 dark:text-amber-300'}>{booking.payment_status === 'paid' ? 'Paid' : 'Awaiting payment'}</span>}
                     </div>
                   </div>
-                  {isCancellable && <button type="button" disabled={cancellingId === booking.id} onClick={() => cancelBooking(booking)} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"><XCircle className="h-4 w-4" />{cancellingId === booking.id ? 'Cancelling…' : 'Cancel booking'}</button>}
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {canPay && <button type="button" disabled={checkoutId === booking.id} onClick={() => payForBooking(booking.id)} className="inline-flex min-h-10 items-center justify-center rounded-xl bg-academic px-3 text-xs font-bold text-white hover:bg-academic-700 disabled:opacity-50">{checkoutId === booking.id ? 'Opening Paystack…' : 'Pay now'}</button>}
+                    {isCancellable && <button type="button" disabled={cancellingId === booking.id} onClick={() => cancelBooking(booking)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"><XCircle className="h-4 w-4" />{cancellingId === booking.id ? 'Cancelling…' : 'Cancel booking'}</button>}
+                  </div>
                 </div>
               </article>;
             })}</div>}

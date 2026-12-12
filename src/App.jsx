@@ -990,6 +990,7 @@ function AppContent() {
                 {(activeTab === 'billing-callback' || activeTab === 'billing/callback') && (
                   <BillingCallbackPage
                     onNavigateDashboard={() => navigateRoute('dashboard')}
+                    onNavigateBookings={() => navigateRoute('my-bookings')}
                     onNavigatePricing={() => navigateRoute('pricing')}
                     showToast={addToast}
                   />
