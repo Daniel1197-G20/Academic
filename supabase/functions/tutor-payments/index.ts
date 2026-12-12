@@ -126,6 +126,43 @@ Deno.serve(async (request) => {
     const user = authData.user;
     const body = await request.json().catch(() => ({}));
 
+    if (body.action === 'admin_financials') {
+      const { data: profile, error: profileError } = await admin.from('profiles')
+        .select('role').eq('id', user.id).maybeSingle();
+      if (profileError) throw Object.assign(new Error('Unable to verify administrator access.'), { status: 503 });
+      if (profile?.role !== 'admin') return json({ error: 'Administrator access required.' }, 403);
+
+      const ledgerRows: any[] = [];
+      for (let offset = 0;; offset += 1000) {
+        const { data, error } = await admin.from('tutor_session_ledger')
+          .select('gross_amount_kobo, platform_commission_amount_kobo, tutor_amount_kobo, earning_status')
+          .not('paystack_transaction_id', 'is', null)
+          .range(offset, offset + 999);
+        if (error) throw Object.assign(new Error('Unable to load paid tutor session totals.'), { status: 503 });
+        ledgerRows.push(...(data || []));
+        if ((data || []).length < 1000) break;
+      }
+
+      const paidRows = ledgerRows.filter((row) => !['reversed', 'failed'].includes(row.earning_status));
+      const sum = (rows: any[], field: string) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
+      const tutorOutstandingRows = paidRows.filter((row) =>
+        ['pending', 'available', 'withdrawal_requested', 'processing'].includes(row.earning_status));
+      const tutorPaidRows = paidRows.filter((row) => row.earning_status === 'paid');
+      const balances = await paystack('/balance', 'GET');
+
+      return json({
+        paidSessionGrossKobo: sum(paidRows, 'gross_amount_kobo'),
+        platformCommissionKobo: sum(paidRows, 'platform_commission_amount_kobo'),
+        tutorOutstandingKobo: sum(tutorOutstandingRows, 'tutor_amount_kobo'),
+        tutorPaidOutKobo: sum(tutorPaidRows, 'tutor_amount_kobo'),
+        paystackBalances: (Array.isArray(balances) ? balances : []).map((item: any) => ({
+          currency: String(item.currency || '').toUpperCase(),
+          balanceKobo: Number(item.balance || 0),
+        })).filter((item: any) => item.currency && Number.isSafeInteger(item.balanceKobo)),
+        balanceCheckedAt: new Date().toISOString(),
+      });
+    }
+
     if (body.action === 'verify') {
       const reference = String(body.reference || '').trim();
       if (!reference) return json({ error: 'Payment reference is required.' }, 400);

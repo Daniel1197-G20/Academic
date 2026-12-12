@@ -34,6 +34,8 @@ export function PaymentsPage() {
   const [withdrawals, setWithdrawals] = useState([]);
   const [payoutProfiles, setPayoutProfiles] = useState([]);
   const [billingMetrics, setBillingMetrics] = useState(null);
+  const [tutorFinancials, setTutorFinancials] = useState(null);
+  const [tutorFinancialsError, setTutorFinancialsError] = useState('');
   const [commissionPct, setCommissionPct] = useState('20');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -122,6 +124,20 @@ export function PaymentsPage() {
         }
       } catch (apiErr) {
         // Backend proxy offline
+      }
+
+      // 6. Fetch paid session totals and live Paystack available balance through
+      // the authenticated Supabase Edge Function (admin role is checked there).
+      try {
+        const { data, error: financialError } = await supabase.functions.invoke('tutor-payments', {
+          body: { action: 'admin_financials' },
+        });
+        if (financialError) throw financialError;
+        if (data?.error) throw new Error(data.error);
+        setTutorFinancials(data);
+        setTutorFinancialsError('');
+      } catch (financialError) {
+        setTutorFinancialsError(financialError.message || 'Tutor payment totals are temporarily unavailable.');
       }
     } catch (err) {
       setError(err.message);
@@ -222,10 +238,14 @@ export function PaymentsPage() {
   };
 
   // Calculate metrics
-  const totalVolumeKobo = sessionLedger.reduce((sum, row) => sum + (row.gross_amount_kobo || 0), 0);
-  const totalCommissionKobo = sessionLedger.reduce((sum, row) => sum + (row.platform_commission_amount_kobo || 0), 0);
-  const totalTutorEarningsKobo = sessionLedger.reduce((sum, row) => sum + (row.tutor_amount_kobo || 0), 0);
+  const paidLedger = sessionLedger.filter((row) => row.paystack_transaction_id && !['reversed', 'failed'].includes(row.earning_status));
+  const totalVolumeKobo = tutorFinancials?.paidSessionGrossKobo ?? paidLedger.reduce((sum, row) => sum + (row.gross_amount_kobo || 0), 0);
+  const totalCommissionKobo = tutorFinancials?.platformCommissionKobo ?? paidLedger.reduce((sum, row) => sum + (row.platform_commission_amount_kobo || 0), 0);
+  const totalTutorEarningsKobo = tutorFinancials?.tutorOutstandingKobo ?? paidLedger
+    .filter((row) => ['pending', 'available', 'withdrawal_requested', 'processing'].includes(row.earning_status))
+    .reduce((sum, row) => sum + (row.tutor_amount_kobo || 0), 0);
   const totalPaidOutKobo = withdrawals.filter((w) => w.status === 'paid').reduce((sum, w) => sum + w.amount_kobo, 0);
+  const paystackNgnBalanceKobo = tutorFinancials?.paystackBalances?.find((item) => item.currency === 'NGN')?.balanceKobo;
 
   return (
     <div className="p-6 sm:p-8 max-w-6xl mx-auto space-y-6">
@@ -271,17 +291,35 @@ export function PaymentsPage() {
       )}
 
       {/* Financial Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {tutorFinancialsError && (
+        <p role="status" className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          Live tutor-payment balance is unavailable: {tutorFinancialsError}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="bg-surface border border-border shadow-subtle rounded-card p-5">
-          <p className="text-xs font-semibold text-muted">Session GMV</p>
+          <p className="text-xs font-semibold text-muted">Paid Session Volume</p>
           <p className="text-2xl font-bold text-ink font-mono mt-1">{formatNaira(totalVolumeKobo)}</p>
-          <p className="text-[11px] text-muted mt-0.5">Gross student bookings</p>
+          <p className="text-[11px] text-muted mt-0.5">Verified Paystack payments</p>
         </div>
 
         <div className="bg-surface border border-border shadow-subtle rounded-card p-5">
           <p className="text-xs font-semibold text-muted">Platform Revenue ({commissionPct}%)</p>
           <p className="text-2xl font-bold text-academic font-mono mt-1">{formatNaira(totalCommissionKobo)}</p>
           <p className="text-[11px] text-muted mt-0.5">Platform commission share</p>
+        </div>
+
+        <div className="bg-surface border border-border shadow-subtle rounded-card p-5">
+          <p className="text-xs font-semibold text-muted">Tutor Earnings Outstanding</p>
+          <p className="text-2xl font-bold text-ink font-mono mt-1">{formatNaira(totalTutorEarningsKobo)}</p>
+          <p className="text-[11px] text-muted mt-0.5">Paid-session earnings not yet paid out</p>
+        </div>
+
+        <div className="bg-surface border border-border shadow-subtle rounded-card p-5">
+          <p className="text-xs font-semibold text-muted">Paystack Available Balance</p>
+          <p className="text-2xl font-bold text-ink font-mono mt-1">{paystackNgnBalanceKobo == null ? 'Unavailable' : formatNaira(paystackNgnBalanceKobo)}</p>
+          <p className="text-[11px] text-muted mt-0.5">Live NGN balance in Studora’s Paystack integration</p>
         </div>
 
         <div className="bg-surface border border-border shadow-subtle rounded-card p-5">
