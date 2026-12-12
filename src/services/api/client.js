@@ -279,6 +279,32 @@ class ApiClient {
     });
   }
 
+  async uploadProfileAvatar(file, onProgress) {
+    const session = await this.getSupabaseSession();
+    if (!session?.access_token) throw new Error('Sign in again to upload a profile picture.');
+
+    const form = new FormData();
+    form.append('avatar', file);
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/profile/avatar');
+      xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
+      xhr.timeout = 60000;
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
+      };
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch { /* use generic error below */ }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new Error(data.error || 'Could not upload profile picture.'));
+      };
+      xhr.onerror = () => reject(new Error('Could not reach the server to upload your profile picture.'));
+      xhr.ontimeout = () => reject(new Error('Profile picture upload timed out. Please try again.'));
+      xhr.send(form);
+    });
+  }
+
   // --- Academic / CGPA ---
   async getScales() {
     const { data, error } = await supabase

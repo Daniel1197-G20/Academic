@@ -66,6 +66,12 @@ export function ProfilePage({
   const [avatarUrl, setAvatarUrl] = useState(userProfile?.avatar_url || '');
   const [institution, setInstitution] = useState(userProfile?.institution || '');
   const [department, setDepartment] = useState(userProfile?.department || '');
+  const [avatarImageFailed, setAvatarImageFailed] = useState(false);
+  const [avatarUploadProgress, setAvatarUploadProgress] = useState(0);
+  useEffect(() => {
+    setAvatarUrl(userProfile?.avatar_url || '');
+    setAvatarImageFailed(false);
+  }, [userProfile?.avatar_url]);
   const [courseOfStudy, setCourseOfStudy] = useState(
     userProfile?.course_of_study ||
     (userProfile?.study_preferences && typeof userProfile.study_preferences === 'object' && !Array.isArray(userProfile.study_preferences) ? userProfile.study_preferences.course_of_study : '') ||
@@ -211,12 +217,14 @@ export function ProfilePage({
         title: 'Invalid Image Format',
         message: 'Please select a JPEG, PNG, or WebP image file.'
       });
+    setAvatarUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     // Client-side 5MB max size validation
     const MAX_SIZE_BYTES = 5 * 1024 * 1024;
+      setAvatarImageFailed(false);
     if (file.size > MAX_SIZE_BYTES) {
       showToast({
         type: 'error',
@@ -229,40 +237,13 @@ export function ProfilePage({
 
     setUploadingAvatar(true);
     try {
-      // Get authoritative session user ID
-      const { data: { session } } = await supabase.auth.getSession();
-      const userId = session?.user?.id || userProfile?.id;
-      if (!userId) {
-        throw new Error('Authentication required to upload profile avatar.');
-      }
-
-      const fileExt = file.name.split('.').pop() || 'jpg';
-      const filePath = `${userId}/profile.${fileExt}`;
-
-      // Upload file directly to Supabase Storage `avatars` bucket
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, file, {
-          upsert: true,
-          contentType: file.type
-        });
-
-      if (uploadError) {
-        throw uploadError;
-      }
-
-      // Get public URL for uploaded avatar
-      const { data: publicUrlData } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath);
-
-      const publicUrl = `${publicUrlData.publicUrl}?t=${Date.now()}`;
-
-      // Update backend profile record
-      const res = await api.updateProfile({ avatarUrl: publicUrl });
+      const res = await api.uploadProfileAvatar(file, setAvatarUploadProgress);
+      const publicUrl = res.profile?.avatar_url;
+      if (!publicUrl) throw new Error('The upload completed but no profile image URL was returned.');
 
       setAvatarUrl(publicUrl);
       if (onProfileUpdated) onProfileUpdated(res.profile || { ...userProfile, avatar_url: publicUrl });
+      setAvatarUploadProgress(0);
 
       // Notify peer devices of avatar change
       syncEngine.broadcastUpdate(SYNC_EVENTS.PROFILE_UPDATED, { avatar_url: publicUrl });
@@ -458,15 +439,16 @@ export function ProfilePage({
             {/* Avatar Container with Camera Overlay */}
             <div className="relative group shrink-0">
               <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-white/80 dark:border-white/10 shadow-sm bg-[#176B4D] flex items-center justify-center text-white font-bold text-2xl">
-                {avatarUrl ? (
-                  <img src={avatarUrl} alt={fullName || 'Student'} className="w-full h-full object-cover" />
+                {avatarUrl && !avatarImageFailed ? (
+                  <img src={avatarUrl} alt={fullName || 'Student'} className="w-full h-full object-cover" onError={() => setAvatarImageFailed(true)} />
                 ) : (
                   <span>{(fullName || 'Student').trim().split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase()}</span>
                 )}
               </div>
               {uploadingAvatar ? (
-                <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center text-white">
-                  <Loader2 className="w-6 h-6 animate-spin" />
+                <div className="absolute inset-0 rounded-full bg-black/55 flex flex-col items-center justify-center gap-1 text-white" role="status" aria-live="polite">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span className="text-[10px] font-semibold">{avatarUploadProgress}%</span>
                 </div>
               ) : (
                 <button

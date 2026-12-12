@@ -1,5 +1,7 @@
 import crypto from 'crypto';
+import ImageKit from '@imagekit/nodejs';
 import { db, hashPassword, verifyPassword } from './db.js';
+import { MAX_PROFILE_AVATAR_BYTES, validateProfileAvatar } from './imagekit-media.js';
 import { verifyFirebaseIdToken } from './firebase-auth.js';
 import { generateToken04 } from './zego.js';
 import {
@@ -394,6 +396,54 @@ export async function parseJsonBody(req, maxBytes = 1024 * 1024) {
 // Helper for sending JSON response
 export function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
+async function parseProfileAvatar(req) {
+  if (!/^multipart\/form-data\s*;/i.test(req.headers['content-type'] || '')) {
+    const error = new Error('A multipart image upload is required.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const chunks = [];
+  let totalBytes = 0;
+  let tooLarge = false;
+  for await (const chunk of req) {
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_PROFILE_AVATAR_BYTES + 64 * 1024) {
+      tooLarge = true;
+      chunks.length = 0;
+    } else if (!tooLarge) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+  }
+  if (tooLarge) {
+    const error = new Error('Profile picture must be under 5 MB in size.');
+    error.statusCode = 413;
+    throw error;
+  }
+
+  const request = new Request('http://studora.local/api/profile/avatar', {
+    method: 'POST',
+    headers: { 'content-type': req.headers['content-type'] },
+    body: Buffer.concat(chunks),
+    duplex: 'half'
+  });
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    const error = new Error('The uploaded image could not be read.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const file = form.get('avatar');
+  if (!file || typeof file.arrayBuffer !== 'function') {
+    const error = new Error('Choose an image file to upload.');
+    error.statusCode = 400;
+    throw error;
+  }
+  return file;
+}
+
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
@@ -725,6 +775,81 @@ export async function handleApiRequest(req, res) {
     // --- 2. STUDENT PROFILE ---
     if (pathname === '/api/profile' && method === 'PUT') {
       const authUser = await getAuthenticatedUser(req);
+    if (pathname === '/api/profile/avatar' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
+
+      const privateKey = process.env.IMAGEKIT_PRIVATE_KEY;
+      if (!privateKey) return sendJson(res, 503, { error: 'Profile image uploads are not configured.' });
+
+      const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+      const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+      const bearer = req.headers.authorization?.startsWith('Bearer ')
+        ? req.headers.authorization.slice(7)
+        : '';
+      let profileClient = null;
+      if (authUser.supabaseUid) {
+        if (!supabaseUrl || !supabaseKey || !bearer) {
+          return sendJson(res, 503, { error: 'Profile image uploads are not configured.' });
+        }
+        profileClient = createSupabaseClient(supabaseUrl, supabaseKey, {
+          global: { headers: { Authorization: `Bearer ${bearer}` } },
+          auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
+        });
+      }
+
+      let file;
+      let image;
+      try {
+        file = await parseProfileAvatar(req);
+        image = await validateProfileAvatar(file);
+      } catch (error) {
+        return sendJson(res, error.statusCode || 400, { error: error.message });
+      }
+
+      let uploaded;
+      try {
+        const imageKit = new ImageKit({ privateKey });
+        uploaded = await imageKit.files.upload({
+          file,
+          fileName: `avatar-${crypto.randomUUID()}.${image.extension}`,
+          folder: `/profiles/${authUser.supabaseUid || authUser.userId}`,
+          useUniqueFileName: true,
+          isPrivateFile: false
+        });
+      } catch (error) {
+        console.error('ImageKit profile image upload failed:', error.name || 'ImageKitError');
+        return sendJson(res, 502, { error: 'The profile picture could not be uploaded. Please try again.' });
+      }
+      if (!uploaded?.fileId || !uploaded?.url) {
+        return sendJson(res, 502, { error: 'The profile picture could not be uploaded. Please try again.' });
+      }
+
+      let profile;
+      if (profileClient) {
+        const result = await profileClient
+          .from('profiles')
+          .update({ avatar_url: uploaded.url, updated_at: new Date().toISOString() })
+          .eq('id', authUser.supabaseUid)
+          .select('*')
+          .single();
+        if (result.error) {
+          console.error('ImageKit profile reference update failed:', result.error.code || 'SupabaseError');
+          return sendJson(res, 503, { error: 'The image uploaded, but your profile could not be updated. Please retry.' });
+        }
+        profile = result.data;
+      } else {
+        const result = await db.query(
+          'UPDATE profiles SET avatar_url = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2 RETURNING *;',
+          [uploaded.url, authUser.userId]
+        );
+        profile = result.rows[0];
+        if (!profile) return sendJson(res, 404, { error: 'Profile not found.' });
+      }
+
+      return sendJson(res, 200, { profile });
+    }
+
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
 
       const updates = await parseJsonBody(req);
