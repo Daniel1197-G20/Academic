@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Calendar, Clock, Video, Monitor, XCircle } from 'lucide-react';
 import { supabase } from '../../lib/supabase/client';
+import { startTutorPayment } from '../../services/tutorPayments';
 
 const statusText = {
   pending: 'Waiting for tutor approval',
@@ -101,15 +102,8 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
   const payForBooking = async (bookingId) => {
     setCheckoutId(bookingId);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) throw new Error('Please sign in again to continue.');
-      const response = await fetch('/api/tutors/booking/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ bookingId })
-      });
-      const result = await response.json();
-      if (!response.ok || !result.authorizationUrl) throw new Error(result.error || 'Unable to start payment.');
+      const result = await startTutorPayment(bookingId);
+      if (!result?.authorizationUrl) throw new Error(result?.error || 'Unable to start payment.');
       window.location.assign(result.authorizationUrl);
     } catch (err) {
       showToast?.({ type: 'error', title: 'Payment unavailable', message: err.message });

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, AlertCircle, Clock, ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, LoadingSpinner, Badge } from '../../components/ui';
 import { useBilling } from '../../context/BillingContext';
-import { supabase } from '../../lib/supabase/client';
+import { verifyTutorPayment } from '../../services/tutorPayments';
 
 export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, onNavigatePricing, showToast }) {
   const { confirmPayment } = useBilling();
@@ -28,15 +28,8 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, o
       try {
         let data;
         if (tutorPayment) {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (!session?.access_token) throw new Error('Sign in with the booking account to confirm this payment.');
-          const response = await fetch('/api/tutors/booking/verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-            body: JSON.stringify({ reference })
-          });
-          const payload = await response.json();
-          if (!response.ok || payload.status !== 'paid') throw new Error(payload.error || 'Payment is still being confirmed.');
+          const payload = await verifyTutorPayment(reference);
+          if (payload?.status !== 'paid') throw new Error(payload?.error || 'Payment is still being confirmed.');
           data = { verified: true, reference, bookingId: payload.bookingId };
         } else {
           data = await confirmPayment(reference);
