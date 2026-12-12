@@ -441,12 +441,12 @@ async function parseProfileAvatar(req) {
   return file;
 }
 
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
 // Helper for sending JSON response
 export function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization'
   });
   res.end(JSON.stringify(data));
@@ -847,12 +847,12 @@ export async function handleApiRequest(req, res) {
       return sendJson(res, 200, { profile });
     }
 
-      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
-
-      const updates = await parseJsonBody(req);
     // --- 2. STUDENT PROFILE ---
     if (pathname === '/api/profile' && method === 'PUT') {
       const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
+
+      const updates = await parseJsonBody(req);
       await db.query(`
         UPDATE profiles SET
           full_name = COALESCE($1, full_name),
