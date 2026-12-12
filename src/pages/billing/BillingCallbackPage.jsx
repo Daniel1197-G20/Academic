@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, AlertCircle, Clock, ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, LoadingSpinner, Badge } from '../../components/ui';
 import { useBilling } from '../../context/BillingContext';
@@ -10,6 +10,11 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, o
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [isTutorPayment, setIsTutorPayment] = useState(false);
+  const navigateBookingsRef = useRef(onNavigateBookings);
+
+  useEffect(() => {
+    navigateBookingsRef.current = onNavigateBookings;
+  }, [onNavigateBookings]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -50,6 +55,12 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, o
     return () => { isMounted = false; };
   }, [confirmPayment]);
 
+  useEffect(() => {
+    if (!isTutorPayment || !result?.verified || !navigateBookingsRef.current) return undefined;
+    const timeout = window.setTimeout(() => navigateBookingsRef.current?.(), 1200);
+    return () => window.clearTimeout(timeout);
+  }, [isTutorPayment, result]);
+
   return (
     <div className="max-w-md mx-auto py-12 px-4 text-center">
       <div className="bg-white border border-border rounded-hero p-8 shadow-tactile-raised space-y-6">
@@ -75,7 +86,7 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, o
                 {isTutorPayment ? 'Your tutoring session is paid.' : `Your ${result.planName || 'Premium'} plan is active!`}
               </h2>
               <p className="text-xs sm:text-sm text-muted mt-1 leading-relaxed">
-                {isTutorPayment ? 'Your booking is ready for the scheduled session.' : 'All feature entitlements and usage limits have been applied to your student workspace.'}
+                {isTutorPayment ? 'Your booking is marked paid. Taking you back to My Bookings…' : 'All feature entitlements and usage limits have been applied to your student workspace.'}
               </p>
             </div>
 

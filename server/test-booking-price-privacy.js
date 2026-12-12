@@ -104,6 +104,11 @@ assert.match(tutorPaymentsFunction, /scheduled_at, slot_time, session_price_kobo
   'Supabase payment function loads both canonical and legacy booking schedule fields');
 assert.match(tutorPaymentsFunction, /new Date\(booking\.scheduled_at \|\| booking\.slot_time \|\| ''\)/,
   'Supabase payment function validates the displayed schedule fallback');
+const billingCallback = await readFile(new URL('../src/pages/billing/BillingCallbackPage.jsx', import.meta.url), 'utf8');
+assert.match(billingCallback, /!isTutorPayment \|\| !result\?\.verified/,
+  'Tutor payment return runs only after successful server verification');
+assert.match(billingCallback, /setTimeout\(\(\) => navigateBookingsRef\.current\?\.\(\), 1200\)/,
+  'Verified tutor payments automatically return to My Bookings');
 const lifecycleMigrationSrc = await readFile(new URL('../supabase/migrations/20261212120000_tutor_payment_lifecycle_hardening.sql', import.meta.url), 'utf8');
 assert.match(financialServiceSrc, /select\('id, student_id, tutor_id, subject, slot_time, status, payment_status, payment_reference, session_price_kobo, currency'\)/,
   'Tutor payment verification loads the booking status used by its eligibility check');
@@ -120,4 +125,4 @@ assert.match(lifecycleMigrationSrc, /CREATE OR REPLACE FUNCTION public\.finalize
 assert.match(migrationSrc, /REVOKE SELECT \([\s\S]*?platform_commission[\s\S]*?\) ON TABLE public\.tutor_bookings FROM anon, authenticated;/, 'Criterion 9: Commission columns revoked from anon and authenticated');
 assert.match(migrationSrc, /DROP POLICY IF EXISTS "Students can view own session ledger entries"/, 'Criterion 9: Ledger read policy dropped for students');
 
-console.log('Booking privacy and flow checks passed: 29 assertions.');
+console.log('Booking privacy and flow checks passed: 31 assertions.');
