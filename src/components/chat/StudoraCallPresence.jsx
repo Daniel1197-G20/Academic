@@ -78,10 +78,10 @@ function IncomingCallPrompt({ onAccept, onDecline, hidden, recipientId }) {
         <div className="studora-incoming-call-heading"><span>{callType === 'audio' ? <Phone size={16} /> : <Video size={16} />} Incoming {callType === 'audio' ? 'voice' : 'video'} call</span><span className="studora-incoming-call-ringing">Ringing</span></div>
         <div className="studora-incoming-caller">
           {callerImage ? <img src={callerImage} alt="" /> : <span>{callerName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>}
-          <div><strong>{callerName}</strong><p>is calling you</p></div>
+          <div><strong>{callerName}</strong><p>{incomingCall.state.custom?.bookingSubject ? `Session: ${incomingCall.state.custom.bookingSubject}` : 'is calling you'}</p></div>
         </div>
         <div className="studora-incoming-call-actions">
-          <button type="button" disabled={Boolean(resolvingCallId)} onClick={async () => { setResolvingCallId(incomingCall.id); await onDecline(incomingCall); setResolvingCallId(null); }} className="studora-incoming-decline"><PhoneOff size={18} />Decline</button>
+          <button type="button" disabled={Boolean(resolvingCallId)} onClick={async () => { setResolvingCallId(incomingCall.id); await onDecline(incomingCall); setResolvingCallId(null); }} className="studora-incoming-decline"><PhoneOff size={18} />Reject</button>
           <button type="button" disabled={Boolean(resolvingCallId)} onClick={async () => { setResolvingCallId(incomingCall.id); await onAccept(incomingCall, callType, callerName, callerImage); setResolvingCallId(null); }} className="studora-incoming-answer"><Phone size={18} />Answer</button>
         </div>
       </section>

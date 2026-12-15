@@ -75,7 +75,6 @@ import { Avatar, Badge, Button } from '../ui';
 import { rankUserSearchResults } from '../../lib/search/userSearchEngine';
 import { StudoraCallModal } from './StudoraCallModal';
 import { StreamVideo } from '@stream-io/video-react-sdk';
-import { useBilling } from '../../context/BillingContext';
 
 // ─── Relative Time Formatter ──────────────────────────────────────────────────
 function formatRelativeTime(date) {
@@ -409,7 +408,6 @@ export function StudoraChat({
   const searchDebounceRef = useRef(null);
   const currentUserId = userProfile?.id || currentUser?.id || currentUser?.uid;
   const isTutor = String(userProfile?.role || currentUser?.role || '').toLowerCase() === 'tutor';
-  const { canAccess, loading: billingLoading } = useBilling();
 
   useEffect(() => { setActiveView(initialView); }, [initialView]);
 
@@ -914,24 +912,24 @@ export function StudoraChat({
         ? [...new Set(channelToCall.data.classroom_booking_ids)]
         : channelToCall.data?.booking_id ? [channelToCall.data.booking_id] : [];
       if (classroomBookingIds.length) {
-        if (billingLoading) throw new Error('Checking your tutoring access. Please try again in a moment.');
-        if (!canAccess('VIDEO_TUTORING')) {
-          throw new Error('Live tutoring calls require the Video Tutoring plan entitlement.');
-        }
-
-        // Booking calls require the participant's own persisted, paid and confirmed booking.
+        // A paid individual booking grants its own session access, independent of plan entitlements.
         const { data: bookings, error: bookingError } = await supabase
           .from('tutor_bookings')
-          .select('id, student_id, tutor_id, status, payment_status')
+          .select('id, student_id, tutor_id, status, payment_status, scheduled_at, session_started_at')
           .in('id', classroomBookingIds);
         if (bookingError) throw new Error('Unable to verify this tutoring booking. Please try again later.');
         const bookingRows = bookings || [];
         const tutorId = bookingRows[0]?.tutor_id;
-        const isPaidAndConfirmed = bookingRows.length === classroomBookingIds.length
-          && bookingRows.every((booking) => booking.status === 'confirmed' && booking.payment_status === 'paid' && booking.tutor_id === tutorId);
+        const isPaidAndStarted = bookingRows.length === classroomBookingIds.length
+          && bookingRows.every((booking) => booking.status === 'confirmed'
+            && booking.payment_status === 'paid'
+            && booking.tutor_id === tutorId
+            && booking.session_started_at
+            && booking.scheduled_at
+            && new Date(booking.scheduled_at).getTime() <= Date.now());
         const isParticipant = bookingRows.some((booking) => booking.student_id === currentUserId || booking.tutor_id === currentUserId);
-        if (!isPaidAndConfirmed || !isParticipant || (classroomBookingIds.length > 1 && tutorId !== currentUserId)) {
-          throw new Error('This tutoring call is available only for a paid, confirmed booking.');
+        if (!isPaidAndStarted || !isParticipant || (classroomBookingIds.length > 1 && tutorId !== currentUserId)) {
+          throw new Error('This tutoring call is available after the paid session has been started at its scheduled time.');
         }
         const expectedMembers = [...new Set([tutorId, ...bookingRows.map((booking) => booking.student_id)])];
         if (expectedMembers.some((memberId) => !callMemberIds.includes(memberId)) || callMemberIds.some((memberId) => !expectedMembers.includes(memberId))) {

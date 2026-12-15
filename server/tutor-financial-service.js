@@ -981,9 +981,9 @@ export async function completeBookingSession(supabaseJwt, bookingId) {
 
 export async function startTutorBookingSession(supabaseJwt, bookingId) {
   if (!bookingId) throw Object.assign(new Error('Booking ID is required'), { statusCode: 400 });
-  const { data, error } = await supabaseAnon.rpc('start_tutor_booking_session', {
+  const { data, error } = await createStudentClient(supabaseJwt).rpc('start_tutor_booking_session', {
     p_booking_id: bookingId
-  }, { headers: { Authorization: `Bearer ${supabaseJwt}` } });
+  });
   if (error) throw Object.assign(new Error(error.message || 'Unable to start session.'), { statusCode: 400 });
   return data;
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Calendar, Clock, Video, Monitor, XCircle } from 'lucide-react';
 import { supabase } from '../../lib/supabase/client';
 import { startTutorPayment } from '../../services/tutorPayments';
+import { api } from '../../services/api/client';
 
 const statusText = {
   pending: 'Waiting for tutor approval',
@@ -44,7 +45,7 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
         }
 
         let { data, error: queryError } = await supabase.from('tutor_bookings')
-          .select('id, subject, slot_time, scheduled_at, status, payment_status, mode, tutor_id, session_price_kobo, currency, created_at')
+          .select('id, subject, slot_time, scheduled_at, session_started_at, status, payment_status, mode, tutor_id, session_price_kobo, currency, created_at')
           .eq('student_id', user.id).order('created_at', { ascending: false }).limit(50);
         if (queryError) {
           const fallback = await supabase.from('tutor_bookings')
@@ -111,6 +112,15 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
     }
   };
 
+  const joinSession = async (booking) => {
+    try {
+      const result = await api.getOrCreateStreamConversation({ bookingId: booking.id });
+      onNavigate(`messages?channel_id=${encodeURIComponent(result.channelId)}&channel_type=${encodeURIComponent(result.channelType || 'messaging')}`);
+    } catch (err) {
+      showToast?.({ type: 'error', title: 'Could not open session', message: err.message || 'Please try again.' });
+    }
+  };
+
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 pb-16">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5 dark:border-white/10">
@@ -133,13 +143,17 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
               const isCancellable = ['pending', 'confirmed'].includes(booking.status)
                 && !['paid', 'refunded', 'reversed'].includes(booking.payment_status);
               const canPay = booking.status === 'confirmed' && booking.payment_status !== 'paid' && isFuture;
+              const canJoin = booking.status === 'confirmed' && booking.payment_status === 'paid'
+                && !!booking.session_started_at && Number.isFinite(time.getTime()) && time.getTime() <= now;
+              const displayStatus = booking.status === 'confirmed' && booking.session_started_at && time.getTime() <= now
+                ? 'Session in progress' : statusText[booking.status] || booking.status;
               const VenueIcon = booking.mode === 'physical' ? Monitor : Video;
               const price = Number.isFinite(Number(booking.session_price_kobo)) ? `₦${(Number(booking.session_price_kobo) / 100).toLocaleString()}` : null;
               return <article key={booking.id} className="rounded-2xl border border-border bg-white/70 p-4 shadow-sm dark:border-white/10 dark:bg-white/5 sm:p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-academic-100 text-academic dark:bg-white/10 dark:text-[#B9E4CB]"><VenueIcon className="h-5 w-5" /></span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold text-ink dark:text-white">{booking.subject || 'Tutoring'} session</h2><span className="rounded-full bg-academic/10 px-2.5 py-1 text-[11px] font-bold text-academic dark:text-[#9FD0B5]">{statusText[booking.status] || booking.status}</span></div>
+                    <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold text-ink dark:text-white">{booking.subject || 'Tutoring'} session</h2><span className="rounded-full bg-academic/10 px-2.5 py-1 text-[11px] font-bold text-academic dark:text-[#9FD0B5]">{displayStatus}</span></div>
                     <p className="mt-1 text-sm text-muted dark:text-white/60">Tutor: {tutors[booking.tutor_id]?.full_name || 'Tutor'}</p>
                     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted dark:text-white/60">
                       <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{Number.isFinite(time.getTime()) ? time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : booking.slot_time}</span>
@@ -150,6 +164,7 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
                     {canPay && <button type="button" disabled={checkoutId === booking.id} onClick={() => payForBooking(booking.id)} className="inline-flex min-h-10 items-center justify-center rounded-xl bg-academic px-3 text-xs font-bold text-white hover:bg-academic-700 disabled:opacity-50">{checkoutId === booking.id ? 'Opening Paystack…' : 'Pay now'}</button>}
+                    {canJoin && <button type="button" onClick={() => joinSession(booking)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-academic px-3 text-xs font-bold text-white hover:bg-academic-700"><Video className="h-4 w-4" />Join session</button>}
                     {isCancellable && <button type="button" disabled={cancellingId === booking.id} onClick={() => cancelBooking(booking)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"><XCircle className="h-4 w-4" />{cancellingId === booking.id ? 'Cancelling…' : 'Cancel booking'}</button>}
                   </div>
                 </div>

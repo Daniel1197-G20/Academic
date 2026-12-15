@@ -85,6 +85,8 @@ assert.match(financialServiceSrc, /global: \{ headers: \{ Authorization: `Bearer
   'Booking RPC client sends the student JWT as the request Authorization header');
 assert.doesNotMatch(financialServiceSrc, /rpc\('initialize_booking_payment',[\s\S]{0,400}?\{ headers: \{ Authorization:/,
   'Booking RPC does not pass Authorization in unsupported RPC options');
+assert.match(financialServiceSrc, /createStudentClient\(supabaseJwt\)\.rpc\('start_tutor_booking_session'/,
+  'Tutor session start RPC uses a client carrying the authenticated tutor JWT');
 const createBookingImplementation = financialServiceSrc.slice(
   financialServiceSrc.indexOf('export async function createTutorBooking('),
   financialServiceSrc.indexOf('/** Start checkout', financialServiceSrc.indexOf('export async function createTutorBooking('))
@@ -132,8 +134,24 @@ assert.match(lifecycleMigrationSrc, /CREATE OR REPLACE FUNCTION public\.claim_tu
 assert.match(lifecycleMigrationSrc, /CREATE OR REPLACE FUNCTION public\.finalize_tutor_withdrawal/,
   'Transfer result and earnings ledger are finalized atomically');
 
+const studentBookingsSrc = await readFile(new URL('../src/pages/dashboard/StudentBookingsPage.jsx', import.meta.url), 'utf8');
+assert.match(studentBookingsSrc, /payment_status === 'paid'[\s\S]*session_started_at[\s\S]*Join session/,
+  'Student can join a paid booking after its tutor starts it');
+assert.match(studentBookingsSrc, /getOrCreateStreamConversation\(\{ bookingId: booking\.id \}\)/,
+  'Student joins the booking-specific conversation');
+const tutorDashboardSrc = await readFile(new URL('../src/pages/tutor/TutorDashboardPage.jsx', import.meta.url), 'utf8');
+assert.match(tutorDashboardSrc, /scheduled_at[\s\S]*session_started_at/,
+  'Tutor dashboard loads scheduled time and persisted session start');
+assert.match(tutorDashboardSrc, /new Date\(b\.scheduled_at\)\.getTime\(\) > sessionClock/,
+  'Tutor cannot start a session before its scheduled time');
+const chatSrc = await readFile(new URL('../src/components/chat/StudoraChat.jsx', import.meta.url), 'utf8');
+assert.doesNotMatch(chatSrc, /Live tutoring calls require the Video Tutoring plan entitlement/,
+  'Paid booking sessions do not require a separate video subscription');
+assert.match(chatSrc, /booking\.session_started_at[\s\S]*new Date\(booking\.scheduled_at\)\.getTime\(\) <= Date\.now\(\)/,
+  'Call requires a paid booking started at or after its scheduled time');
+
 // Criterion 9: Authorized admin financial reporting remains functional
 assert.match(migrationSrc, /REVOKE SELECT \([\s\S]*?platform_commission[\s\S]*?\) ON TABLE public\.tutor_bookings FROM anon, authenticated;/, 'Criterion 9: Commission columns revoked from anon and authenticated');
 assert.match(migrationSrc, /DROP POLICY IF EXISTS "Students can view own session ledger entries"/, 'Criterion 9: Ledger read policy dropped for students');
 
-console.log('Booking privacy and flow checks passed: 36 assertions.');
+console.log('Booking privacy and flow checks passed: 43 assertions.');

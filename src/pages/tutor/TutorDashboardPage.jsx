@@ -26,6 +26,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { api } from '../../services/api/client';
 import {
   Award,
   BookOpen,
@@ -57,6 +58,9 @@ import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { EarningsSection } from './EarningsSection';
 import { PayoutSetupSection } from './PayoutSetupSection';
 import { validateAvailabilityRange } from '../../lib/tutor/availability';
+import { StreamVideo } from '@stream-io/video-react-sdk';
+import { getStreamVideoClient } from '../../lib/stream/client';
+import { StudoraCallModal } from '../../components/chat/StudoraCallModal';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -117,6 +121,9 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const [savingAvailabilityId, setSavingAvailabilityId] = useState(null);
   const [bookingFilter, setBookingFilter] = useState('all'); // 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled'
   const [respondingBookingId, setRespondingBookingId] = useState(null);
+  const [outgoingSessionCall, setOutgoingSessionCall] = useState(null);
+  const [videoClient, setVideoClient] = useState(null);
+  const [outgoingSessionStudent, setOutgoingSessionStudent] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -273,7 +280,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       // 3. Fetch real bookings belonging to this tutor
       let { data: bookingRows, error: bErr } = await supabase
         .from('tutor_bookings')
-        .select('id, student_id, tutor_id, subject, slot_time, status, notes, created_at, updated_at, mode, session_started_at, session_completed_at, session_price_kobo, currency, payment_reference, payment_status')
+        .select('id, student_id, tutor_id, subject, slot_time, scheduled_at, status, notes, created_at, updated_at, mode, session_started_at, session_completed_at, session_price_kobo, currency, payment_reference, payment_status')
         .eq('tutor_id', tutorId)
         .order('created_at', { ascending: false });
 
@@ -452,7 +459,28 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to start session.');
-      showToast?.({ type: 'success', title: 'Session started', message: 'You can now continue in the tutoring chat or call.' });
+      const booking = bookings.find((item) => item.id === bookingId);
+      if (!booking?.student_id) throw new Error('The booked student could not be found.');
+      const student = studentProfiles[booking?.student_id];
+      const client = await getStreamVideoClient({
+        id: tutorId,
+        name: userProfile?.full_name || 'Tutor',
+        image: userProfile?.avatar_url || '',
+      });
+      if (!client) throw new Error('Could not connect to Stream Video.');
+      const call = client.call('default', `booking-${String(bookingId).replace(/[^a-zA-Z0-9_-]/g, '_')}`.slice(0, 64));
+      await call.getOrCreate({
+        ring: true,
+        video: true,
+        data: {
+          members: [{ user_id: tutorId, role: 'call_member' }, { user_id: booking.student_id, role: 'call_member' }],
+          custom: { bookingId, bookingSubject: booking.subject, callType: 'video', startedBy: tutorId },
+        },
+      });
+      setVideoClient(client);
+      setOutgoingSessionCall(call);
+      setOutgoingSessionStudent(student);
+      showToast?.({ type: 'success', title: 'Calling student', message: 'The student is being notified in Studora.' });
       await fetchTutorData();
     } catch (err) {
       showToast?.({ type: 'error', title: 'Session could not start', message: err.message });
@@ -461,7 +489,21 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     }
   };
 
+  const openBookingChat = async (booking) => {
+    try {
+      const result = await api.getOrCreateStreamConversation({ bookingId: booking.id });
+      onNavigate(`messages?channel_id=${encodeURIComponent(result.channelId)}&channel_type=${encodeURIComponent(result.channelType || 'messaging')}`);
+    } catch (err) {
+      showToast?.({ type: 'error', title: 'Could not open booking chat', message: err.message || 'Please try again.' });
+    }
+  };
+
   const tutorFirstName = userProfile?.full_name?.split(' ')[0] || 'Tutor';
+  const [sessionClock, setSessionClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setSessionClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // ── Compute Genuine Zero-Based Metrics ─────────────────────────────────────
   const totalBookings = bookings.length;
@@ -513,6 +555,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   }
 
   return (
+    <>
     <div className="max-w-6xl space-y-8 pb-20 md:pb-8">
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 border-b border-border dark:border-gray-800 pb-5">
@@ -733,9 +776,10 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
                         <span className="font-semibold text-ink dark:text-gray-200">
                           Subject: {b.subject}
                         </span>
-                        <span className="flex items-center gap-1 font-mono">
-                          <Clock className="w-3.5 h-3.5" /> {b.slot_time}
-                        </span>
+                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{b.scheduled_at ? new Date(b.scheduled_at).toLocaleDateString([], { dateStyle: 'medium' }) : b.slot_time}</span>
+                        <span className="flex items-center gap-1 font-mono"><Clock className="w-3.5 h-3.5" />{b.scheduled_at ? new Date(b.scheduled_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Time unavailable'}</span>
+                        <span>Duration: Not specified</span>
+                        <span>Call: {b.session_started_at ? 'Initiated' : b.status === 'confirmed' ? 'Scheduled' : 'Not started'}</span>
                         {student?.institution && (
                           <span>{student.institution}</span>
                         )}
@@ -786,15 +830,16 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
                           variant="secondary"
                           size="sm"
                           icon={MessageSquare}
-                          onClick={() => onNavigate('messages')}
+                          onClick={() => openBookingChat(b)}
                           className="flex-1 md:flex-none justify-center"
                         >
                           Chat
                         </Button>
                         {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && !b.session_started_at && (
-                          <Button variant="academic" size="sm" disabled={isActioning} icon={isActioning ? Loader2 : Video}
-                            onClick={() => handleStartBooking(b.id)} className="flex-1 md:flex-none justify-center">
-                            Start Session
+                          <Button variant="academic" size="sm" icon={isActioning ? Loader2 : Video}
+                            onClick={() => handleStartBooking(b.id)} className="flex-1 md:flex-none justify-center"
+                            disabled={isActioning || !b.scheduled_at || new Date(b.scheduled_at).getTime() > sessionClock}>
+                            {isActioning ? 'Connecting…' : !b.scheduled_at || new Date(b.scheduled_at).getTime() > sessionClock ? 'Session not started yet' : 'Start Session'}
                           </Button>
                         )}
                         {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && b.session_started_at && (
@@ -995,6 +1040,19 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    {outgoingSessionCall && videoClient && (
+      <StreamVideo client={videoClient}>
+        <StudoraCallModal
+          isOpen
+          call={outgoingSessionCall}
+          callType="video"
+          recipientName={outgoingSessionStudent?.full_name || 'Student'}
+          recipientImage={outgoingSessionStudent?.avatar_url || null}
+          onClose={() => setOutgoingSessionCall(null)}
+        />
+      </StreamVideo>
+    )}
+    </>
   );
 }
