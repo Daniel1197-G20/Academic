@@ -3,6 +3,7 @@ import { Star } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { supabase } from '../../lib/supabase/client';
+import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 
 export function StudentSessionReviewPrompt({ userId }) {
   const [review, setReview] = useState(null);
@@ -31,11 +32,9 @@ export function StudentSessionReviewPrompt({ userId }) {
   useEffect(() => {
     if (!userId) return undefined;
     void loadReview();
-    const channel = supabase.channel(`student-completed-booking-review-${userId}`)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tutor_bookings', filter: `student_id=eq.${userId}` }, (event) => {
-        if (event.new?.status === 'completed') void loadReview();
-      }).subscribe();
-    return () => { supabase.removeChannel(channel); };
+    const unsubscribeBookings = syncEngine.subscribe(SYNC_EVENTS.BOOKING_UPDATED, () => { void loadReview(); });
+    const unsubscribeRecovery = syncEngine.subscribe('recovery', () => { void loadReview(); });
+    return () => { unsubscribeBookings(); unsubscribeRecovery(); };
   }, [userId, loadReview]);
 
   const dismiss = () => {

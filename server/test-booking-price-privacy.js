@@ -150,8 +150,28 @@ assert.doesNotMatch(chatSrc, /Live tutoring calls require the Video Tutoring pla
 assert.match(chatSrc, /booking\.session_started_at[\s\S]*new Date\(booking\.scheduled_at\)\.getTime\(\) <= Date\.now\(\)/,
   'Call requires a paid booking started at or after its scheduled time');
 
+const syncEngineSrc = await readFile(new URL('../src/lib/sync/syncEngine.js', import.meta.url), 'utf8');
+assert.match(syncEngineSrc, /table: 'tutor_bookings', filter: `student_id=eq\.\$\{userId\}`/,
+  'Student booking events are filtered to the authenticated student');
+assert.match(syncEngineSrc, /table: 'tutor_bookings', filter: `tutor_id=eq\.\$\{userId\}`/,
+  'Tutor booking events are filtered to the authenticated tutor');
+assert.match(syncEngineSrc, /table: 'tutor_session_ledger'.*filter: `tutor_id=eq\.\$\{userId\}`/,
+  'Earnings events are filtered to the authenticated tutor');
+assert.match(syncEngineSrc, /_scheduleRecovery\('realtime_subscribed'\)|_scheduleRecovery\('online'\)/,
+  'Realtime reconnect and network restoration trigger authoritative refetches');
+const realtimeMigrationSrc = await readFile(new URL('../supabase/migrations/20261219000000_tutoring_realtime_publication.sql', import.meta.url), 'utf8');
+assert.match(realtimeMigrationSrc, /ALTER PUBLICATION supabase_realtime ADD TABLE public\.%I/,
+  'Required scoped tables are added to the Realtime publication when available');
+assert.match(realtimeMigrationSrc, /notify_tutoring_payment_status[\s\S]*'pending'[\s\S]*'failed'/,
+  'Payment pending and failed states create persistent student notifications');
+const tutorPaymentsSrc = await readFile(new URL('../supabase/functions/tutor-payments/index.ts', import.meta.url), 'utf8');
+assert.match(tutorPaymentsSrc, /payment_status: 'pending'/,
+  'Trusted payment initialization records processing status on the booking');
+assert.match(tutorPaymentsSrc, /payment_status: 'failed'/,
+  'Trusted Paystack verification records failed status on the booking');
+
 // Criterion 9: Authorized admin financial reporting remains functional
 assert.match(migrationSrc, /REVOKE SELECT \([\s\S]*?platform_commission[\s\S]*?\) ON TABLE public\.tutor_bookings FROM anon, authenticated;/, 'Criterion 9: Commission columns revoked from anon and authenticated');
 assert.match(migrationSrc, /DROP POLICY IF EXISTS "Students can view own session ledger entries"/, 'Criterion 9: Ledger read policy dropped for students');
 
-console.log('Booking privacy and flow checks passed: 43 assertions.');
+console.log('Booking privacy and synchronization checks passed: 51 assertions.');

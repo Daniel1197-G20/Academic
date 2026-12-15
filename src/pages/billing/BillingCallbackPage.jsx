@@ -57,8 +57,8 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, o
 
   useEffect(() => {
     if (!isTutorPayment || !result?.verified || !navigateBookingsRef.current) return undefined;
-    const timeout = window.setTimeout(() => navigateBookingsRef.current?.(), 1200);
-    return () => window.clearTimeout(timeout);
+    navigateBookingsRef.current();
+    return undefined;
   }, [isTutorPayment, result]);
 
   return (

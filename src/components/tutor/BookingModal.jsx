@@ -202,7 +202,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
       footer={createdBooking ? (
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" className="min-h-11" onClick={handleClose}>Back to tutors</Button>
-          {onNavigate && <Button type="button" variant="academic" className="min-h-11" onClick={() => onNavigate('dashboard')}>View my bookings</Button>}
+          {onNavigate && <Button type="button" variant="academic" className="min-h-11" onClick={() => onNavigate('my-bookings')}>View my bookings</Button>}
         </div>
       ) : (
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">

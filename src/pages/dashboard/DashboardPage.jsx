@@ -31,6 +31,7 @@ import { useTutorMarketplace } from '../../hooks/useTutorMarketplace';
 import { supabase } from '../../lib/supabase/client';
 import { useBilling } from '../../context/BillingContext';
 import { startTutorPayment } from '../../services/tutorPayments';
+import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 
 // Mini smooth curvy wave line for stat cards
 function StatWave({ color = '#176B4D', stroke = '#176B4D' }) {
@@ -254,7 +255,6 @@ export function DashboardPage({
 
   useEffect(() => {
     let isMounted = true;
-    let bookingChannel;
     async function fetchUpcomingBookings() {
       try {
         setSessionsLoading(true);
@@ -265,14 +265,6 @@ export function DashboardPage({
             setSessionsLoading(false);
           }
           return;
-        }
-
-        if (!bookingChannel) {
-          bookingChannel = supabase.channel(`student-bookings-${user.id}`)
-            .on('postgres_changes', {
-              event: '*', schema: 'public', table: 'tutor_bookings', filter: `student_id=eq.${user.id}`
-            }, () => fetchUpcomingBookings())
-            .subscribe();
         }
 
         let { data, error } = await supabase
@@ -359,10 +351,13 @@ export function DashboardPage({
       }
     }
 
+    const unsubscribeBooking = syncEngine.subscribe(SYNC_EVENTS.BOOKING_UPDATED, () => fetchUpcomingBookings());
+    const unsubscribeRecovery = syncEngine.subscribe('recovery', () => fetchUpcomingBookings());
     fetchUpcomingBookings();
     return () => {
       isMounted = false;
-      if (bookingChannel) supabase.removeChannel(bookingChannel);
+      unsubscribeBooking();
+      unsubscribeRecovery();
     };
   }, []);
 
@@ -605,10 +600,11 @@ export function DashboardPage({
                       : session.status === 'completed' ? 'Completed' : session.status;
                 const canCancel = ['pending', 'confirmed'].includes(session.status)
                   && !['paid', 'refunded', 'reversed'].includes(session.paymentStatus);
+                const canPay = session.status === 'confirmed' && ['unpaid', 'failed'].includes(session.paymentStatus);
                 return <div key={session.id} className="flex items-center gap-3 rounded-xl border border-white/75 bg-white/55 p-3 dark:border-white/10 dark:bg-white/5">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-academic-100 text-academic dark:bg-white/10 dark:text-[#B9E4CB]"><SessionIcon className="h-4 w-4" /></span>
                   <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink dark:text-white">{session.title}</p><p className="mt-0.5 truncate text-[11px] text-muted dark:text-white/55">{session.tutorName} · {session.time}</p><p className="mt-1 text-[10px] font-semibold text-academic dark:text-[#9FD0B5]">{statusLabel}{countdown ? ` · ${countdown}` : ''}</p></div>
-                  {session.status === 'confirmed' && session.paymentStatus !== 'paid' ? (
+                  {canPay ? (
                     <button type="button" disabled={checkoutBookingId === session.id} onClick={() => handleBookingCheckout(session.id)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-academic px-2.5 text-[11px] font-bold text-white hover:bg-academic-700 disabled:opacity-60">
                       <CreditCard className="h-3.5 w-3.5" />{checkoutBookingId === session.id ? 'Loading…' : 'Pay now'}
                     </button>

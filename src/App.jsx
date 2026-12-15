@@ -520,9 +520,11 @@ function AppContent() {
             const { data: prof } = await supabase.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
             if (prof) setUserProfile(prof);
           } else if (eventData.eventType === SYNC_EVENTS.NOTIFICATION_UPDATED) {
-            if (eventData.data?.unreadCount !== undefined) {
-              setUnreadNotifications(eventData.data.unreadCount);
-            }
+            const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
+              .eq('user_id', currentUser.id).is('read_at', null);
+            if (count !== null) setUnreadNotifications(count);
+          } else if ([SYNC_EVENTS.BOOKING_UPDATED, SYNC_EVENTS.TUTOR_DATA_UPDATED, SYNC_EVENTS.EARNINGS_UPDATED].includes(eventData.eventType)) {
+            // The owning page refreshes these records from the same user-scoped event.
           } else {
             // Refetch academic records, study plans, etc.
             const [recordsRes, plansRes, streakRes] = await Promise.all([

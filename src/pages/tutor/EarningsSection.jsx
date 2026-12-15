@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Button, Modal, Badge } from '../../components/ui';
 import { supabase } from '../../lib/supabase/client';
+import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 
 export function EarningsSection({ userProfile, showToast }) {
   const [summary, setSummary] = useState(null);
@@ -33,9 +34,11 @@ export function EarningsSection({ userProfile, showToast }) {
   const [wdSubmitting, setWdSubmitting] = useState(false);
   const [wdError, setWdError] = useState(null);
 
-  const fetchEarningsAndWithdrawals = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchEarningsAndWithdrawals = useCallback(async (background = false) => {
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const jwt = sessionData?.session?.access_token;
@@ -59,14 +62,20 @@ export function EarningsSection({ userProfile, showToast }) {
         setWithdrawals(wdData || []);
       }
     } catch (err) {
-      setError(err.message);
+      if (!background) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchEarningsAndWithdrawals();
+    const unsubscribeEarnings = syncEngine.subscribe(SYNC_EVENTS.EARNINGS_UPDATED, () => fetchEarningsAndWithdrawals(true));
+    const unsubscribeRecovery = syncEngine.subscribe('recovery', () => fetchEarningsAndWithdrawals(true));
+    return () => {
+      unsubscribeEarnings();
+      unsubscribeRecovery();
+    };
   }, [fetchEarningsAndWithdrawals]);
 
   const handleWithdrawalSubmit = async (e) => {

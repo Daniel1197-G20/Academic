@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, Check, CheckCheck, Clock3, RefreshCw, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase/client';
+import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 
 const isSupabaseUserId = (value) => typeof value === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -19,7 +20,7 @@ export function NotificationCenter({ userId, onCountChange, onNavigate, fullPage
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     if (!isSupabaseUserId(userId)) {
       setItems([]);
       setError('');
@@ -27,7 +28,7 @@ export function NotificationCenter({ userId, onCountChange, onNavigate, fullPage
       onCountChange?.(0);
       return;
     }
-    setLoading(true);
+    if (!background) setLoading(true);
     setError('');
     const [{ data, error: fetchError }, { count, error: countError }] = await Promise.all([supabase
       .from('notifications').select('id, category, title, message, action_path, read_at, created_at')
@@ -39,19 +40,16 @@ export function NotificationCenter({ userId, onCountChange, onNavigate, fullPage
       setItems(data || []);
       onCountChange?.(count || 0);
     }
-    setLoading(false);
+    if (!background) setLoading(false);
   }, [userId, fullPage, onCountChange]);
 
   useEffect(() => { if (fullPage || open) load(); }, [open, fullPage, load]);
 
   useEffect(() => {
     if (!isSupabaseUserId(userId)) return undefined;
-    const channel = supabase.channel(`notifications:${userId}`)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}`
-      }, () => { load(); })
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    const unsubscribeNotification = syncEngine.subscribe(SYNC_EVENTS.NOTIFICATION_UPDATED, () => { void load(true); });
+    const unsubscribeRecovery = syncEngine.subscribe('recovery', () => { void load(true); });
+    return () => { unsubscribeNotification(); unsubscribeRecovery(); };
   }, [userId, load]);
 
   const markRead = async (notification) => {

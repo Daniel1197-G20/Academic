@@ -371,16 +371,11 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     const unsub = syncEngine.subscribe(SYNC_EVENTS.TUTOR_DATA_UPDATED, () => {
       fetchTutorData({ background: true });
     });
-
-    const bookingChannel = supabase.channel(`tutor-bookings-${tutorId}`)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'tutor_bookings', filter: `tutor_id=eq.${tutorId}`
-      }, () => fetchTutorData({ background: true }))
-      .subscribe();
+    const unsubRecovery = syncEngine.subscribe('recovery', () => fetchTutorData({ background: true }));
 
     return () => {
       unsub();
-      supabase.removeChannel(bookingChannel);
+      unsubRecovery();
     };
   }, [fetchTutorData, tutorId]);
 

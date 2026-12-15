@@ -3,6 +3,7 @@ import { ArrowLeft, Calendar, Clock, Video, Monitor, XCircle } from 'lucide-reac
 import { supabase } from '../../lib/supabase/client';
 import { startTutorPayment } from '../../services/tutorPayments';
 import { api } from '../../services/api/client';
+import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 
 const statusText = {
   pending: 'Waiting for tutor approval',
@@ -31,19 +32,12 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
 
   useEffect(() => {
     let mounted = true;
-    let channel;
 
     async function loadBookings(showLoading = false) {
       if (showLoading && mounted) setLoading(true);
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error('Sign in to view your bookings.');
-        if (!channel) {
-          channel = supabase.channel(`student-booking-status-${user.id}`)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'tutor_bookings', filter: `student_id=eq.${user.id}` }, () => loadBookings())
-            .subscribe();
-        }
-
         let { data, error: queryError } = await supabase.from('tutor_bookings')
           .select('id, subject, slot_time, scheduled_at, session_started_at, status, payment_status, mode, tutor_id, session_price_kobo, currency, created_at')
           .eq('student_id', user.id).order('created_at', { ascending: false }).limit(50);
@@ -76,12 +70,15 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
       }
     }
 
+    const unsubscribeBooking = syncEngine.subscribe(SYNC_EVENTS.BOOKING_UPDATED, () => loadBookings());
+    const unsubscribeRecovery = syncEngine.subscribe('recovery', () => loadBookings());
     loadBookings(true);
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => {
       mounted = false;
       window.clearInterval(clock);
-      if (channel) supabase.removeChannel(channel);
+      unsubscribeBooking();
+      unsubscribeRecovery();
     };
   }, []);
 
@@ -142,11 +139,15 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
               const isFuture = Number.isFinite(time.getTime()) && time.getTime() > now;
               const isCancellable = ['pending', 'confirmed'].includes(booking.status)
                 && !['paid', 'refunded', 'reversed'].includes(booking.payment_status);
-              const canPay = booking.status === 'confirmed' && booking.payment_status !== 'paid' && isFuture;
+              const canPay = booking.status === 'confirmed' && ['unpaid', 'failed'].includes(booking.payment_status) && isFuture;
               const canJoin = booking.status === 'confirmed' && booking.payment_status === 'paid'
                 && !!booking.session_started_at && Number.isFinite(time.getTime()) && time.getTime() <= now;
               const displayStatus = booking.status === 'confirmed' && booking.session_started_at && time.getTime() <= now
-                ? 'Session in progress' : statusText[booking.status] || booking.status;
+                ? 'Session starting' : statusText[booking.status] || booking.status;
+              const paymentLabel = booking.payment_status === 'paid' ? 'Paid'
+                : booking.payment_status === 'pending' ? 'Payment processing'
+                  : booking.payment_status === 'failed' ? 'Payment failed'
+                    : 'Awaiting payment';
               const VenueIcon = booking.mode === 'physical' ? Monitor : Video;
               const price = Number.isFinite(Number(booking.session_price_kobo)) ? `₦${(Number(booking.session_price_kobo) / 100).toLocaleString()}` : null;
               return <article key={booking.id} className="rounded-2xl border border-border bg-white/70 p-4 shadow-sm dark:border-white/10 dark:bg-white/5 sm:p-5">
@@ -159,7 +160,7 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
                       <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{Number.isFinite(time.getTime()) ? time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : booking.slot_time}</span>
                       {isFuture && <span className="inline-flex items-center gap-1.5 font-semibold text-academic dark:text-[#9FD0B5]"><Clock className="h-3.5 w-3.5" />{countdown(sessionAt, now)}</span>}
                       {price && <span>{price} / session</span>}
-                      {booking.status === 'confirmed' && <span className={booking.payment_status === 'paid' ? 'font-semibold text-academic' : 'font-semibold text-amber-700 dark:text-amber-300'}>{booking.payment_status === 'paid' ? 'Paid' : 'Awaiting payment'}</span>}
+                      {booking.status === 'confirmed' && <span className={booking.payment_status === 'paid' ? 'font-semibold text-academic' : 'font-semibold text-amber-700 dark:text-amber-300'}>{paymentLabel}</span>}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">

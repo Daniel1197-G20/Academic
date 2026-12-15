@@ -78,8 +78,11 @@ async function confirmPayment(admin: ReturnType<typeof adminClient>, reference: 
   const transaction = await paystack(`/transaction/verify/${encodeURIComponent(reference)}`, 'GET');
   if (transaction?.reference !== reference || transaction?.status !== 'success') {
     if (['failed', 'abandoned'].includes(transaction?.status)) {
-      await admin.from('tutor_payment_attempts').update({ status: transaction.status, updated_at: new Date().toISOString() })
+      const { error: attemptUpdateError } = await admin.from('tutor_payment_attempts').update({ status: transaction.status, updated_at: new Date().toISOString() })
         .eq('reference', reference).eq('status', 'initialized');
+      const { error: bookingUpdateError } = await admin.from('tutor_bookings').update({ payment_status: 'failed', updated_at: new Date().toISOString() })
+        .eq('id', booking.id).neq('payment_status', 'paid');
+      if (attemptUpdateError || bookingUpdateError) throw Object.assign(new Error('Unable to synchronize failed payment status.'), { status: 503 });
     }
     throw Object.assign(new Error(`Payment is not complete yet (${transaction?.status || 'unknown'}).`), { status: 402 });
   }
@@ -216,6 +219,10 @@ Deno.serve(async (request) => {
         const { error } = await admin.from('tutor_payment_attempts').update({ status: transaction.status, updated_at: new Date().toISOString() })
           .eq('reference', previous.reference).eq('status', 'initialized');
         if (error) throw Object.assign(new Error('Unable to close the previous payment attempt.'), { status: 503 });
+        const { error: bookingStatusError } = await admin.from('tutor_bookings')
+          .update({ payment_status: 'failed', updated_at: new Date().toISOString() })
+          .eq('id', booking.id).neq('payment_status', 'paid');
+        if (bookingStatusError) throw Object.assign(new Error('Unable to synchronize the failed payment status.'), { status: 503 });
         continue;
       }
       return json({ error: 'A payment attempt is still pending. Check its status before retrying.' }, 409);
@@ -239,6 +246,8 @@ Deno.serve(async (request) => {
       if ((error as any)?.status) {
         await admin.from('tutor_payment_attempts').update({ status: 'failed', updated_at: new Date().toISOString() })
           .eq('reference', reference).eq('status', 'initialized');
+        await admin.from('tutor_bookings').update({ payment_status: 'failed', updated_at: new Date().toISOString() })
+          .eq('id', booking.id).neq('payment_status', 'paid');
       }
       throw error;
     }
@@ -246,8 +255,15 @@ Deno.serve(async (request) => {
     if (!checkoutUrl(transaction?.authorization_url)) {
       await admin.from('tutor_payment_attempts').update({ status: 'failed', updated_at: new Date().toISOString() })
         .eq('reference', reference).eq('status', 'initialized');
+      await admin.from('tutor_bookings').update({ payment_status: 'failed', updated_at: new Date().toISOString() })
+        .eq('id', booking.id).neq('payment_status', 'paid');
       throw Object.assign(new Error('Paystack did not return a valid checkout link.'), { status: 502 });
     }
+
+    const { error: pendingError } = await admin.from('tutor_bookings')
+      .update({ payment_status: 'pending', updated_at: new Date().toISOString() })
+      .eq('id', booking.id).neq('payment_status', 'paid');
+    if (pendingError) throw Object.assign(new Error('Checkout is ready, but payment status could not be synchronized.'), { status: 503 });
 
     return json({ success: true, bookingId: booking.id, paymentReference: reference,
       authorizationUrl: transaction.authorization_url, grossAmountKobo: amount, currency });

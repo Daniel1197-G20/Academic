@@ -22,7 +22,9 @@ const SYNC_EVENTS = {
   STUDY_PLAN_UPDATED: 'study_plan_updated',
   NOTIFICATION_UPDATED: 'notification_updated',
   TUTOR_DATA_UPDATED: 'tutor_data_updated',
-  BILLING_UPDATED: 'billing_updated'
+  BILLING_UPDATED: 'billing_updated',
+  BOOKING_UPDATED: 'booking_updated',
+  EARNINGS_UPDATED: 'earnings_updated'
 };
 
 class UniversalSyncEngine {
@@ -36,6 +38,7 @@ class UniversalSyncEngine {
     this.pendingQueue = [];
     this.debounceTimers = new Map();
     this.lastProcessedEventIds = new Set();
+    this.recoveryTimer = null;
     this._setupWindowListeners();
   }
 
@@ -63,12 +66,25 @@ class UniversalSyncEngine {
       this.isOnline = true;
       this.notifySubscribers('connection_status', { isOnline: true });
       this._flushPendingQueue();
+      this._scheduleRecovery('online');
     });
 
     window.addEventListener('offline', () => {
       this.isOnline = false;
       this.notifySubscribers('connection_status', { isOnline: false });
     });
+    window.addEventListener('focus', () => this._scheduleRecovery('focus'));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this._scheduleRecovery('visible');
+    });
+  }
+
+  _scheduleRecovery(source) {
+    if (!this.userId) return;
+    clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = setTimeout(() => {
+      this.notifySubscribers('recovery', { source, userId: this.userId });
+    }, 400);
   }
 
   /**
@@ -132,13 +148,35 @@ class UniversalSyncEngine {
       { table: 'study_logs', filter: `user_id=eq.${userId}`, event: SYNC_EVENTS.STUDY_PLAN_UPDATED },
       { table: 'user_subscriptions', filter: `user_id=eq.${userId}`, event: SYNC_EVENTS.BILLING_UPDATED }
     ];
+    const role = String(userMetadata.role || '').toLowerCase();
+    if (role === 'student') {
+      tablesToWatch.push(
+        { table: 'tutor_bookings', filter: `student_id=eq.${userId}`, event: SYNC_EVENTS.BOOKING_UPDATED },
+        { table: 'tutoring_sessions', filter: `student_id=eq.${userId}`, event: SYNC_EVENTS.BOOKING_UPDATED }
+      );
+    }
+    if (role === 'tutor') {
+      tablesToWatch.push(
+        { table: 'tutor_bookings', filter: `tutor_id=eq.${userId}`, event: SYNC_EVENTS.TUTOR_DATA_UPDATED },
+        { table: 'tutoring_sessions', filter: `tutor_id=eq.${userId}`, event: SYNC_EVENTS.TUTOR_DATA_UPDATED },
+        { table: 'tutor_session_ledger', filter: `tutor_id=eq.${userId}`, event: SYNC_EVENTS.EARNINGS_UPDATED },
+        { table: 'tutor_withdrawals', filter: `tutor_id=eq.${userId}`, event: SYNC_EVENTS.EARNINGS_UPDATED }
+      );
+    }
+    tablesToWatch.push({ table: 'notifications', filter: `user_id=eq.${userId}`, event: SYNC_EVENTS.NOTIFICATION_UPDATED });
 
     tablesToWatch.forEach(({ table, filter, event }) => {
       this.channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table, filter },
         (change) => {
-          this._debouncedNotify(event, { source: 'postgres_changes', table, change });
+          const payload = { source: 'postgres_changes', table, change };
+          if (table === 'notifications') {
+            this.notifySubscribers(event, payload);
+            this.notifySubscribers('*', { eventType: event, ...payload });
+          } else {
+            this._debouncedNotify(event, payload);
+          }
         }
       );
     });
@@ -159,6 +197,9 @@ class UniversalSyncEngine {
           console.warn('[SyncEngine] Presence track notice:', presErr);
         }
         this.notifySubscribers('connected', { userId, deviceId: this.deviceId });
+        this._scheduleRecovery('realtime_subscribed');
+      } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
+        this.notifySubscribers('connection_status', { isOnline: this.isOnline, realtimeStatus: status });
       }
     });
   }
@@ -241,6 +282,8 @@ class UniversalSyncEngine {
     if (!this.channel || this.pendingQueue.length === 0) return;
     const items = [...this.pendingQueue];
     this.pendingQueue = [];
+    clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = null;
 
     for (const item of items) {
       try {

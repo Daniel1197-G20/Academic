@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { connectStreamUser } from '../../lib/stream/client';
-import { supabase } from '../../lib/supabase/client';
+import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { loadNotificationSettings } from '../../lib/notifications/userSettings';
 import { classifyNotificationSound, loadSoundPreferences, playNotificationSound, setSoundPreferences, shouldPlayMessageSound, stopAllSounds } from '../../lib/notifications/soundService';
 
@@ -47,11 +47,11 @@ export function NotificationSoundRuntime({ userId, name, image, activeRoute }) {
 
   useEffect(() => {
     if (!isUserId(userId)) return undefined;
-    const channel = supabase.channel(`studora-sounds:${userId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` }, (payload) => {
-        const notification = payload.new || {};
+    const unsubscribe = syncEngine.subscribe(SYNC_EVENTS.NOTIFICATION_UPDATED, (payload) => {
+        if (payload.change?.eventType !== 'INSERT') return;
+        const notification = payload.change.new || {};
         const kind = classifyNotificationSound(notification);
-        if (kind) playNotificationSound(kind, { dedupeKey: payload.new?.id });
+        if (kind) playNotificationSound(kind, { dedupeKey: notification.id });
         const preferences = loadSoundPreferences(userId);
         if (!preferences.browserNotifications || !('Notification' in window) || Notification.permission !== 'granted') return;
         const channelId = new URLSearchParams(String(notification.action_path || '').split('?')[1] || '').get('channel_id');
@@ -84,9 +84,8 @@ export function NotificationSoundRuntime({ userId, name, image, activeRoute }) {
             };
           } catch { /* Browser notification support may be unavailable. */ }
         }
-      })
-      .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+      });
+    return unsubscribe;
   }, [userId]);
 
   useEffect(() => {
