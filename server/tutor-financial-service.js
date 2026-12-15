@@ -1028,10 +1028,8 @@ export async function requestWithdrawal(supabaseJwt, amountKobo) {
     throw err;
   }
 
-  const { data, error } = await supabaseAnon.rpc('request_tutor_withdrawal', {
+  const { data, error } = await createStudentClient(supabaseJwt).rpc('request_tutor_withdrawal', {
     p_amount_kobo: amountKobo
-  }, {
-    headers: { Authorization: `Bearer ${supabaseJwt}` }
   });
 
   if (error) {

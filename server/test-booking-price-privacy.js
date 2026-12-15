@@ -91,6 +91,8 @@ assert.match(financialServiceSrc, /createStudentClient\(supabaseJwt\)\.rpc\('com
   'Tutor completion RPC uses a client carrying the authenticated tutor JWT');
 assert.match(financialServiceSrc, /createStudentClient\(supabaseJwt\)\.rpc\('get_tutor_earnings_summary'/,
   'Tutor wallet summary RPC uses a client carrying the authenticated tutor JWT');
+assert.match(financialServiceSrc, /createStudentClient\(supabaseJwt\)\.rpc\('request_tutor_withdrawal'/,
+  'Tutor withdrawal RPC uses a client carrying the authenticated tutor JWT');
 const createBookingImplementation = financialServiceSrc.slice(
   financialServiceSrc.indexOf('export async function createTutorBooking('),
   financialServiceSrc.indexOf('/** Start checkout', financialServiceSrc.indexOf('export async function createTutorBooking('))

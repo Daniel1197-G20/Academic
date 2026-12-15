@@ -32,6 +32,7 @@ export function PaymentsPage() {
   const [activeTab, setActiveTab] = useState('withdrawals'); // 'withdrawals' | 'ledger' | 'bank_accounts' | 'commission'
   const [sessionLedger, setSessionLedger] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
+  const [withdrawalAudits, setWithdrawalAudits] = useState({});
   const [payoutProfiles, setPayoutProfiles] = useState([]);
   const [billingMetrics, setBillingMetrics] = useState(null);
   const [tutorFinancials, setTutorFinancials] = useState(null);
@@ -92,8 +93,21 @@ export function PaymentsPage() {
           .order('created_at', { ascending: false });
 
         setWithdrawals(wdData || []);
+        const { data: auditData } = await supabase
+          .from('admin_audit_logs')
+          .select('target_id, metadata, created_at')
+          .eq('action', 'WITHDRAWAL_REQUESTED')
+          .eq('target_type', 'tutor_withdrawal')
+          .order('created_at', { ascending: false })
+          .limit(500);
+        const latestAudits = {};
+        for (const entry of auditData || []) {
+          if (!latestAudits[entry.target_id]) latestAudits[entry.target_id] = entry;
+        }
+        setWithdrawalAudits(latestAudits);
       } catch (e) {
         setWithdrawals([]);
+        setWithdrawalAudits({});
       }
 
       // 4. Fetch payout profiles if table exists
@@ -150,6 +164,14 @@ export function PaymentsPage() {
     fetchFinancialData();
   }, [fetchFinancialData]);
 
+  useEffect(() => {
+    const channel = supabase.channel('admin-withdrawal-review-updates')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tutor_withdrawals' }, fetchFinancialData)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_audit_logs' }, fetchFinancialData)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [fetchFinancialData]);
+
   // Admin approves withdrawal + triggers Paystack Transfer via server API
   const handleApproveWithdrawal = async (withdrawalId) => {
     setProcessingWdId(withdrawalId);
@@ -170,6 +192,30 @@ export function PaymentsPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to approve withdrawal');
 
       setActionMessage({ type: 'success', text: `Withdrawal ${withdrawalId} approved and transfer initiated!` });
+      fetchFinancialData();
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err.message });
+    } finally {
+      setProcessingWdId(null);
+    }
+  };
+
+  const handleRejectWithdrawal = async (withdrawalId) => {
+    const reason = window.prompt('Why is this withdrawal request being rejected?');
+    if (!reason?.trim()) return;
+    setProcessingWdId(withdrawalId);
+    setActionMessage(null);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const jwt = sessionData?.session?.access_token;
+      const res = await fetch(`/api/admin/tutors/withdrawal/${withdrawalId}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reject withdrawal');
+      setActionMessage({ type: 'success', text: `Withdrawal ${withdrawalId} rejected. Reserved earnings were returned to the tutor wallet.` });
       fetchFinancialData();
     } catch (err) {
       setActionMessage({ type: 'error', text: err.message });
@@ -406,8 +452,9 @@ export function PaymentsPage() {
               {withdrawals.map((w) => (
                 <div
                   key={w.id}
-                  className="p-4 sm:px-5 sm:py-3.5 sm:grid sm:grid-cols-12 gap-4 items-center hover:bg-canvas/50 transition-colors text-xs"
+                  className="p-4 sm:px-5 sm:py-3.5 hover:bg-canvas/50 transition-colors text-xs"
                 >
+                  <div className="sm:grid sm:grid-cols-12 gap-4 items-center">
                   <div className="col-span-4 min-w-0">
                     <p className="font-bold text-ink truncate">{w.tutor?.full_name || 'Tutor'}</p>
                     <p className="text-[10px] text-muted font-mono truncate">{w.id}</p>
@@ -444,17 +491,75 @@ export function PaymentsPage() {
 
                   <div className="col-span-2 text-right mt-2 sm:mt-0">
                     {w.status === 'requested' ? (
-                      <button
-                        onClick={() => handleApproveWithdrawal(w.id)}
-                        disabled={processingWdId === w.id}
-                        className="px-3 py-1.5 rounded-btn bg-academic text-white text-xs font-semibold hover:bg-academic/90 transition-colors disabled:opacity-50 cursor-pointer"
-                      >
-                        {processingWdId === w.id ? 'Processing…' : 'Approve & Pay'}
-                      </button>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          onClick={() => handleRejectWithdrawal(w.id)}
+                          disabled={processingWdId === w.id}
+                          className="px-3 py-1.5 rounded-btn border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/5 transition-colors disabled:opacity-50"
+                        >Reject</button>
+                        <button
+                          onClick={() => handleApproveWithdrawal(w.id)}
+                          disabled={processingWdId === w.id || withdrawalAudits[w.id]?.metadata?.audit_passed !== true}
+                          title={withdrawalAudits[w.id]?.metadata?.audit_passed === true ? 'Session time audit passed' : 'Approval is blocked until the session time audit passes'}
+                          className="px-3 py-1.5 rounded-btn bg-academic text-white text-xs font-semibold hover:bg-academic/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {processingWdId === w.id ? 'Processing…' : 'Approve & Pay'}
+                        </button>
+                      </div>
                     ) : (
                       <span className="text-[11px] text-muted font-mono">—</span>
                     )}
                   </div>
+                  </div>
+                  {w.status === 'requested' && (
+                    <div className="mt-4 rounded-xl border border-border bg-canvas/40 p-3 sm:ml-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-semibold text-ink">Session time audit</p>
+                        <span className={clsx(
+                          'rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase',
+                          withdrawalAudits[w.id]?.metadata?.audit_passed === true
+                            ? 'border-academic/20 bg-academic-light text-academic'
+                            : 'border-gold/30 bg-gold/10 text-gold'
+                        )}>
+                          {withdrawalAudits[w.id]?.metadata?.audit_passed === true ? 'Passed' : 'Review required'}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[10px] text-muted">
+                        Recorded time from session start to tutor completion is compared with the paid booking duration. Payout approval stays disabled unless the audit passes.
+                      </p>
+                      {withdrawalAudits[w.id]?.metadata?.session_audit?.length ? (
+                        <div className="mt-3 divide-y divide-border">
+                          {withdrawalAudits[w.id].metadata.session_audit.map((session) => {
+                            const elapsedSeconds = Number(session.recorded_elapsed_seconds);
+                            const elapsedLabel = Number.isFinite(elapsedSeconds)
+                              ? `${Math.floor(elapsedSeconds / 60)} min`
+                              : 'Unavailable';
+                            const passed = session.audit_status === 'within_paid_duration';
+                            return (
+                              <div key={session.booking_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-ink">{session.subject || 'Tutoring session'}</p>
+                                  <p className="font-mono text-[10px] text-muted">Booking {session.booking_id}</p>
+                                  <p className="text-[10px] text-muted">
+                                    Started {session.session_started_at ? new Date(session.session_started_at).toLocaleString() : 'not recorded'}
+                                    {' · '}Completed {session.session_completed_at ? new Date(session.session_completed_at).toLocaleString() : 'not recorded'}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <span className="text-muted">{elapsedLabel} recorded / {session.paid_duration_hours || 1}h paid</span>
+                                  <span className={passed ? 'font-semibold text-academic' : 'font-semibold text-danger'}>
+                                    {passed ? 'Within duration' : session.audit_status?.replaceAll('_', ' ') || 'Needs review'}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-xs font-medium text-danger">No session audit is available for this request.</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

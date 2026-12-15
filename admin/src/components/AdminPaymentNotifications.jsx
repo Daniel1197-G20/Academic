@@ -18,7 +18,7 @@ export function AdminPaymentNotifications() {
         const { data } = await supabase.from('notifications')
           .select('id, event_key, title, message, created_at')
           .eq('user_id', user.id)
-          .like('event_key', 'admin:tutor-payment:%')
+          .like('event_key', 'admin:tutor-%:%')
           .is('read_at', null)
           .order('created_at', { ascending: false })
           .limit(5);
@@ -29,7 +29,8 @@ export function AdminPaymentNotifications() {
         .on('postgres_changes', {
           event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}`,
         }, (payload) => {
-          if (payload.new?.event_key?.startsWith('admin:tutor-payment:')) {
+          if (payload.new?.event_key?.startsWith('admin:tutor-payment:')
+            || payload.new?.event_key?.startsWith('admin:tutor-withdrawal:')) {
             setNotifications((current) => [payload.new, ...current.filter((item) => item.id !== payload.new.id)].slice(0, 5));
           }
         })
@@ -58,7 +59,7 @@ export function AdminPaymentNotifications() {
       <div className="mx-auto flex max-w-6xl items-start gap-3">
         <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-academic" />
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-xs font-bold text-ink">New tutor payment{notifications.length === 1 ? '' : 's'}</p>
+          <p className="text-xs font-bold text-ink">New tutor payment or withdrawal activity</p>
           {notifications.map((item) => (
             <div key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
               <span>{item.message}</span>

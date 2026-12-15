@@ -2348,6 +2348,39 @@ export async function handleApiRequest(req, res) {
       }
     }
 
+    // POST /api/admin/tutors/withdrawal/:id/reject — admin rejects and releases the reserved earnings
+    if (pathname.startsWith('/api/admin/tutors/withdrawal/') && pathname.endsWith('/reject') && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser || authUser.role !== 'admin' && authUser.role !== 'ADMIN') {
+        return sendJson(res, 403, { error: 'Forbidden. Administrator authorization required.' });
+      }
+
+      const withdrawalId = pathname
+        .replace('/api/admin/tutors/withdrawal/', '')
+        .replace('/reject', '');
+      const authHeader = req.headers['authorization'] || '';
+      const supabaseJwt = authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+      if (!supabaseJwt) return sendJson(res, 401, { error: 'Supabase JWT required.' });
+
+      try {
+        const { reason } = await parseJsonBody(req);
+        const { createClient } = await import('@supabase/supabase-js');
+        const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+        const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
+        const client = createClient(supabaseUrl, supabaseAnonKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+        const { data, error: rejectError } = await client.rpc('admin_reject_withdrawal', {
+          p_withdrawal_id: withdrawalId,
+          p_reason: typeof reason === 'string' ? reason.trim() : '',
+        }, { headers: { Authorization: `Bearer ${supabaseJwt}` } });
+        if (rejectError) throw new Error(rejectError.message);
+        return sendJson(res, 200, data);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: err.message });
+      }
+    }
+
     // POST /api/admin/tutors/withdrawal/:id/approve — admin approves and initiates transfer
     if (pathname.startsWith('/api/admin/tutors/withdrawal/') && pathname.endsWith('/approve') && method === 'POST') {
       const authUser = await getAuthenticatedUser(req);
