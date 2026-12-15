@@ -132,6 +132,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const callStartedAt = useRef(null);
   const hasConnectedRef = useRef(false);
   const completedOutcomeRecordedRef = useRef(false);
+  const terminalOutcomeReportedRef = useRef(false);
   const connectionSoundPlayedRef = useRef(false);
   const endedSoundPlayedRef = useRef(false);
   const stageRef = useRef(null);
@@ -146,9 +147,12 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const remoteRejected = Object.keys(callSession?.rejected_by || {}).some((userId) => userId !== call.currentUserId);
   const remoteMissed = Object.keys(callSession?.missed_by || {}).some((userId) => userId !== call.currentUserId);
   const outgoingRinging = isJoined && call.isCreatedByMe && participantCount < 2 && !hasRemoteAccepted;
+  const isInitiatingCall = call.isCreatedByMe && sessionContext?.phase === 'initiating' && callingState === CallingState.IDLE;
+  const isCallSetupFailed = call.isCreatedByMe && sessionContext?.phase === 'failed';
   const isOutgoingRinging = call.isCreatedByMe
     && (isRinging || outgoingRinging || callingState === CallingState.IDLE)
-    && !hasRemoteAccepted;
+    && !isInitiatingCall && !isCallSetupFailed && !hasRemoteAccepted && !remoteRejected && !remoteMissed;
+  const canCancelOutgoing = call.isCreatedByMe && !hasConnectedRef.current && participantCount < 2 && !hasRemoteAccepted;
   const isMicMuted = micState?.status === 'disabled';
   const isCamMuted = camState?.status === 'disabled';
   const canScreenShare = ownCapabilities?.includes('screenshare') === true;
@@ -182,6 +186,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
     callStartedAt.current = null;
     hasConnectedRef.current = false;
     completedOutcomeRecordedRef.current = false;
+    terminalOutcomeReportedRef.current = false;
     connectionSoundPlayedRef.current = false;
     endedSoundPlayedRef.current = false;
     setCallDuration(0);
@@ -274,8 +279,14 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
 
   const handleEndCall = async () => {
     setEndCallError('');
+    if (isCallSetupFailed) {
+      try { await call.leave({ reject: true, reason: 'cancel' }); }
+      catch (error) { console.warn('[CallModal] Failed-call cleanup warning:', error); }
+      onLeave?.();
+      return;
+    }
     try {
-      if (isOutgoingRinging && !hasConnectedRef.current) {
+      if (canCancelOutgoing) {
         await recordStreamCallOutcome(call, 'cancelled', call.currentUserId);
         await call.leave({ reject: true, reason: 'cancel' });
       } else {
@@ -289,7 +300,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
       logStreamCallDiagnostic('end-call-result', {
         callId: call.id,
         role: call.isCreatedByMe ? 'caller' : 'recipient',
-        result: isOutgoingRinging ? 'cancelled' : 'ended-for-all',
+        result: canCancelOutgoing ? 'cancelled' : 'ended-for-all',
       });
       onLeave?.();
     } catch (error) {
@@ -313,17 +324,22 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   };
 
   useEffect(() => {
-    if (!isLeft) return undefined;
+    if ((!isLeft && !remoteRejected && !remoteMissed) || terminalOutcomeReportedRef.current) return undefined;
+    terminalOutcomeReportedRef.current = true;
     void persistCompletedOutcome();
-    onSessionEnded?.({ bookingId: call.state.custom?.bookingId, connected: hasConnectedRef.current });
+    onSessionEnded?.({ callId: call.id, bookingId: call.state.custom?.bookingId, connected: hasConnectedRef.current });
     const timer = window.setTimeout(() => onLeave?.(), hasConnectedRef.current ? 900 : 2200);
     return () => window.clearTimeout(timer);
-  }, [isLeft, onLeave, onSessionEnded, call]);
+  }, [isLeft, remoteRejected, remoteMissed, onLeave, onSessionEnded, call]);
 
-  const stateLabel = remoteRejected && isLeft
+  const stateLabel = remoteRejected
     ? 'Student Rejected'
-    : remoteMissed && isLeft
+    : remoteMissed
       ? 'Student Did Not Answer'
+      : isCallSetupFailed
+        ? 'Call Failed'
+        : isInitiatingCall
+          ? 'Initiating Call'
       : isReconnectFailed
     ? 'Connection lost'
     : isReconnecting
@@ -333,7 +349,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
         : call.isCreatedByMe && hasRemoteAccepted
           ? 'Connecting'
         : isOutgoingRinging
-          ? 'Calling'
+          ? 'Ringing…'
           : isRinging
             ? 'Ringing'
             : isJoining
@@ -342,6 +358,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
                 ? 'Call ended'
                 : 'Preparing call';
   const stageState = isReconnectFailed ? 'failed'
+    : isCallSetupFailed ? 'failed'
     : isReconnecting ? 'reconnecting'
       : isConnected ? 'connected'
         : call.isCreatedByMe && hasRemoteAccepted ? 'connecting'
@@ -378,6 +395,22 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
       </header>
 
       <main className="studora-call-stage" data-call-state={stageState}>
+        {isInitiatingCall && (
+          <div className="studora-call-progress-state" role="status">
+            <Loader2 size={28} className="animate-spin" />
+            <strong>Initiating call</strong>
+            <span>Preparing the Stream Video call…</span>
+          </div>
+        )}
+
+        {isCallSetupFailed && (
+          <div className="studora-call-progress-state is-error" role="alert">
+            <PhoneOff size={26} />
+            <strong>Call failed</strong>
+            <span>{sessionContext?.error || 'Stream could not start the call. Close this window and try again.'}</span>
+          </div>
+        )}
+
         {isRinging && !call.isCreatedByMe && (
           <div className="studora-call-ringing-state">
             <span className="studora-call-ringing-icon"><Phone size={26} /></span>
@@ -446,6 +479,14 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
           </div>
         )}
 
+        {(remoteRejected || remoteMissed) && !isLeft && (
+          <div className="studora-call-progress-state" role="status">
+            <PhoneOff size={26} />
+            <strong>{remoteRejected ? 'Student Rejected' : 'Student Did Not Answer'}</strong>
+            <span>{remoteRejected ? 'The student declined this session call.' : 'The ringing period ended without an answer.'}</span>
+          </div>
+        )}
+
         {isLeft && (
           <div className="studora-call-progress-state">
             <PhoneOff size={26} />
@@ -478,8 +519,8 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
         <div className="studora-call-control studora-audio-output-control" aria-label="Choose audio output">
           <ToggleAudioOutputButton caption="Audio" />
         </div>
-          <button type="button" className="studora-call-end-control" onClick={handleEndCall} aria-label={isOutgoingRinging ? 'Cancel outgoing call' : 'End call'}>
-          <PhoneOff size={20} /><span>{isOutgoingRinging ? 'Cancel call' : 'End call'}</span>
+        <button type="button" className="studora-call-end-control" onClick={handleEndCall} disabled={isInitiatingCall} aria-label={isCallSetupFailed ? 'Close failed call' : canCancelOutgoing ? 'Cancel outgoing call' : 'End call'}>
+          <PhoneOff size={20} /><span>{isCallSetupFailed ? 'Close' : canCancelOutgoing ? 'Cancel call' : 'End call'}</span>
         </button>
       </footer>
     </section>

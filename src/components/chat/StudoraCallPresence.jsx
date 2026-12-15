@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CallingState, StreamVideo, useCalls } from '@stream-io/video-react-sdk';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import { getStreamVideoClient, logStreamCallDiagnostic } from '../../lib/stream/client';
 import { recordStreamCallOutcome } from '../../lib/stream/callHistory';
 import { loadSoundPreferences, playNotificationSound, startRingtone, stopRingtone } from '../../lib/notifications/soundService';
 import { StudoraCallModal } from './StudoraCallModal';
+import { clearStoredTutorCallId, clearTutorSessionCall, getTutorSessionCall, subscribeTutorSessionCall } from '../../lib/stream/sessionCallStore';
 
 function IncomingCallPrompt({ onAccept, onDecline, hidden, recipientId }) {
   const calls = useCalls();
@@ -100,6 +101,13 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
   const [callerImage, setCallerImage] = useState(null);
   const [sessionContext, setSessionContext] = useState(null);
   const activeCallRef = useRef(null);
+  const previousUserIdRef = useRef(currentUser?.id || currentUser?.uid || null);
+  const currentUserId = currentUser?.id || currentUser?.uid || null;
+  const tutorSessionCall = useSyncExternalStore(
+    subscribeTutorSessionCall,
+    getTutorSessionCall,
+    () => null
+  );
 
   useEffect(() => {
     const userId = currentUser?.id || currentUser?.uid;
@@ -147,10 +155,30 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
   }, [videoClient]);
 
   useEffect(() => {
-    const openSessionCall = (event) => {
-      const detail = event.detail;
+    if (previousUserIdRef.current !== currentUserId) {
+      const previousCall = activeCallRef.current;
+      activeCallRef.current = null;
+      setActiveCall(null);
+      setSessionContext(null);
+      if (previousCall) void previousCall.leave().catch(() => {});
+    }
+    previousUserIdRef.current = currentUserId;
+    const pendingCall = getTutorSessionCall();
+    if (pendingCall && pendingCall.ownerId !== currentUserId) {
+      clearTutorSessionCall(pendingCall.call.id);
+      clearStoredTutorCallId(pendingCall.bookingId, pendingCall.call.id);
+    }
+  }, [currentUserId]);
+
+  useEffect(() => {
+    const openSessionCall = (detail) => {
       if (!detail?.call) return;
+      if (!currentUserId || detail.ownerId !== currentUserId) return;
       if (activeCallRef.current?.cid === detail.call.cid) {
+        setCallType('video');
+        setCallerName(detail.student?.full_name || 'Student');
+        setCallerImage(detail.student?.avatar_url || null);
+        setSessionContext({ bookingId: detail.bookingId, subject: detail.subject || '', phase: detail.phase, error: detail.error });
         window.dispatchEvent(new CustomEvent('studora:restore-call'));
         return;
       }
@@ -160,11 +188,10 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
       setCallType('video');
       setCallerName(detail.student?.full_name || 'Student');
       setCallerImage(detail.student?.avatar_url || null);
-      setSessionContext({ bookingId: detail.bookingId, subject: detail.subject || '' });
+      setSessionContext({ bookingId: detail.bookingId, subject: detail.subject || '', phase: detail.phase, error: detail.error });
     };
-    window.addEventListener('studora:open-session-call', openSessionCall);
-    return () => window.removeEventListener('studora:open-session-call', openSessionCall);
-  }, []);
+    openSessionCall(tutorSessionCall);
+  }, [currentUserId, tutorSessionCall]);
 
   const acceptCall = async (call, type, name, image) => {
     if (activeCallRef.current) return;
@@ -227,6 +254,8 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     activeCallRef.current = null;
     setActiveCall(null);
     setSessionContext(null);
+    clearTutorSessionCall(call?.id);
+    clearStoredTutorCallId(call?.state.custom?.bookingId, call?.id);
     if (!call) return;
     try {
       await call.leave();
@@ -253,7 +282,11 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
           recipientName={callerName}
           recipientImage={callerImage}
           sessionContext={sessionContext}
-          onSessionEnded={(detail) => window.dispatchEvent(new CustomEvent('studora:session-call-ended', { detail }))}
+          onSessionEnded={(detail) => {
+            clearTutorSessionCall(detail?.callId);
+            clearStoredTutorCallId(detail?.bookingId, detail?.callId);
+            window.dispatchEvent(new CustomEvent('studora:session-call-ended', { detail }));
+          }}
           onClose={closeCall}
         />
       )}

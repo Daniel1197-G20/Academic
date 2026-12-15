@@ -25,7 +25,7 @@
  *  - Zero fabricated data or artificial demonstration values.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../services/api/client';
 import {
   Award,
@@ -59,6 +59,13 @@ import { EarningsSection } from './EarningsSection';
 import { PayoutSetupSection } from './PayoutSetupSection';
 import { validateAvailabilityRange } from '../../lib/tutor/availability';
 import { getStreamVideoClient } from '../../lib/stream/client';
+import {
+  clearStoredTutorCallId,
+  getStoredTutorCallId,
+  getTutorSessionCall,
+  setTutorSessionCall,
+  storeTutorCallId,
+} from '../../lib/stream/sessionCallStore';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -121,6 +128,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const [respondingBookingId, setRespondingBookingId] = useState(null);
   const [outgoingSessionCall, setOutgoingSessionCall] = useState(null);
   const [endedSessionCallBookingId, setEndedSessionCallBookingId] = useState(null);
+  const startingSessionCallIds = useRef(new Set());
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -461,6 +469,14 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   };
 
   const handleStartBooking = async (bookingId) => {
+    const existingCall = getTutorSessionCall();
+    if (existingCall?.ownerId === tutorId && existingCall.bookingId === bookingId) {
+      setOutgoingSessionCall(existingCall.call);
+      window.dispatchEvent(new CustomEvent('studora:restore-call'));
+      return;
+    }
+    if (startingSessionCallIds.current.has(bookingId)) return;
+    startingSessionCallIds.current.add(bookingId);
     setRespondingBookingId(bookingId);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -481,25 +497,73 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
         image: userProfile?.avatar_url || '',
       });
       if (!client) throw new Error('Could not connect to Stream Video.');
-      const call = client.call('default', `booking-${String(bookingId).replace(/[^a-zA-Z0-9_-]/g, '_')}`.slice(0, 64));
-      await call.getOrCreate({
-        ring: true,
-        video: true,
-        data: {
-          members: [{ user_id: tutorId, role: 'call_member' }, { user_id: booking.student_id, role: 'call_member' }],
-          custom: { bookingId, bookingSubject: booking.subject, callType: 'video', startedBy: tutorId },
-        },
-      });
+      let call;
+      let callId = getStoredTutorCallId(bookingId);
+      if (callId) {
+        const existing = client.call('default', callId);
+        try {
+          await existing.get();
+        } catch (error) {
+          setTutorSessionCall({ call: existing, ownerId: tutorId, bookingId, student, subject: booking.subject, phase: 'failed', error: error.message || 'Could not restore the existing Stream call.' });
+          throw new Error(`Could not restore the existing Stream call: ${error.message || 'Please retry.'}`);
+        }
+        const ringSession = existing.state.session;
+        const alreadyResolved = ringSession?.rejected_by?.[booking.student_id] || ringSession?.missed_by?.[booking.student_id];
+        if (ringSession?.ended_at || existing.state.endedAt || alreadyResolved) {
+          clearStoredTutorCallId(bookingId, callId);
+          callId = null;
+        } else {
+          call = existing;
+          const hasStudentAccepted = Boolean(ringSession?.accepted_by?.[booking.student_id] || ringSession?.participants?.some((participant) => participant.user_id === booking.student_id));
+          setTutorSessionCall({
+            call,
+            ownerId: tutorId,
+            bookingId,
+            student,
+            subject: booking.subject,
+            phase: hasStudentAccepted ? 'connecting' : 'ringing',
+          });
+          if (hasStudentAccepted) {
+            try {
+              await existing.join();
+            } catch (error) {
+              setTutorSessionCall({ call, ownerId: tutorId, bookingId, student, subject: booking.subject, phase: 'failed', error: error.message || 'Stream could not reconnect to the session.' });
+              throw error;
+            }
+          }
+        }
+      }
+      if (!call) {
+        callId = `tutor-session-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`
+          .replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+        call = client.call('default', callId);
+        storeTutorCallId(bookingId, callId);
+        const sessionCall = { call, ownerId: tutorId, bookingId, student, subject: booking.subject, phase: 'initiating' };
+        setTutorSessionCall(sessionCall);
+        try {
+          await call.getOrCreate({
+            ring: true,
+            video: true,
+            data: {
+              members: [{ user_id: tutorId, role: 'call_member' }, { user_id: booking.student_id, role: 'call_member' }],
+              custom: { bookingId, bookingSubject: booking.subject, callType: 'video', startedBy: tutorId },
+            },
+          });
+          setTutorSessionCall({ ...sessionCall, phase: 'ringing' });
+        } catch (error) {
+          setTutorSessionCall({ ...sessionCall, phase: 'failed', error: error.message || 'Stream could not start the call.' });
+          throw error;
+        }
+      }
       setOutgoingSessionCall(call);
-      window.dispatchEvent(new CustomEvent('studora:open-session-call', {
-        detail: { call, bookingId, student, subject: booking.subject }
-      }));
+      if (!getTutorSessionCall()) setTutorSessionCall({ call, ownerId: tutorId, bookingId, student, subject: booking.subject, phase: 'ringing' });
       showToast?.({ type: 'success', title: 'Calling student', message: 'The student is being notified in Studora.' });
       await fetchTutorData({ background: true });
     } catch (err) {
       showToast?.({ type: 'error', title: 'Session could not start', message: err.message });
       void fetchTutorData({ background: true });
     } finally {
+      startingSessionCallIds.current.delete(bookingId);
       setRespondingBookingId(null);
     }
   };
