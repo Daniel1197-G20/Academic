@@ -124,11 +124,15 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const [outgoingSessionCall, setOutgoingSessionCall] = useState(null);
   const [videoClient, setVideoClient] = useState(null);
   const [outgoingSessionStudent, setOutgoingSessionStudent] = useState(null);
+  const [endedSessionCallBookingId, setEndedSessionCallBookingId] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const tutorId = userProfile?.id;
+  const handleSessionCallEnded = useCallback(({ bookingId, connected }) => {
+    if (bookingId && connected) setEndedSessionCallBookingId(bookingId);
+  }, []);
 
   const fetchAvailability = useCallback(async () => {
     if (!tutorId) return;
@@ -842,7 +846,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
                             {isActioning ? 'Connecting…' : !b.scheduled_at || new Date(b.scheduled_at).getTime() > sessionClock ? 'Session not started yet' : 'Start Session'}
                           </Button>
                         )}
-                        {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && b.session_started_at && (
+                        {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && b.session_started_at && endedSessionCallBookingId === b.id && (
                           <Button variant="academic" size="sm" disabled={isActioning} icon={isActioning ? Loader2 : CheckCircle2}
                             onClick={() => handleCompleteBooking(b.id)} className="flex-1 md:flex-none justify-center">
                             Complete Session
@@ -1049,6 +1053,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
           callType="video"
           recipientName={outgoingSessionStudent?.full_name || 'Student'}
           recipientImage={outgoingSessionStudent?.avatar_url || null}
+          onSessionEnded={handleSessionCallEnded}
           onClose={() => setOutgoingSessionCall(null)}
         />
       </StreamVideo>

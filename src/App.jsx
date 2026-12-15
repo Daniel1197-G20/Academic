@@ -31,6 +31,7 @@ import { CampusBackground } from './components/ui/CampusBackground';
 import { PWAExperience } from './components/common/PWAExperience';
 import { NotificationCenter } from './components/notifications/NotificationCenter.jsx';
 import { unlockSoundAudio } from './lib/notifications/soundService';
+import { StudentSessionReviewPrompt } from './components/tutor/StudentSessionReviewPrompt';
 
 // Lazy-loaded routes & heavy pages to code-split bundles
 const AuthPage = React.lazy(() => import('./pages/auth/AuthPage').then(m => ({ default: m.AuthPage })));
@@ -826,6 +827,9 @@ function AppContent() {
         <React.Suspense fallback={null}>
           <StudoraCallPresence currentUser={currentUser} userProfile={userProfile} showToast={addToast} />
         </React.Suspense>
+        {String(userProfile?.role || currentUser?.role || '').toLowerCase() === 'student' && currentUser?.id && (
+          <StudentSessionReviewPrompt userId={currentUser.id} />
+        )}
         {currentUser?.id && <React.Suspense fallback={null}><NotificationSoundRuntime
             userId={currentUser.id}
             activeRoute={activeTab}

@@ -100,7 +100,7 @@ function ScreenShareStage({ presenter, participants }) {
   );
 }
 
-function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, onLeave, isMinimized, onMinimize, onRestore }) {
+function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, onLeave, onSessionEnded, isMinimized, onMinimize, onRestore }) {
   const {
     useCallCallingState,
     useMicrophoneState,
@@ -143,7 +143,9 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const isConnected = isJoined && participantCount > 1;
   const hasRemoteAccepted = Object.keys(callSession?.accepted_by || {}).some((userId) => userId !== call.currentUserId);
   const outgoingRinging = isJoined && call.isCreatedByMe && participantCount < 2 && !hasRemoteAccepted;
-  const isOutgoingRinging = call.isCreatedByMe && (isRinging || outgoingRinging) && !hasRemoteAccepted;
+  const isOutgoingRinging = call.isCreatedByMe
+    && (isRinging || outgoingRinging || callingState === CallingState.IDLE)
+    && !hasRemoteAccepted;
   const isMicMuted = micState?.status === 'disabled';
   const isCamMuted = camState?.status === 'disabled';
   const canScreenShare = ownCapabilities?.includes('screenshare') === true;
@@ -310,9 +312,10 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   useEffect(() => {
     if (!isLeft) return undefined;
     void persistCompletedOutcome();
+    onSessionEnded?.({ bookingId: call.state.custom?.bookingId, connected: hasConnectedRef.current });
     const timer = window.setTimeout(() => onLeave?.(), 350);
     return () => window.clearTimeout(timer);
-  }, [isLeft, onLeave]);
+  }, [isLeft, onLeave, onSessionEnded, call]);
 
   const stateLabel = isReconnectFailed
     ? 'Connection lost'
@@ -414,7 +417,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
           </StreamTheme>
         )}
 
-        {(outgoingRinging || (isRinging && call.isCreatedByMe && !hasRemoteAccepted)) && (
+        {isOutgoingRinging && (
           <div className="studora-outgoing-call-overlay" aria-live="polite">
             <span className="studora-outgoing-avatar-rings">
               {recipientImage ? <img src={recipientImage} alt="" /> : <span>{getInitials(recipientName)}</span>}
@@ -483,6 +486,7 @@ export function StudoraCallModal({
   recipientName = 'Participant',
   recipientImage = null,
   onClose,
+  onSessionEnded,
 }) {
   const [isMinimized, setIsMinimized] = useState(false);
   useEffect(() => { setIsMinimized(false); }, [call]);
@@ -503,6 +507,7 @@ export function StudoraCallModal({
           callType={callType}
           recipientName={recipientName}
           recipientImage={recipientImage}
+          onSessionEnded={onSessionEnded}
           isMinimized={isMinimized}
           onMinimize={() => setIsMinimized(true)}
           onRestore={() => setIsMinimized(false)}
