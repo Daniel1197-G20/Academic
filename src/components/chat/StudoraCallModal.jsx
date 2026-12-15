@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   StreamCall,
   StreamTheme,
-  PaginatedGridLayout,
   ParticipantView,
   DefaultParticipantViewUI,
   CallingState,
@@ -25,12 +24,14 @@ import {
   Minus,
   Maximize2,
   Minimize2,
+  SwitchCamera,
   WifiOff,
   RotateCw,
   MonitorUp,
   Presentation,
 } from 'lucide-react';
 import { StudoraClassroomWhiteboard } from './StudoraClassroomWhiteboard';
+import { requestTutorCallCancellation } from '../../lib/stream/sessionCallStore';
 
 function getInitials(name = '') {
   return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'S';
@@ -101,7 +102,22 @@ function ScreenShareStage({ presenter, participants }) {
   );
 }
 
-function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, sessionContext, onLeave, onSessionEnded, isMinimized, onMinimize, onRestore }) {
+function WhatsAppVideoStage({ participants }) {
+  const remoteParticipant = participants.find((participant) => !participant.isLocalParticipant);
+  const localParticipant = participants.find((participant) => participant.isLocalParticipant);
+  return (
+    <div className="studora-whatsapp-video-stage" aria-label="Video call participants">
+      {remoteParticipant ? (
+        <ParticipantView participant={remoteParticipant} trackType="videoTrack" muteAudio VideoPlaceholder={StudoraVideoPlaceholder} ParticipantViewUI={StudoraParticipantUI} />
+      ) : (
+        <div className="studora-video-waiting" role="status"><span className="studora-video-placeholder-avatar"><Users size={34} /></span><strong>Waiting for participant video</strong><span>Stream is connecting the other participant.</span></div>
+      )}
+      {localParticipant && <div className="studora-video-self-view" aria-label="Your camera preview"><ParticipantView participant={localParticipant} trackType="videoTrack" muteAudio VideoPlaceholder={StudoraVideoPlaceholder} ParticipantViewUI={null} /><span>You</span></div>}
+    </div>
+  );
+}
+
+function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, sessionContext, onLeave, onSessionEnded, onConnected, isMinimized, onMinimize, onRestore }) {
   const {
     useCallCallingState,
     useMicrophoneState,
@@ -127,6 +143,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const [endCallError, setEndCallError] = useState('');
   const [screenShareError, setScreenShareError] = useState('');
   const [showWhiteboard, setShowWhiteboard] = useState(false);
+  const [showSharedScreen, setShowSharedScreen] = useState(true);
   const [callDuration, setCallDuration] = useState(0);
   const [soundSettingsVersion, setSoundSettingsVersion] = useState(0);
   const callStartedAt = useRef(null);
@@ -153,11 +170,16 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
     && (isRinging || outgoingRinging || callingState === CallingState.IDLE)
     && !isInitiatingCall && !isCallSetupFailed && !hasRemoteAccepted && !remoteRejected && !remoteMissed;
   const canCancelOutgoing = call.isCreatedByMe && !hasConnectedRef.current && participantCount < 2 && !hasRemoteAccepted;
+  const canCancelSetup = call.isCreatedByMe && sessionContext?.phase === 'initiating' && !hasConnectedRef.current;
   const isMicMuted = micState?.status === 'disabled';
   const isCamMuted = camState?.status === 'disabled';
   const canScreenShare = ownCapabilities?.includes('screenshare') === true;
   const isScreenSharing = screenShareStatus === 'enabled';
   const screenSharePresenter = hasOngoingScreenShare ? participants.find((participant) => participant.screenShareStream) : null;
+
+  useEffect(() => {
+    if (hasOngoingScreenShare) setShowSharedScreen(true);
+  }, [hasOngoingScreenShare]);
 
   useEffect(() => { setEndCallError(''); }, [call]);
 
@@ -219,6 +241,10 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   }, [isConnected, ringingCallKey]);
 
   useEffect(() => {
+    if (isConnected && call.isCreatedByMe && sessionContext?.bookingId) onConnected?.(call, sessionContext);
+  }, [isConnected, call, sessionContext?.bookingId, onConnected]);
+
+  useEffect(() => {
     if (!isLeft || !hasConnectedRef.current || endedSoundPlayedRef.current) return;
     endedSoundPlayedRef.current = true;
     playNotificationSound('call-ended', { dedupeKey: ringingCallKey });
@@ -242,8 +268,17 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
     catch (error) { console.warn('[CallModal] Camera toggle failed:', error); }
   };
 
+  const switchCamera = async () => {
+    try { await call.camera.flip(); }
+    catch (error) { console.warn('[CallModal] Camera switch failed:', error); }
+  };
+
   const toggleScreenShare = async () => {
     setScreenShareError('');
+    if (!isScreenSharing && !canScreenShare) {
+      setScreenShareError('Screen sharing is not enabled for this call.');
+      return;
+    }
     if (!isScreenSharing && typeof navigator.mediaDevices?.getDisplayMedia !== 'function') {
       setScreenShareError('Screen sharing is available in supported desktop browsers.');
       return;
@@ -279,6 +314,10 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
 
   const handleEndCall = async () => {
     setEndCallError('');
+    if (call.isCreatedByMe && sessionContext?.phase === 'initiating' && !hasConnectedRef.current) {
+      requestTutorCallCancellation(call.id);
+      return;
+    }
     if (isCallSetupFailed) {
       try { await call.leave({ reject: true, reason: 'cancel' }); }
       catch (error) { console.warn('[CallModal] Failed-call cleanup warning:', error); }
@@ -338,6 +377,8 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
       ? 'Student Did Not Answer'
       : isCallSetupFailed
         ? 'Call Failed'
+        : sessionContext?.phase === 'cancelling'
+          ? 'Cancelling Call'
         : isInitiatingCall
           ? 'Initiating Call'
       : isReconnectFailed
@@ -430,29 +471,28 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
 
         {isJoined && (
           <StreamTheme>
+            <div className="studora-call-audio-anchors"><VoiceParticipantLayout /></div>
             {showWhiteboard ? (
               <>
-                <div className="studora-call-audio-anchors"><VoiceParticipantLayout /></div>
-                <StudoraClassroomWhiteboard
-                  bookingId={call.state.custom?.bookingId}
-                  bookingIds={call.state.custom?.bookingIds}
-                  classroomId={call.state.custom?.classroomId || call.state.custom?.bookingId}
-                  userId={call.currentUserId}
-                />
+                <div className="studora-teaching-board-stage">
+                  <StudoraClassroomWhiteboard
+                    call={call}
+                    bookingId={call.state.custom?.bookingId}
+                    bookingIds={call.state.custom?.bookingIds}
+                    classroomId={call.state.custom?.classroomId || call.state.custom?.bookingId}
+                    userId={call.currentUserId}
+                  />
+                  <div className="studora-board-video-strip" aria-label="Call participants">
+                    {participants.map((participant) => <ParticipantView key={participant.sessionId} participant={participant} trackType="videoTrack" muteAudio VideoPlaceholder={StudoraVideoPlaceholder} ParticipantViewUI={StudoraParticipantUI} />)}
+                  </div>
+                </div>
               </>
             ) : callType === 'audio' ? (
               <VoiceParticipantLayout />
-            ) : hasOngoingScreenShare ? (
+            ) : hasOngoingScreenShare && showSharedScreen ? (
               <ScreenShareStage presenter={screenSharePresenter} participants={participants} />
             ) : (
-              <div className="studora-call-participant-layout">
-                <PaginatedGridLayout
-                  groupSize={9}
-                  pageArrowsVisible
-                  VideoPlaceholder={StudoraVideoPlaceholder}
-                  ParticipantViewUI={StudoraParticipantUI}
-                />
-              </div>
+              <WhatsAppVideoStage participants={participants} />
             )}
           </StreamTheme>
         )}
@@ -463,7 +503,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
               {recipientImage ? <img src={recipientImage} alt="" /> : <span>{getInitials(recipientName)}</span>}
             </span>
             <h2>Calling {recipientName}</h2>
-            <p>Waiting for them to answer…</p>
+            <p>{sessionContext?.subject ? `${sessionContext.subject} · ` : ''}Ringing… Waiting for them to answer.</p>
           </div>
         )}
 
@@ -506,10 +546,18 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
             {isCamMuted ? <VideoOff size={20} /> : <VideoIcon size={20} />}<span>{isCamMuted ? 'Camera on' : 'Camera off'}</span>
           </button>
         )}
-        {canScreenShare && (
-          <button type="button" className={`studora-call-control ${isScreenSharing ? 'is-on' : ''}`} onClick={toggleScreenShare} disabled={!isJoined || (!isScreenSharing && hasOngoingScreenShare) || isScreenSharePending} aria-label={isScreenSharing ? 'Stop sharing screen' : 'Share screen'} aria-pressed={isScreenSharing}>
+        {isJoined && (
+          <button type="button" className={`studora-call-control ${isScreenSharing ? 'is-on' : ''}`} onClick={toggleScreenShare} disabled={(!isScreenSharing && hasOngoingScreenShare) || isScreenSharePending} aria-label={isScreenSharing ? 'Stop sharing screen' : 'Share screen'} aria-pressed={isScreenSharing} title={!canScreenShare ? 'Screen sharing is not enabled for this call' : undefined}>
             <MonitorUp size={20} /><span>{isScreenSharing ? 'Stop share' : 'Share screen'}</span>
           </button>
+        )}
+        {isJoined && hasOngoingScreenShare && (
+          <button type="button" className="studora-call-control" onClick={() => setShowSharedScreen((visible) => !visible)} aria-pressed={showSharedScreen}>
+            <Users size={20} /><span>{showSharedScreen ? 'Show video' : 'Show shared screen'}</span>
+          </button>
+        )}
+        {isJoined && callType !== 'audio' && (camState.devices?.length > 1) && (
+          <button type="button" className="studora-call-control" onClick={switchCamera} disabled={isCamMuted} aria-label="Switch camera"><SwitchCamera size={20} /><span>Flip camera</span></button>
         )}
         {(call.state.custom?.bookingIds?.length || call.state.custom?.bookingId) && (
           <button type="button" className={`studora-call-control ${showWhiteboard ? 'is-on' : ''}`} onClick={() => setShowWhiteboard((value) => !value)} aria-pressed={showWhiteboard}>
@@ -519,8 +567,8 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
         <div className="studora-call-control studora-audio-output-control" aria-label="Choose audio output">
           <ToggleAudioOutputButton caption="Audio" />
         </div>
-        <button type="button" className="studora-call-end-control" onClick={handleEndCall} disabled={isInitiatingCall} aria-label={isCallSetupFailed ? 'Close failed call' : canCancelOutgoing ? 'Cancel outgoing call' : 'End call'}>
-          <PhoneOff size={20} /><span>{isCallSetupFailed ? 'Close' : canCancelOutgoing ? 'Cancel call' : 'End call'}</span>
+        <button type="button" className="studora-call-end-control" onClick={handleEndCall} disabled={sessionContext?.phase === 'cancelling'} aria-label={isCallSetupFailed ? 'Close failed call' : canCancelOutgoing || canCancelSetup ? 'Cancel outgoing call' : 'End call'}>
+          <PhoneOff size={20} /><span>{sessionContext?.phase === 'cancelling' ? 'Cancelling…' : isCallSetupFailed ? 'Close' : canCancelOutgoing || canCancelSetup ? 'Cancel call' : 'End call'}</span>
         </button>
       </footer>
     </section>
@@ -536,6 +584,7 @@ export function StudoraCallModal({
   sessionContext = null,
   onClose,
   onSessionEnded,
+  onConnected,
 }) {
   const [isMinimized, setIsMinimized] = useState(false);
   useEffect(() => { setIsMinimized(false); }, [call]);
@@ -564,6 +613,7 @@ export function StudoraCallModal({
           recipientImage={recipientImage}
           sessionContext={sessionContext}
           onSessionEnded={onSessionEnded}
+          onConnected={onConnected}
           isMinimized={isMinimized}
           onMinimize={() => setIsMinimized(true)}
           onRestore={() => setIsMinimized(false)}

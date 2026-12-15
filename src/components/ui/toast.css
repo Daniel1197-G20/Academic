@@ -1,0 +1,93 @@
+.studora-toast-viewport {
+  position: fixed;
+  z-index: 1200;
+  top: max(env(safe-area-inset-top, 0px), 1.25rem);
+  right: max(env(safe-area-inset-right, 0px), 1.25rem);
+  display: flex;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.7rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.1rem;
+  pointer-events: none;
+  scrollbar-width: none;
+}
+
+.studora-toast-viewport::-webkit-scrollbar { display: none; }
+
+.studora-toast {
+  --toast-accent: #64748b;
+  --toast-tint: rgba(100, 116, 139, 0.1);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 0.8rem;
+  overflow-wrap: anywhere;
+  padding: 1rem 0.9rem 1rem 1rem;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-left: 3px solid var(--toast-accent);
+  border-radius: 1.1rem;
+  background: rgba(255, 255, 255, 0.91);
+  color: #172033;
+  box-shadow: 0 16px 42px rgba(20, 38, 31, 0.16), 0 2px 8px rgba(20, 38, 31, 0.06);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  pointer-events: auto;
+  animation: studora-toast-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.studora-toast--success { --toast-accent: #16805a; --toast-tint: rgba(22, 128, 90, 0.11); }
+.studora-toast--error { --toast-accent: #cf4545; --toast-tint: rgba(207, 69, 69, 0.11); }
+.studora-toast--warning { --toast-accent: #c17b12; --toast-tint: rgba(193, 123, 18, 0.12); }
+.studora-toast--info { --toast-accent: #60758c; --toast-tint: rgba(96, 117, 140, 0.11); }
+.studora-toast--loading,
+.studora-toast--progress { --toast-accent: #16805a; --toast-tint: rgba(22, 128, 90, 0.11); }
+
+.studora-toast--exiting { animation: studora-toast-exit 210ms cubic-bezier(0.4, 0, 1, 1) both; }
+.studora-toast-icon { display: grid; width: 2.25rem; height: 2.25rem; flex: 0 0 auto; place-items: center; border-radius: 0.75rem; background: var(--toast-tint); color: var(--toast-accent); }
+.studora-toast-icon svg { width: 1.15rem; height: 1.15rem; stroke-width: 1.9; }
+.studora-toast-spinner { animation: studora-toast-spin 900ms linear infinite; }
+.studora-toast-copy { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 0.22rem; padding-top: 0.1rem; }
+.studora-toast-title { margin: 0; color: #172033; font-size: 0.83rem; font-weight: 720; line-height: 1.3; letter-spacing: -0.012em; }
+.studora-toast-message { margin: 0; color: #596579; font-size: 0.76rem; line-height: 1.48; white-space: pre-wrap; }
+.studora-toast-close { display: grid; width: 2.25rem; height: 2.25rem; flex: 0 0 auto; place-items: center; margin: -0.25rem -0.22rem 0 0; border: 0; border-radius: 0.7rem; background: transparent; color: #6f7b8c; cursor: pointer; transition: color 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.studora-toast-close svg { width: 1.05rem; height: 1.05rem; stroke-width: 1.8; }
+.studora-toast-close:hover { background: rgba(100, 116, 139, 0.1); color: #172033; }
+.studora-toast-close:active { transform: scale(0.94); }
+.studora-toast-close:focus-visible { outline: 3px solid rgba(22, 128, 90, 0.35); outline-offset: 1px; }
+
+.studora-toast-viewport[data-theme="dark"] .studora-toast {
+  border-color: rgba(226, 232, 240, 0.13);
+  border-left-color: var(--toast-accent);
+  background: rgba(22, 32, 48, 0.94);
+  color: #f1f7f3;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+.studora-toast-viewport[data-theme="dark"] .studora-toast-title { color: #f1f7f3; }
+.studora-toast-viewport[data-theme="dark"] .studora-toast-message { color: #bac5d4; }
+.studora-toast-viewport[data-theme="dark"] .studora-toast-close { color: #aab6c6; }
+.studora-toast-viewport[data-theme="dark"] .studora-toast-close:hover { background: rgba(226, 232, 240, 0.1); color: #fff; }
+
+@keyframes studora-toast-enter { from { opacity: 0; transform: translate3d(1.5rem, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes studora-toast-exit { from { opacity: 1; transform: translate3d(0, 0, 0); } to { opacity: 0; transform: translate3d(1.25rem, 0, 0); } }
+@keyframes studora-toast-spin { to { transform: rotate(1turn); } }
+
+@media (max-width: 640px) {
+  .studora-toast-viewport { top: max(calc(env(safe-area-inset-top, 0px) + 4.25rem), 4.9rem); right: max(env(safe-area-inset-right, 0px), 0.7rem); width: min(26rem, calc(100vw - 1.4rem)); max-height: calc(100dvh - max(env(safe-area-inset-top, 0px), 4.9rem) - 1rem); gap: 0.55rem; }
+  .studora-toast { gap: 0.65rem; padding: 0.85rem 0.7rem 0.85rem 0.8rem; border-radius: 0.95rem; }
+  .studora-toast-icon { width: 2.1rem; height: 2.1rem; }
+  .studora-toast-title { font-size: 0.8rem; }
+  .studora-toast-message { font-size: 0.74rem; }
+  .studora-toast-close { width: 2.5rem; height: 2.5rem; margin: -0.35rem -0.38rem 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studora-toast,
+  .studora-toast--exiting { animation-duration: 1ms; }
+  .studora-toast-spinner { animation-duration: 1800ms; }
+}

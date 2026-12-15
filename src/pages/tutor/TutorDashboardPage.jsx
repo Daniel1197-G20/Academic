@@ -139,12 +139,6 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     setOutgoingSessionCall(null);
   }, []);
 
-  useEffect(() => {
-    const onCallEnded = (event) => handleSessionCallEnded(event.detail || {});
-    window.addEventListener('studora:session-call-ended', onCallEnded);
-    return () => window.removeEventListener('studora:session-call-ended', onCallEnded);
-  }, [handleSessionCallEnded]);
-
   const fetchAvailability = useCallback(async () => {
     if (!tutorId) return;
     setAvailabilityLoading(true);
@@ -388,6 +382,10 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
 
   useEffect(() => {
     fetchTutorData();
+    const onCallEnded = (event) => handleSessionCallEnded(event.detail || {});
+    const onSessionStarted = () => fetchTutorData({ background: true });
+    window.addEventListener('studora:session-call-ended', onCallEnded);
+    window.addEventListener('studora:booking-session-started', onSessionStarted);
 
     // Subscribe to tutor updates across devices
     const unsub = syncEngine.subscribe(SYNC_EVENTS.TUTOR_DATA_UPDATED, () => {
@@ -398,8 +396,10 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     return () => {
       unsub();
       unsubRecovery();
+      window.removeEventListener('studora:session-call-ended', onCallEnded);
+      window.removeEventListener('studora:booking-session-started', onSessionStarted);
     };
-  }, [fetchTutorData, tutorId]);
+  }, [fetchTutorData, handleSessionCallEnded, tutorId]);
 
   // Handle Accept / Reject booking
   const handleBookingResponse = async (bookingId, action) => {
@@ -481,7 +481,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) throw new Error('Please sign in again.');
-      const response = await fetch('/api/tutors/booking/start', {
+      const response = await fetch('/api/tutors/booking/validate-start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ bookingId })
@@ -530,6 +530,17 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
               setTutorSessionCall({ call, ownerId: tutorId, bookingId, student, subject: booking.subject, phase: 'failed', error: error.message || 'Stream could not reconnect to the session.' });
               throw error;
             }
+          } else {
+            // `get()` restores state but does not install Stream's ringing event
+            // handlers. Re-enable ringing on this same call ID so acceptance
+            // is reconciled and the creator auto-joins through the SDK.
+            await existing.get({ ring: true });
+            if (getTutorSessionCall()?.cancelRequested) {
+              await existing.leave({ reject: true, reason: 'cancel' });
+              clearTutorSessionCall(existing.id);
+              clearStoredTutorCallId(bookingId, existing.id);
+              return;
+            }
           }
         }
       }
@@ -549,6 +560,12 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
               custom: { bookingId, bookingSubject: booking.subject, callType: 'video', startedBy: tutorId },
             },
           });
+          if (getTutorSessionCall()?.cancelRequested) {
+            await call.leave({ reject: true, reason: 'cancel' });
+            clearTutorSessionCall(call.id);
+            clearStoredTutorCallId(bookingId, call.id);
+            return;
+          }
           setTutorSessionCall({ ...sessionCall, phase: 'ringing' });
         } catch (error) {
           setTutorSessionCall({ ...sessionCall, phase: 'failed', error: error.message || 'Stream could not start the call.' });
@@ -560,6 +577,15 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       showToast?.({ type: 'success', title: 'Calling student', message: 'The student is being notified in Studora.' });
       await fetchTutorData({ background: true });
     } catch (err) {
+      const pendingCall = getTutorSessionCall();
+      if (pendingCall?.bookingId === bookingId && pendingCall.cancelRequested) {
+        try { await pendingCall.call.leave({ reject: true, reason: 'cancel' }); }
+        catch (cancelError) { console.warn('[TutorDashboard] Call cancellation cleanup warning:', cancelError); }
+        clearTutorSessionCall(pendingCall.call.id);
+        clearStoredTutorCallId(bookingId, pendingCall.call.id);
+        setOutgoingSessionCall(null);
+        return;
+      }
       showToast?.({ type: 'error', title: 'Session could not start', message: err.message });
       void fetchTutorData({ background: true });
     } finally {

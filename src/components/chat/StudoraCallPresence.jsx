@@ -5,7 +5,9 @@ import { getStreamVideoClient, logStreamCallDiagnostic } from '../../lib/stream/
 import { recordStreamCallOutcome } from '../../lib/stream/callHistory';
 import { loadSoundPreferences, playNotificationSound, startRingtone, stopRingtone } from '../../lib/notifications/soundService';
 import { StudoraCallModal } from './StudoraCallModal';
+import '../../styles/stream-studora.css';
 import { clearStoredTutorCallId, clearTutorSessionCall, getTutorSessionCall, subscribeTutorSessionCall } from '../../lib/stream/sessionCallStore';
+import { supabase } from '../../lib/supabase/client';
 
 function IncomingCallPrompt({ onAccept, onDecline, hidden, recipientId }) {
   const calls = useCalls();
@@ -101,6 +103,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
   const [callerImage, setCallerImage] = useState(null);
   const [sessionContext, setSessionContext] = useState(null);
   const activeCallRef = useRef(null);
+  const startedBookingCallsRef = useRef(new Set());
   const previousUserIdRef = useRef(currentUser?.id || currentUser?.uid || null);
   const currentUserId = currentUser?.id || currentUser?.uid || null;
   const tutorSessionCall = useSyncExternalStore(
@@ -249,6 +252,26 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     }
   };
 
+  const markBookingStartedAfterConnection = async (call, context) => {
+    const bookingId = context?.bookingId;
+    if (!bookingId || !call.isCreatedByMe || startedBookingCallsRef.current.has(call.id)) return;
+    startedBookingCallsRef.current.add(call.id);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Sign in again to update the session status.');
+      const response = await fetch('/api/tutors/booking/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ bookingId }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not update the booking session status.');
+      window.dispatchEvent(new CustomEvent('studora:booking-session-started', { detail: { bookingId, callId: call.id } }));
+    } catch (error) {
+      showToast?.({ type: 'error', title: 'Session status was not updated', message: error.message });
+    }
+  };
+
   const closeCall = async () => {
     const call = activeCall;
     activeCallRef.current = null;
@@ -287,6 +310,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
             clearStoredTutorCallId(detail?.bookingId, detail?.callId);
             window.dispatchEvent(new CustomEvent('studora:session-call-ended', { detail }));
           }}
+          onConnected={markBookingStartedAfterConnection}
           onClose={closeCall}
         />
       )}

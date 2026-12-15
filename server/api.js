@@ -27,6 +27,7 @@ import {
   requestWithdrawal,
   completeBookingSession,
   startTutorBookingSession,
+  validateTutorBookingSessionStart,
   getNigerianBanks,
   handleTutorPaystackWebhook
 } from './tutor-financial-service.js';
@@ -2292,6 +2293,21 @@ export async function handleApiRequest(req, res) {
       if (!bookingId) return sendJson(res, 400, { error: 'bookingId is required.' });
       try {
         const result = await startTutorBookingSession(supabaseJwt, bookingId);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: err.message });
+      }
+    }
+
+    // POST /api/tutors/booking/validate-start — read-only gate before Stream call creation.
+    if (pathname === '/api/tutors/booking/validate-start' && method === 'POST') {
+      const authHeader = req.headers['authorization'] || '';
+      const supabaseJwt = authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+      if (!supabaseJwt) return sendJson(res, 401, { error: 'Supabase JWT required.' });
+      const { bookingId } = await parseJsonBody(req);
+      if (!bookingId) return sendJson(res, 400, { error: 'bookingId is required.' });
+      try {
+        const result = await validateTutorBookingSessionStart(supabaseJwt, bookingId);
         return sendJson(res, 200, result);
       } catch (err) {
         return sendJson(res, err.statusCode || 400, { error: err.message });

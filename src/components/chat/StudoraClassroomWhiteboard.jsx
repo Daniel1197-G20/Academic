@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase/client';
 import { ArrowLeft, ArrowRight, Circle, Download, Eraser, Hand, Minus, MousePointer2, Pencil, Plus, Redo2, Square, Type, Undo2 } from 'lucide-react';
+import { isAuthorizedClassroomWhiteboardCallEvent } from '../../lib/stream/classroomWhiteboardCallEvents';
 
 const COLORS = ['#172033', '#176B4D', '#D14A43', '#2563EB', '#D28A16', '#7C3AED'];
 const TOOLS = ['pen', 'marker', 'eraser', 'line', 'rectangle', 'circle', 'arrow', 'text', 'pan'];
+const MAX_STROKE_POINTS = 1200;
 const id = () => globalThis.crypto?.randomUUID?.() || `stroke-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 function paintItem(ctx, item, width, height) {
@@ -47,19 +49,19 @@ function paintItem(ctx, item, width, height) {
   ctx.restore();
 }
 
-export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsProp, classroomId: classroomIdProp, userId }) {
+export function StudoraClassroomWhiteboard({ call, bookingId, bookingIds: bookingIdsProp, classroomId: classroomIdProp, userId }) {
   const bookingIds = useMemo(() => bookingIdsProp?.length ? [...new Set(bookingIdsProp)] : bookingId ? [bookingId] : [], [bookingIdsProp, bookingId]);
   const classroomId = classroomIdProp || bookingId;
   const canvasRef = useRef(null);
   const viewportRef = useRef(null);
   const drawingRef = useRef(null);
-  const writeTimerRef = useRef(null);
-  const channelRef = useRef(null);
+  const lastBroadcastAtRef = useRef(0);
   const [booking, setBooking] = useState(null);
   const [students, setStudents] = useState([]);
   const [pendingRequests, setPendingRequests] = useState([]);
   const [board, setBoard] = useState(null);
   const [items, setItems] = useState([]);
+  const [liveItems, setLiveItems] = useState([]);
   const [tool, setTool] = useState('pen');
   const [color, setColor] = useState(COLORS[0]);
   const [width, setWidth] = useState(3);
@@ -112,15 +114,11 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
           .on('postgres_changes', { event: '*', schema: 'public', table: 'classroom_whiteboard_items', filter: `classroom_id=eq.${classroomId}` }, (payload) => {
             const row = payload.new;
             if (!row?.id) return;
+            setLiveItems((previous) => previous.filter((item) => item.id !== row.id));
             setItems((previous) => [...previous.filter((item) => item.id !== row.id), row]);
           })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'classroom_whiteboards', filter: `classroom_id=eq.${classroomId}` }, (payload) => {
             if (payload.new?.classroom_id) setBoard(payload.new);
-          })
-          .on('broadcast', { event: 'drawing_permission_request' }, ({ payload }) => {
-            if (userId === tutorId && studentIds.includes(payload?.userId)) {
-              setPendingRequests((previous) => previous.includes(payload.userId) ? previous : [...previous, payload.userId]);
-            }
           })
           .subscribe((status) => {
             if (status === 'SUBSCRIBED' && active) void fetchPage(classroomId, page).catch((loadError) => {
@@ -128,8 +126,6 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
               setError('Could not recover the latest board state. Check your connection and retry.');
             });
           });
-        channelRef.current = channel;
-
         const { data: boardData, error: boardError } = await supabase.from('classroom_whiteboards')
           .select('classroom_id, booking_ids, page_count, allowed_student_ids, updated_at').eq('classroom_id', classroomId).maybeSingle();
         if (boardError) throw boardError;
@@ -149,11 +145,30 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
     void initialize();
     return () => {
       active = false;
-      channelRef.current = null;
       if (channel) void supabase.removeChannel(channel);
-      window.clearTimeout(writeTimerRef.current);
     };
   }, [bookingIds, classroomId, userId, page, fetchPage]);
+
+  useEffect(() => {
+    if (!call || !classroomId || !booking?.tutor_id || !students.length) return undefined;
+    const participantIds = [booking.tutor_id, ...students.map((student) => student.id)];
+    return call.on('custom', (event) => {
+      if (!isAuthorizedClassroomWhiteboardCallEvent(event, { callCid: call.cid, classroomId, bookingIds, participantIds })) return;
+      const senderId = event.user.id;
+      if (senderId === userId) return;
+      const data = event.custom;
+      if (data.event === 'drawing-permission-request') {
+        if (isTutor && students.some((student) => student.id === senderId)) {
+          setPendingRequests((previous) => previous.includes(senderId) ? previous : [...previous, senderId]);
+        }
+        return;
+      }
+      if (data.event !== 'stroke' || data.pageNumber !== page || !data.item?.id) return;
+      const canSenderDraw = senderId === booking.tutor_id || board?.allowed_student_ids?.includes(senderId);
+      if (!canSenderDraw) return;
+      setLiveItems((previous) => [...previous.filter((item) => item.id !== data.item.id), data.item]);
+    });
+  }, [call, classroomId, bookingIds, booking?.tutor_id, board?.allowed_student_ids, students, isTutor, userId, page]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -169,14 +184,16 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, bounds.width, bounds.height);
+      const committedIds = new Set(visibleItems.map((row) => row.id));
       for (const row of visibleItems) paintItem(ctx, row.item, bounds.width, bounds.height);
+      for (const item of liveItems) if (item.pageNumber === page && !committedIds.has(item.id)) paintItem(ctx, item, bounds.width, bounds.height);
       if (drawingRef.current) paintItem(ctx, drawingRef.current, bounds.width, bounds.height);
     };
     const observer = new ResizeObserver(paint);
     observer.observe(viewport);
     paint();
     return () => observer.disconnect();
-  }, [visibleItems, zoom, pan]);
+  }, [visibleItems, liveItems, page, zoom, pan]);
 
   const toPoint = (event) => {
     const rect = viewportRef.current.getBoundingClientRect();
@@ -185,12 +202,11 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
     return [Math.max(0, Math.min(1, baseX / rect.width)), Math.max(0, Math.min(1, baseY / rect.height))];
   };
 
-  const persistItem = async (item, final = false) => {
+  const persistItem = async (item) => {
     if (!item || !canDraw || !classroomId) return;
-    if (!final) {
-      if (writeTimerRef.current) return;
-      writeTimerRef.current = window.setTimeout(() => { writeTimerRef.current = null; void persistItem(item, true); }, 120);
-    }
+    setItems((previous) => [...previous.filter((row) => row.id !== item.id), {
+      id: item.id, classroom_id: classroomId, booking_ids: bookingIds, page_number: page, item, created_by: userId, is_deleted: false,
+    }]);
     const { error: saveError } = await supabase.from('classroom_whiteboard_items').upsert({
       id: item.id, classroom_id: classroomId, booking_ids: bookingIds, page_number: page, item, created_by: userId, is_deleted: false,
       updated_at: new Date().toISOString(),
@@ -206,6 +222,19 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
     }
   };
 
+  const broadcastBoardEvent = (event, payload = {}) => {
+    if (!call || !classroomId) return;
+    void call.sendCustomEvent({ studoraEvent: 'classroom-whiteboard', classroomId, bookingIds, event, ...payload })
+      .catch((sendError) => console.warn('[classroom] Live whiteboard update failed:', sendError?.message || sendError));
+  };
+
+  const broadcastStroke = (item, force = false) => {
+    const now = performance.now();
+    if (!force && now - lastBroadcastAtRef.current < 70) return;
+    lastBroadcastAtRef.current = now;
+    broadcastBoardEvent('stroke', { pageNumber: page, item });
+  };
+
   const onPointerDown = async (event) => {
     if (!canDraw || !canvasRef.current) return;
     if (tool === 'pan' || event.button === 1) {
@@ -216,7 +245,9 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
     const point = toPoint(event);
     if (tool === 'text') {
       if (!text.trim()) { setError('Enter text in the text field before placing it.'); return; }
-      await persistItem({ id: id(), type: 'text', text: text.trim().slice(0, 300), x: point[0], y: point[1], color, width }, true);
+      const item = { id: id(), type: 'text', text: text.trim().slice(0, 300), x: point[0], y: point[1], color, width };
+      broadcastStroke(item, true);
+      await persistItem(item);
       return;
     }
     const type = tool;
@@ -234,11 +265,11 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
       return;
     }
     const point = toPoint(event);
-    if (['path', 'pen', 'marker', 'eraser'].includes(item.type)) item.points.push(point);
+    if (['path', 'pen', 'marker', 'eraser'].includes(item.type) && item.points.length < MAX_STROKE_POINTS) item.points.push(point);
     else if (item.points.length === 1) item.points.push(point);
     else item.points[1] = point;
     setItems((previous) => [...previous]);
-    if (['path', 'pen', 'marker', 'eraser'].includes(item.type)) void persistItem(item);
+    broadcastStroke(item);
   };
 
   const onPointerUp = async () => {
@@ -246,8 +277,8 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
     if (!item) return;
     drawingRef.current = null;
     if (item.panStart) return;
-    if (writeTimerRef.current) { window.clearTimeout(writeTimerRef.current); writeTimerRef.current = null; }
-    await persistItem(item, true);
+    broadcastStroke(item, true);
+    await persistItem(item);
   };
 
   const changePage = async (nextPage) => {
@@ -285,10 +316,13 @@ export function StudoraClassroomWhiteboard({ bookingId, bookingIds: bookingIdsPr
   };
 
   const requestDrawingPermission = async () => {
-    const channel = channelRef.current;
-    if (!channel) { setError('The classroom connection is still starting. Try again shortly.'); return; }
-    const { error: requestError } = await channel.send({ type: 'broadcast', event: 'drawing_permission_request', payload: { userId } });
-    if (requestError) { setError('Your permission request could not be sent. Check your connection and retry.'); return; }
+    if (!call) { setError('The call connection is still starting. Try again shortly.'); return; }
+    try {
+      await call.sendCustomEvent({ studoraEvent: 'classroom-whiteboard', event: 'drawing-permission-request', classroomId, bookingIds });
+    } catch (requestError) {
+      setError(requestError?.message || 'Your permission request could not be sent. Check your connection and retry.');
+      return;
+    }
     setError('Drawing permission requested from the tutor.');
   };
 

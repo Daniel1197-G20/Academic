@@ -20,6 +20,13 @@ export function setTutorSessionCall(value) {
   return tutorSessionCall;
 }
 
+export function requestTutorCallCancellation(callId) {
+  if (!tutorSessionCall || tutorSessionCall.call.id !== callId) return false;
+  tutorSessionCall = { ...tutorSessionCall, phase: 'cancelling', cancelRequested: true };
+  emitChange();
+  return true;
+}
+
 export function clearTutorSessionCall(callId) {
   if (!tutorSessionCall || (callId && tutorSessionCall.call.id !== callId)) return;
   tutorSessionCall = null;

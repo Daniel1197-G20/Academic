@@ -812,6 +812,18 @@
 .studora-call-end-control:focus-visible { outline: 3px solid rgba(221,239,229,0.55); outline-offset: 2px; }
 .studora-call-stage { position: relative; display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; align-items: stretch; justify-content: center; background: #101a2a; }
 .studora-call-stage > * { animation: studora-call-state-enter 220ms ease both; }
+.studora-whatsapp-video-stage { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: #080e18; }
+.studora-whatsapp-video-stage > .str-video__participant-view { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: #111b2b; }
+.studora-whatsapp-video-stage > .str-video__participant-view .str-video__video { width: 100%; height: 100%; object-fit: cover; }
+.studora-video-self-view { position: absolute; right: clamp(0.75rem, 2.5vw, 1.5rem); top: clamp(0.75rem, 2.5vw, 1.5rem); z-index: 3; width: clamp(7rem, 21vw, 13rem); height: clamp(9rem, 27vw, 18rem); overflow: hidden; border: 1px solid rgba(255,255,255,.32); border-radius: 1rem; background: #1b2940; box-shadow: 0 10px 32px rgba(0,0,0,.35); }
+.studora-video-self-view .str-video__participant-view { width: 100%; height: 100%; }
+.studora-video-self-view .str-video__video { width: 100%; height: 100%; object-fit: cover; }
+.studora-video-self-view > span { position: absolute; right: .5rem; bottom: .45rem; z-index: 1; padding: .25rem .45rem; border-radius: 999px; background: rgba(8,14,24,.78); color: white; font-size: .65rem; }
+.studora-video-waiting { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: .65rem; color: #d7e2de; text-align: center; }
+.studora-video-waiting strong { color: #fff; font-size: .95rem; }
+.studora-video-waiting > span:last-child { color: #b7c1d0; font-size: .78rem; }
+.studora-video-extra-participant { position: absolute; bottom: 1rem; left: 1rem; width: 8rem; height: 5.5rem; overflow: hidden; border: 1px solid rgba(255,255,255,.25); border-radius: .75rem; background: #1b2940; }
+.studora-video-extra-participant .str-video__participant-view, .studora-video-extra-participant .str-video__video { width: 100%; height: 100%; object-fit: cover; }
 .studora-call-participant-layout,
 .studora-call-participant-layout .str-video__paginated-grid-layout__wrapper,
 .studora-call-participant-layout .str-video__paginated-grid-layout { display: flex; width: 100%; height: 100%; min-height: 0; flex: 1 1 0%; }
@@ -836,6 +848,11 @@
 .studora-screen-share-participants .str-video__participant-view { position: relative; width: clamp(7rem, 16vw, 11rem); min-width: clamp(7rem, 16vw, 11rem); min-height: 6.5rem; overflow: hidden; border: 1px solid rgba(212,226,218,.15); border-radius: 0.8rem; background: #1b2940; }
 .studora-screen-share-participants .str-video__video { width: 100%; height: 100%; object-fit: cover; }
 .studora-classroom-board { display: flex; width: 100%; min-height: 0; flex-direction: column; overflow: hidden; background: #111b2b; }
+.studora-teaching-board-stage { position: relative; display: flex; width: 100%; height: 100%; min-height: 0; overflow: hidden; flex: 1 1 auto; }
+.studora-teaching-board-stage .studora-classroom-board { flex: 1 1 auto; }
+.studora-board-video-strip { position: absolute; right: 1rem; bottom: 1rem; z-index: 4; display: flex; max-width: min(44vw, 24rem); gap: 0.45rem; overflow-x: auto; }
+.studora-board-video-strip .str-video__participant-view { position: relative; width: clamp(5.25rem, 10vw, 7.5rem); min-width: clamp(5.25rem, 10vw, 7.5rem); height: clamp(4rem, 7vw, 5.25rem); overflow: hidden; border: 1px solid rgba(255,255,255,.3); border-radius: .7rem; background: #1b2940; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.studora-board-video-strip .str-video__video { width: 100%; height: 100%; object-fit: cover; }
 .studora-call-audio-anchors { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
 .studora-board-toolbar { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.7rem; border-bottom: 1px solid rgba(255,255,255,.1); background: #17243a; }
 .studora-board-tools, .studora-board-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
@@ -915,16 +932,16 @@
 .studora-active-call.is-minimized .studora-call-stage,
 .studora-active-call.is-minimized .studora-call-controls { display: none; }
 
-.studora-incoming-call-backdrop { position: fixed; inset: 0; z-index: 75; display: flex; align-items: flex-start; justify-content: center; padding: max(1.25rem, env(safe-area-inset-top, 0px)) 1rem 1rem; background: rgba(17,24,39,0.36); }
-.studora-incoming-call-card { width: min(25rem, 100%); overflow: hidden; border: 1px solid #e2e7e0; border-radius: 1.4rem; background: #fff; color: #111827; box-shadow: 0 18px 55px rgba(17,24,39,0.22); animation: studora-call-enter 220ms ease-out; }
-.studora-incoming-call-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.9rem 1rem; border-bottom: 1px solid #edf0eb; color: #475467; font-size: 0.78rem; font-weight: 700; }
+.studora-incoming-call-backdrop { position: fixed; inset: 0; z-index: 1002; display: flex; align-items: center; justify-content: center; padding: max(1.25rem, env(safe-area-inset-top, 0px)) 1rem max(1rem, env(safe-area-inset-bottom, 0px)); background: rgba(8,15,28,0.86); backdrop-filter: blur(8px); }
+.studora-incoming-call-card { width: min(30rem, 100%); overflow: hidden; border: 1px solid rgba(255,255,255,.14); border-radius: 1.5rem; background: #111d30; color: #fff; box-shadow: 0 24px 70px rgba(0,0,0,.45); animation: studora-call-enter 220ms ease-out; }
+.studora-incoming-call-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.9rem 1rem; border-bottom: 1px solid rgba(255,255,255,.1); color: #d3ddd8; font-size: 0.78rem; font-weight: 700; }
 .studora-incoming-call-heading > span:first-child { display: inline-flex; align-items: center; gap: 0.45rem; }
 .studora-incoming-call-ringing { color: #176b4d; }
 .studora-incoming-caller { display: flex; align-items: center; gap: 0.85rem; padding: 1.2rem 1rem; }
 .studora-incoming-caller > img,
 .studora-incoming-caller > span { display: grid; width: 3.75rem; height: 3.75rem; flex: 0 0 auto; place-items: center; overflow: hidden; border: 2px solid #ddefe5; border-radius: 50%; background: #ddefe5; color: #176b4d; object-fit: cover; font-size: 1.05rem; font-weight: 800; }
-.studora-incoming-caller strong { color: #111827; font-size: 0.95rem; }
-.studora-incoming-caller p { margin: 0.2rem 0 0; color: #667085; font-size: 0.78rem; }
+.studora-incoming-caller strong { color: #fff; font-size: 0.95rem; }
+.studora-incoming-caller p { margin: 0.2rem 0 0; color: #bdc8d7; font-size: 0.78rem; }
 .studora-incoming-call-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; padding: 0.8rem 1rem 1rem; }
 .studora-incoming-call-actions button { display: inline-flex; min-height: 3rem; align-items: center; justify-content: center; gap: 0.5rem; border: 1px solid transparent; border-radius: 0.9rem; color: #fff; cursor: pointer; font-size: 0.8rem; font-weight: 750; }
 .studora-incoming-decline { background: #c83f45; }
@@ -993,6 +1010,8 @@
   .studora-screen-share-participants .str-video__participant-view { width: 6.5rem; min-width: 6.5rem; min-height: 5rem; border-radius: 0.65rem; }
   .studora-board-toolbar { max-height: 7.5rem; overflow-y: auto; padding: 0.4rem; }
   .studora-board-tools, .studora-board-actions { gap: 0.25rem; }
+  .studora-board-video-strip { right: 0.55rem; bottom: 0.55rem; max-width: calc(100vw - 1.1rem); }
+  .studora-board-video-strip .str-video__participant-view { width: 5.25rem; min-width: 5.25rem; height: 4rem; }
   .studora-board-toolbar button { min-width: 1.8rem; min-height: 1.8rem; padding: 0.25rem; }
   .studora-board-toolbar input:not([type="range"]) { width: 6rem; }
   .studora-video-placeholder-avatar { width: clamp(3.5rem, 18vw, 5rem); height: clamp(3.5rem, 18vw, 5rem); }

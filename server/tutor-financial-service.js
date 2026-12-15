@@ -994,6 +994,31 @@ export async function startTutorBookingSession(supabaseJwt, bookingId) {
   return data;
 }
 
+/** Read-only gate used before creating a Stream call. The lifecycle RPC above
+ * is intentionally invoked only after Stream reports both participants joined. */
+export async function validateTutorBookingSessionStart(supabaseJwt, bookingId) {
+  if (!bookingId) throw Object.assign(new Error('Booking ID is required'), { statusCode: 400 });
+  const client = createStudentClient(supabaseJwt);
+  const { data: { user }, error: userError } = await client.auth.getUser(supabaseJwt);
+  if (userError || !user) throw Object.assign(new Error('Authentication required.'), { statusCode: 401 });
+  const { data: booking, error } = await client
+    .from('tutor_bookings')
+    .select('id,tutor_id,status,payment_status,scheduled_at,session_completed_at')
+    .eq('id', bookingId)
+    .eq('tutor_id', user.id)
+    .maybeSingle();
+  if (error) throw Object.assign(new Error(error.message || 'Unable to validate booking.'), { statusCode: 400 });
+  if (!booking) throw Object.assign(new Error('Booking not found or tutor authorization required.'), { statusCode: 404 });
+  if (booking.status !== 'confirmed' || booking.payment_status !== 'paid') {
+    throw Object.assign(new Error('A confirmed, paid booking is required.'), { statusCode: 400 });
+  }
+  if (!booking.scheduled_at || Date.now() < Date.parse(booking.scheduled_at)) {
+    throw Object.assign(new Error('The scheduled session time has not arrived.'), { statusCode: 400 });
+  }
+  if (booking.session_completed_at) throw Object.assign(new Error('Session is already completed.'), { statusCode: 400 });
+  return { success: true, booking_id: booking.id };
+}
+
 /**
  * Calls request_tutor_withdrawal() RPC on behalf of the authenticated tutor.
  * Server validates; RPC checks balance, payout profile, and duplicate prevention.

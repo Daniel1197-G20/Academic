@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   clearTutorSessionCall,
   getTutorSessionCall,
+  requestTutorCallCancellation,
   setTutorSessionCall,
   subscribeTutorSessionCall,
 } from './sessionCallStore.js';
@@ -26,4 +27,19 @@ test('tutor session call handoff notifies subscribers and clears only the matchi
   assert.equal(updates, 3);
 
   unsubscribe();
+});
+
+test('outgoing call cancellation remains attached to the same pending Stream call', () => {
+  clearTutorSessionCall();
+  const call = { id: 'ringing-call' };
+  setTutorSessionCall({ call, bookingId: 'booking', phase: 'initiating' });
+  assert.equal(requestTutorCallCancellation('other-call'), false);
+  assert.equal(requestTutorCallCancellation(call.id), true);
+  assert.deepEqual(getTutorSessionCall(), {
+    call,
+    bookingId: 'booking',
+    phase: 'cancelling',
+    cancelRequested: true,
+  });
+  clearTutorSessionCall(call.id);
 });
