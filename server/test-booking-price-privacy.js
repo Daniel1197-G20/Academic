@@ -87,6 +87,10 @@ assert.doesNotMatch(financialServiceSrc, /rpc\('initialize_booking_payment',[\s\
   'Booking RPC does not pass Authorization in unsupported RPC options');
 assert.match(financialServiceSrc, /createStudentClient\(supabaseJwt\)\.rpc\('start_tutor_booking_session'/,
   'Tutor session start RPC uses a client carrying the authenticated tutor JWT');
+assert.match(financialServiceSrc, /createStudentClient\(supabaseJwt\)\.rpc\('complete_booking_and_release_earning'/,
+  'Tutor completion RPC uses a client carrying the authenticated tutor JWT');
+assert.match(financialServiceSrc, /createStudentClient\(supabaseJwt\)\.rpc\('get_tutor_earnings_summary'/,
+  'Tutor wallet summary RPC uses a client carrying the authenticated tutor JWT');
 const createBookingImplementation = financialServiceSrc.slice(
   financialServiceSrc.indexOf('export async function createTutorBooking('),
   financialServiceSrc.indexOf('/** Start checkout', financialServiceSrc.indexOf('export async function createTutorBooking('))
@@ -109,7 +113,7 @@ assert.match(tutorPaymentsFunction, /new Date\(booking\.scheduled_at \|\| bookin
 const billingCallback = await readFile(new URL('../src/pages/billing/BillingCallbackPage.jsx', import.meta.url), 'utf8');
 assert.match(billingCallback, /!isTutorPayment \|\| !result\?\.verified/,
   'Tutor payment return runs only after successful server verification');
-assert.match(billingCallback, /setTimeout\(\(\) => navigateBookingsRef\.current\?\.\(\), 1200\)/,
+assert.match(billingCallback, /if \(!isTutorPayment \|\| !result\?\.verified \|\| !navigateBookingsRef\.current\) return undefined;[\s\S]*navigateBookingsRef\.current\(\)/,
   'Verified tutor payments automatically return to My Bookings');
 assert.match(tutorPaymentsFunction, /body\.action === 'admin_financials'/,
   'Tutor payment Edge Function exposes a separate admin financial summary action');
@@ -123,6 +127,10 @@ assert.match(adminPaymentNotifications, /SELECT id FROM public\.profiles WHERE r
 assert.match(adminPaymentNotifications, /ON CONFLICT \(user_id, event_key\) DO NOTHING/,
   'Admin payment notifications are idempotent');
 const lifecycleMigrationSrc = await readFile(new URL('../supabase/migrations/20261212120000_tutor_payment_lifecycle_hardening.sql', import.meta.url), 'utf8');
+assert.match(lifecycleMigrationSrc, /UPDATE public\.tutor_session_ledger SET earning_status = 'available'[\s\S]*WHERE booking_id = p_booking_id AND earning_status = 'pending'/,
+  'Completed paid sessions release the matching pending tutor ledger earning to available');
+assert.match(lifecycleMigrationSrc, /'earning_released_kobo', COALESCE\(amount, 0\), 'earning_status', 'available'/,
+  'Completion RPC confirms the amount released to the tutor wallet');
 assert.match(financialServiceSrc, /select\('id, student_id, tutor_id, subject, slot_time, status, payment_status, payment_reference, session_price_kobo, currency'\)/,
   'Tutor payment verification loads the booking status used by its eligibility check');
 assert.match(financialServiceSrc, /\/billing\/callback\?type=tutor_session/,
@@ -135,15 +143,28 @@ assert.match(lifecycleMigrationSrc, /CREATE OR REPLACE FUNCTION public\.finalize
   'Transfer result and earnings ledger are finalized atomically');
 
 const studentBookingsSrc = await readFile(new URL('../src/pages/dashboard/StudentBookingsPage.jsx', import.meta.url), 'utf8');
+assert.match(studentBookingsSrc, /syncEngine\.subscribe\(SYNC_EVENTS\.BOOKING_UPDATED/,
+  'Student bookings refetch automatically on authenticated booking Realtime updates');
 assert.match(studentBookingsSrc, /payment_status === 'paid'[\s\S]*session_started_at[\s\S]*Join session/,
   'Student can join a paid booking after its tutor starts it');
 assert.match(studentBookingsSrc, /getOrCreateStreamConversation\(\{ bookingId: booking\.id \}\)/,
   'Student joins the booking-specific conversation');
 const tutorDashboardSrc = await readFile(new URL('../src/pages/tutor/TutorDashboardPage.jsx', import.meta.url), 'utf8');
+assert.match(tutorDashboardSrc, /syncEngine\.subscribe\(SYNC_EVENTS\.TUTOR_DATA_UPDATED/,
+  'Tutor booking dashboard refreshes automatically on booking Realtime updates');
 assert.match(tutorDashboardSrc, /scheduled_at[\s\S]*session_started_at/,
   'Tutor dashboard loads scheduled time and persisted session start');
 assert.match(tutorDashboardSrc, /new Date\(b\.scheduled_at\)\.getTime\(\) > sessionClock/,
   'Tutor cannot start a session before its scheduled time');
+const earningsSectionSrc = await readFile(new URL('../src/pages/tutor/EarningsSection.jsx', import.meta.url), 'utf8');
+assert.match(earningsSectionSrc, /syncEngine\.subscribe\(SYNC_EVENTS\.EARNINGS_UPDATED/,
+  'Tutor wallet refetches automatically when its financial ledger changes');
+const notificationCenterSrc = await readFile(new URL('../src/components/notifications/NotificationCenter.jsx', import.meta.url), 'utf8');
+assert.match(notificationCenterSrc, /syncEngine\.subscribe\(SYNC_EVENTS\.NOTIFICATION_UPDATED/,
+  'Notification center refreshes automatically when a status notification arrives');
+const tutoringRealtimeMigration = await readFile(new URL('../supabase/migrations/20261219000000_tutoring_realtime_publication.sql', import.meta.url), 'utf8');
+assert.match(tutoringRealtimeMigration, /'tutor_bookings',[\s\S]*'tutor_session_ledger',[\s\S]*'notifications'/,
+  'Realtime publication includes booking, ledger, and notification tables');
 const chatSrc = await readFile(new URL('../src/components/chat/StudoraChat.jsx', import.meta.url), 'utf8');
 assert.doesNotMatch(chatSrc, /Live tutoring calls require the Video Tutoring plan entitlement/,
   'Paid booking sessions do not require a separate video subscription');

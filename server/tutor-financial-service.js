@@ -943,9 +943,7 @@ export async function adminVerifyPayoutProfile(tutorId, adminJwt) {
  * @param {string} supabaseJwt - Tutor's Supabase JWT
  */
 export async function getTutorEarningsSummary(supabaseJwt) {
-  const { data, error } = await supabaseAnon.rpc('get_tutor_earnings_summary', {}, {
-    headers: { Authorization: `Bearer ${supabaseJwt}` }
-  });
+  const { data, error } = await createStudentClient(supabaseJwt).rpc('get_tutor_earnings_summary');
 
   if (error) {
     const err = new Error(error.message || 'Failed to fetch earnings summary');
@@ -970,10 +968,8 @@ export async function completeBookingSession(supabaseJwt, bookingId) {
     throw err;
   }
 
-  const { data, error } = await supabaseAnon.rpc('complete_booking_and_release_earning', {
+  const { data, error } = await createStudentClient(supabaseJwt).rpc('complete_booking_and_release_earning', {
     p_booking_id: bookingId
-  }, {
-    headers: { Authorization: `Bearer ${supabaseJwt}` }
   });
 
   if (error) {
