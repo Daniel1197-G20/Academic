@@ -98,6 +98,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
   const [callType, setCallType] = useState('video');
   const [callerName, setCallerName] = useState('Studora user');
   const [callerImage, setCallerImage] = useState(null);
+  const [sessionContext, setSessionContext] = useState(null);
   const activeCallRef = useRef(null);
 
   useEffect(() => {
@@ -145,6 +146,26 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     return () => { subscription?.(); missedSubscription?.(); };
   }, [videoClient]);
 
+  useEffect(() => {
+    const openSessionCall = (event) => {
+      const detail = event.detail;
+      if (!detail?.call) return;
+      if (activeCallRef.current?.cid === detail.call.cid) {
+        window.dispatchEvent(new CustomEvent('studora:restore-call'));
+        return;
+      }
+      if (activeCallRef.current) return;
+      activeCallRef.current = detail.call;
+      setActiveCall(detail.call);
+      setCallType('video');
+      setCallerName(detail.student?.full_name || 'Student');
+      setCallerImage(detail.student?.avatar_url || null);
+      setSessionContext({ bookingId: detail.bookingId, subject: detail.subject || '' });
+    };
+    window.addEventListener('studora:open-session-call', openSessionCall);
+    return () => window.removeEventListener('studora:open-session-call', openSessionCall);
+  }, []);
+
   const acceptCall = async (call, type, name, image) => {
     if (activeCallRef.current) return;
     try {
@@ -163,6 +184,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
       setCallType(type);
       setCallerName(name);
       setCallerImage(image || null);
+      setSessionContext({ bookingId: call.state.custom?.bookingId, subject: call.state.custom?.bookingSubject || '' });
     } catch (error) {
       await recordStreamCallOutcome(call, 'failed', videoClient?.state?.connectedUser?.id, { failureStage: 'accept' });
       logStreamCallDiagnostic('recipient-accept-result', {
@@ -204,6 +226,7 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
     const call = activeCall;
     activeCallRef.current = null;
     setActiveCall(null);
+    setSessionContext(null);
     if (!call) return;
     try {
       await call.leave();
@@ -229,6 +252,8 @@ export function StudoraCallPresence({ currentUser, userProfile, showToast }) {
           callType={callType}
           recipientName={callerName}
           recipientImage={callerImage}
+          sessionContext={sessionContext}
+          onSessionEnded={(detail) => window.dispatchEvent(new CustomEvent('studora:session-call-ended', { detail }))}
           onClose={closeCall}
         />
       )}

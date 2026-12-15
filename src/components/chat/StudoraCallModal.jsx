@@ -1,4 +1,5 @@
 import React, { forwardRef, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   StreamCall,
   StreamTheme,
@@ -100,7 +101,7 @@ function ScreenShareStage({ presenter, participants }) {
   );
 }
 
-function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, onLeave, onSessionEnded, isMinimized, onMinimize, onRestore }) {
+function ActiveCallContent({ call, callType = 'video', recipientName = 'Participant', recipientImage, sessionContext, onLeave, onSessionEnded, isMinimized, onMinimize, onRestore }) {
   const {
     useCallCallingState,
     useMicrophoneState,
@@ -142,6 +143,8 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
   const isLeft = callingState === CallingState.LEFT;
   const isConnected = isJoined && participantCount > 1;
   const hasRemoteAccepted = Object.keys(callSession?.accepted_by || {}).some((userId) => userId !== call.currentUserId);
+  const remoteRejected = Object.keys(callSession?.rejected_by || {}).some((userId) => userId !== call.currentUserId);
+  const remoteMissed = Object.keys(callSession?.missed_by || {}).some((userId) => userId !== call.currentUserId);
   const outgoingRinging = isJoined && call.isCreatedByMe && participantCount < 2 && !hasRemoteAccepted;
   const isOutgoingRinging = call.isCreatedByMe
     && (isRinging || outgoingRinging || callingState === CallingState.IDLE)
@@ -313,11 +316,15 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
     if (!isLeft) return undefined;
     void persistCompletedOutcome();
     onSessionEnded?.({ bookingId: call.state.custom?.bookingId, connected: hasConnectedRef.current });
-    const timer = window.setTimeout(() => onLeave?.(), 350);
+    const timer = window.setTimeout(() => onLeave?.(), hasConnectedRef.current ? 900 : 2200);
     return () => window.clearTimeout(timer);
   }, [isLeft, onLeave, onSessionEnded, call]);
 
-  const stateLabel = isReconnectFailed
+  const stateLabel = remoteRejected && isLeft
+    ? 'Student Rejected'
+    : remoteMissed && isLeft
+      ? 'Student Did Not Answer'
+      : isReconnectFailed
     ? 'Connection lost'
     : isReconnecting
       ? 'Reconnecting'
@@ -349,7 +356,7 @@ function ActiveCallContent({ call, callType = 'video', recipientName = 'Particip
           <span className={`studora-call-state-dot ${isConnected ? 'is-connected' : isReconnectFailed ? 'is-error' : ''}`} />
           <div>
             <strong>{callType === 'audio' ? 'Voice call' : 'Video call'}</strong>
-            <span>{recipientName}</span>
+            <span>{recipientName}{sessionContext?.subject ? ` · ${sessionContext.subject}` : call.state.custom?.bookingSubject ? ` · ${call.state.custom.bookingSubject}` : ''}</span>
           </div>
         </div>
         <div className="studora-call-header-meta">
@@ -485,11 +492,18 @@ export function StudoraCallModal({
   callType = 'video',
   recipientName = 'Participant',
   recipientImage = null,
+  sessionContext = null,
   onClose,
   onSessionEnded,
 }) {
   const [isMinimized, setIsMinimized] = useState(false);
   useEffect(() => { setIsMinimized(false); }, [call]);
+
+  useEffect(() => {
+    const restore = () => setIsMinimized(false);
+    window.addEventListener('studora:restore-call', restore);
+    return () => window.removeEventListener('studora:restore-call', restore);
+  }, []);
 
   useEffect(() => {
     if (!isOpen || !call) return undefined;
@@ -499,7 +513,7 @@ export function StudoraCallModal({
 
   if (!isOpen || !call) return null;
 
-  return (
+  return createPortal((
     <div className={`studora-call-modal-backdrop ${isMinimized ? 'is-minimized' : ''}`}>
       <StreamCall call={call}>
         <ActiveCallContent
@@ -507,6 +521,7 @@ export function StudoraCallModal({
           callType={callType}
           recipientName={recipientName}
           recipientImage={recipientImage}
+          sessionContext={sessionContext}
           onSessionEnded={onSessionEnded}
           isMinimized={isMinimized}
           onMinimize={() => setIsMinimized(true)}
@@ -515,5 +530,5 @@ export function StudoraCallModal({
         />
       </StreamCall>
     </div>
-  );
+  ), document.body);
 }

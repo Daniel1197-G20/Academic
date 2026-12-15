@@ -58,9 +58,7 @@ import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { EarningsSection } from './EarningsSection';
 import { PayoutSetupSection } from './PayoutSetupSection';
 import { validateAvailabilityRange } from '../../lib/tutor/availability';
-import { StreamVideo } from '@stream-io/video-react-sdk';
 import { getStreamVideoClient } from '../../lib/stream/client';
-import { StudoraCallModal } from '../../components/chat/StudoraCallModal';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -122,8 +120,6 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const [bookingFilter, setBookingFilter] = useState('all'); // 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled'
   const [respondingBookingId, setRespondingBookingId] = useState(null);
   const [outgoingSessionCall, setOutgoingSessionCall] = useState(null);
-  const [videoClient, setVideoClient] = useState(null);
-  const [outgoingSessionStudent, setOutgoingSessionStudent] = useState(null);
   const [endedSessionCallBookingId, setEndedSessionCallBookingId] = useState(null);
 
   const [loading, setLoading] = useState(true);
@@ -132,7 +128,14 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
   const tutorId = userProfile?.id;
   const handleSessionCallEnded = useCallback(({ bookingId, connected }) => {
     if (bookingId && connected) setEndedSessionCallBookingId(bookingId);
+    setOutgoingSessionCall(null);
   }, []);
+
+  useEffect(() => {
+    const onCallEnded = (event) => handleSessionCallEnded(event.detail || {});
+    window.addEventListener('studora:session-call-ended', onCallEnded);
+    return () => window.removeEventListener('studora:session-call-ended', onCallEnded);
+  }, [handleSessionCallEnded]);
 
   const fetchAvailability = useCallback(async () => {
     if (!tutorId) return;
@@ -487,9 +490,10 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
           custom: { bookingId, bookingSubject: booking.subject, callType: 'video', startedBy: tutorId },
         },
       });
-      setVideoClient(client);
       setOutgoingSessionCall(call);
-      setOutgoingSessionStudent(student);
+      window.dispatchEvent(new CustomEvent('studora:open-session-call', {
+        detail: { call, bookingId, student, subject: booking.subject }
+      }));
       showToast?.({ type: 'success', title: 'Calling student', message: 'The student is being notified in Studora.' });
       await fetchTutorData({ background: true });
     } catch (err) {
@@ -1052,19 +1056,6 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
         </div>
       </div>
       </div>
-    {outgoingSessionCall && videoClient && (
-      <StreamVideo client={videoClient}>
-        <StudoraCallModal
-          isOpen
-          call={outgoingSessionCall}
-          callType="video"
-          recipientName={outgoingSessionStudent?.full_name || 'Student'}
-          recipientImage={outgoingSessionStudent?.avatar_url || null}
-          onSessionEnded={handleSessionCallEnded}
-          onClose={() => setOutgoingSessionCall(null)}
-        />
-      </StreamVideo>
-    )}
     </>
   );
 }
