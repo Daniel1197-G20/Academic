@@ -41,6 +41,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
   const [subject, setSubject] = useState('');
   const [slotDate, setSlotDate] = useState('');
   const [slotTime, setSlotTime] = useState('');
+  const [durationHours, setDurationHours] = useState(1);
   const [mode, setMode] = useState('virtual');
   const [notes, setNotes] = useState('');
   const [availability, setAvailability] = useState([]);
@@ -60,6 +61,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
     setSubject(tutor?.subjectNames?.[0] || '');
     setSlotDate('');
     setSlotTime('');
+    setDurationHours(1);
     setMode('virtual');
     setNotes('');
     setError('');
@@ -99,10 +101,21 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
     if (!availability.length) return false;
     if (!slotDate || !slotTime || availabilityLoading) return true;
     const selected = slotTime.slice(0, 5);
-    return rangesForDate.some(range => selected >= timeValue(range.start_time) && selected < timeValue(range.end_time));
-  }, [availability.length, availabilityLoading, rangesForDate, slotDate, slotTime]);
+    const selectedEnd = Number(selected.slice(0, 2)) * 60 + Number(selected.slice(3, 5)) + durationHours * 60;
+    return rangesForDate.some((range) => {
+      const start = timeValue(range.start_time);
+      const end = timeValue(range.end_time);
+      const availableStart = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
+      const availableEnd = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
+      return selected >= start && selectedEnd <= availableEnd && availableStart < availableEnd;
+    });
+  }, [availability.length, availabilityLoading, durationHours, rangesForDate, slotDate, slotTime]);
 
-  const payableAmountKobo = Number(tutor?.sessionPriceKobo);
+  const availableSessionLengths = [1, 2, 3].filter((hours) => {
+    const amount = Number(tutor?.sessionPricesKobo?.[hours] ?? (hours === 1 ? tutor?.sessionPriceKobo : null));
+    return Number.isSafeInteger(amount) && amount > 0;
+  });
+  const payableAmountKobo = Number(tutor?.sessionPricesKobo?.[durationHours] ?? (durationHours === 1 ? tutor?.sessionPriceKobo : null));
   const hasPrice = Number.isSafeInteger(payableAmountKobo) && payableAmountKobo > 0;
   const priceLabel = hasPrice
     ? (payableAmountKobo / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })
@@ -122,6 +135,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
     event.preventDefault();
     setError('');
     if (!hasPrice) return setError('This tutor has not listed a session price yet.');
+    if (!availableSessionLengths.includes(durationHours)) return setError('This tutor has not set a price for that session length.');
     if (availabilityError) return setError('Tutor availability could not be loaded. Please try again later.');
     if (!availability.length) return setError('This tutor has not published weekly availability yet.');
     if (!subject.trim()) return setError('Choose the subject you would like help with.');
@@ -146,6 +160,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
           tutorId,
           subject: subject.trim(),
           slotTime: localStart.toISOString(),
+          durationHours,
           mode,
           notes: notes.trim() || null
         })
@@ -238,7 +253,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
               <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 dark:border-white/10 sm:grid-cols-2">
                 <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Date</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">{dateLabel(slotDate)}</dd></div>
                 <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Preferred start time</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">{timeLabel(slotTime)}</dd></div>
-                <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Session length</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">To be confirmed with tutor</dd></div>
+                <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Session length</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">{createdBooking.durationHours} hour{createdBooking.durationHours > 1 ? 's' : ''}</dd></div>
                 <div><dt className="text-[11px] font-medium text-muted dark:text-white/55">Session price</dt><dd className="mt-1 text-sm font-semibold text-ink dark:text-white">{(createdBooking.amountKobo / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })}</dd></div>
               </dl>
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F6F7F3] px-3 py-2.5 text-xs font-semibold text-[#176B4D] dark:bg-white/[0.05] dark:text-[#B8E5C8]">
@@ -285,6 +300,16 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
                 </div>
               </fieldset>
 
+              <div>
+                <label htmlFor="booking-duration" className="mb-2 block text-sm font-semibold text-ink dark:text-white">Session length</label>
+                <select id="booking-duration" value={durationHours} onChange={(event) => setDurationHours(Number(event.target.value))} className={CONTROL}>
+                  {availableSessionLengths.map((hours) => {
+                    const amount = Number(tutor.sessionPricesKobo?.[hours] ?? (hours === 1 ? tutor.sessionPriceKobo : 0));
+                    return <option key={hours} value={hours}>{hours} hour{hours > 1 ? 's' : ''} · {(amount / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })}</option>;
+                  })}
+                </select>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="booking-date" className="mb-2 block text-sm font-semibold text-ink dark:text-white">Preferred date</label>
@@ -307,9 +332,9 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
               ) : availabilityError ? (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-200/10 dark:bg-amber-300/[0.07] dark:text-amber-100">{availabilityError}</p>
               ) : availability.length ? (
-                <div className={`flex gap-2.5 rounded-xl px-3.5 py-3 text-xs leading-relaxed ${slotDate && !rangesForDate.length ? 'bg-amber-50 text-amber-900 dark:bg-amber-300/[0.07] dark:text-amber-100' : 'bg-[#176B4D]/[0.045] text-[#355C4A] dark:bg-[#8FC9AE]/[0.07] dark:text-[#B8E5C8]'}`}>
+                <div className={`flex gap-2.5 rounded-xl px-3.5 py-3 text-xs leading-relaxed ${slotDate && (!rangesForDate.length || (slotTime && !timeIsAvailable)) ? 'bg-amber-50 text-amber-900 dark:bg-amber-300/[0.07] dark:text-amber-100' : 'bg-[#176B4D]/[0.045] text-[#355C4A] dark:bg-[#8FC9AE]/[0.07] dark:text-[#B8E5C8]'}`}>
                   <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
-                  <div><p className="font-semibold">Tutor availability</p><p className="mt-0.5">{availability.map(item => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][Number(item.day_of_week)]} ${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(' · ')}</p>{slotDate && <p className="mt-1">{rangesForDate.length ? `Hours for this day: ${rangesForDate.map(item => `${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(', ')}` : 'This date is outside the tutor’s published hours.'}</p>}</div>
+                  <div><p className="font-semibold">Tutor availability</p><p className="mt-0.5">{availability.map(item => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][Number(item.day_of_week)]} ${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(' · ')}</p>{slotDate && <p className="mt-1">{!rangesForDate.length ? 'This date is outside the tutor’s published hours.' : slotTime && !timeIsAvailable ? `Choose a start time that fits the full ${durationHours}-hour session within the tutor’s hours.` : `Hours for this day: ${rangesForDate.map(item => `${timeValue(item.start_time)}–${timeValue(item.end_time)}`).join(', ')}`}</p>}</div>
                 </div>
               ) : (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-200/10 dark:bg-amber-300/[0.07] dark:text-amber-100">This tutor has not published weekly availability yet. Booking will be available after they add hours.</p>

@@ -234,7 +234,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     }
     try {
       // 1. Fetch own tutor profile — id is the user's UUID
-      const { data: profileData, error: profErr } = await supabase
+      let { data: profileData, error: profErr } = await supabase
         .from('tutor_profiles')
         .select(`
           id,
@@ -250,11 +250,22 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
           institution,
           department,
           hourly_rate,
+          session_price_kobo,
+          session_price_2h_kobo,
+          session_price_3h_kobo,
           approved_at
         `)
         .eq('id', tutorId)
         .maybeSingle();
 
+      if (profErr && /session_price_[23]h_kobo/.test(profErr.message)) {
+        const fallback = await supabase.from('tutor_profiles')
+          .select('id, title, bio, teaching_approach, rating, review_count, is_verified, is_active, is_visible, academic_level, institution, department, hourly_rate, session_price_kobo, approved_at')
+          .eq('id', tutorId)
+          .maybeSingle();
+        profileData = fallback.data;
+        profErr = fallback.error;
+      }
       if (profErr) throw new Error(profErr.message);
       setTutorProfile(profileData || null);
 
@@ -284,7 +295,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       // 3. Fetch real bookings belonging to this tutor
       let { data: bookingRows, error: bErr } = await supabase
         .from('tutor_bookings')
-        .select('id, student_id, tutor_id, subject, slot_time, scheduled_at, status, notes, created_at, updated_at, mode, session_started_at, session_completed_at, session_price_kobo, currency, payment_reference, payment_status')
+        .select('id, student_id, tutor_id, subject, slot_time, scheduled_at, session_duration_hours, status, notes, created_at, updated_at, mode, session_started_at, session_completed_at, session_price_kobo, currency, payment_reference, payment_status')
         .eq('tutor_id', tutorId)
         .order('created_at', { ascending: false });
 
@@ -480,9 +491,10 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       setOutgoingSessionCall(call);
       setOutgoingSessionStudent(student);
       showToast?.({ type: 'success', title: 'Calling student', message: 'The student is being notified in Studora.' });
-      await fetchTutorData();
+      await fetchTutorData({ background: true });
     } catch (err) {
       showToast?.({ type: 'error', title: 'Session could not start', message: err.message });
+      void fetchTutorData({ background: true });
     } finally {
       setRespondingBookingId(null);
     }
@@ -520,8 +532,8 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
     : null;
 
   // Session price display
-  const sessionPriceFormatted = tutorProfile?.hourly_rate && tutorProfile.hourly_rate > 0
-    ? `₦${Number(tutorProfile.hourly_rate).toLocaleString()}`
+  const sessionPriceFormatted = tutorProfile?.session_price_kobo && tutorProfile.session_price_kobo > 0
+    ? `₦${(Number(tutorProfile.session_price_kobo) / 100).toLocaleString()}`
     : 'Not Set';
 
   const isProfileActive = tutorProfile?.is_active && tutorProfile?.is_verified;
@@ -777,7 +789,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
                         </span>
                         <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{b.scheduled_at ? new Date(b.scheduled_at).toLocaleDateString([], { dateStyle: 'medium' }) : b.slot_time}</span>
                         <span className="flex items-center gap-1 font-mono"><Clock className="w-3.5 h-3.5" />{b.scheduled_at ? new Date(b.scheduled_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Time unavailable'}</span>
-                        <span>Duration: Not specified</span>
+                        <span>Duration: {b.session_duration_hours || 1} hour{(b.session_duration_hours || 1) > 1 ? 's' : ''}</span>
                         <span>Call: {b.session_started_at ? 'Initiated' : b.status === 'confirmed' ? 'Scheduled' : 'Not started'}</span>
                         {student?.institution && (
                           <span>{student.institution}</span>
@@ -834,11 +846,11 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
                         >
                           Chat
                         </Button>
-                        {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && !b.session_started_at && (
+                        {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && (
                           <Button variant="academic" size="sm" icon={isActioning ? Loader2 : Video}
                             onClick={() => handleStartBooking(b.id)} className="flex-1 md:flex-none justify-center"
-                            disabled={isActioning || !b.scheduled_at || new Date(b.scheduled_at).getTime() > sessionClock}>
-                            {isActioning ? 'Connecting…' : !b.scheduled_at || new Date(b.scheduled_at).getTime() > sessionClock ? 'Session not started yet' : 'Start Session'}
+                            disabled={isActioning || outgoingSessionCall?.state?.custom?.bookingId === b.id || !b.scheduled_at || new Date(b.scheduled_at).getTime() > sessionClock}>
+                            {isActioning ? 'Connecting…' : !b.scheduled_at || new Date(b.scheduled_at).getTime() > sessionClock ? 'Session not started yet' : b.session_started_at ? 'Reopen Call' : 'Start Session'}
                           </Button>
                         )}
                         {b.payment_status === 'paid' && !b.lifecycleFieldsUnavailable && b.session_started_at && endedSessionCallBookingId === b.id && (

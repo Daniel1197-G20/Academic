@@ -181,7 +181,7 @@ export function buildTutorSessionBookingClientResponse(booking, paystackData) {
  * @returns {object} { bookingId, paymentReference, authorizationUrl, amountKobo, ... }
  */
 export async function initializeBookingPayment(supabaseJwt, {
-  tutorId, subject, slotTime, mode = 'virtual', notes, studentEmail
+  tutorId, subject, slotTime, durationHours = 1, mode = 'virtual', notes, studentEmail
 }) {
   // Call the Supabase RPC with the student's own JWT — RPC verifies auth.uid() is the student
   const { data: booking, error } = await createStudentClient(supabaseJwt)
@@ -189,6 +189,7 @@ export async function initializeBookingPayment(supabaseJwt, {
       p_tutor_id:  tutorId,
       p_subject:   subject,
       p_slot_time: slotTime,
+      p_duration_hours: Number(durationHours),
       p_mode:      mode,
       p_notes:     notes || null
     });
@@ -217,11 +218,15 @@ export async function initializeBookingPayment(supabaseJwt, {
 /** Create a tutor booking without opening checkout. The existing database RPC
  * remains the source of pricing, commission, booking ID, and authorization. */
 export async function createTutorBooking(supabaseJwt, params) {
-  const { tutorId, subject, slotTime, mode = 'virtual', notes } = params;
+  const { tutorId, subject, slotTime, durationHours = 1, mode = 'virtual', notes } = params;
+  if (![1, 2, 3].includes(Number(durationHours))) {
+    throw Object.assign(new Error('Choose a 1, 2, or 3 hour session.'), { statusCode: 400 });
+  }
   const { data: booking, error } = await createStudentClient(supabaseJwt).rpc('initialize_booking_payment', {
     p_tutor_id: tutorId,
     p_subject: subject,
     p_slot_time: slotTime,
+    p_duration_hours: Number(durationHours),
     p_mode: mode,
     p_notes: notes || null
   });
@@ -243,6 +248,7 @@ export async function createTutorBooking(supabaseJwt, params) {
       tutorId: booking.tutor_id,
       subject: booking.subject,
       slotTime: booking.slot_time,
+      durationHours: Number(booking.duration_hours || durationHours),
       status: booking.status,
       mode: booking.mode,
       notes: booking.notes,

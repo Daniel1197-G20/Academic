@@ -39,7 +39,7 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error('Sign in to view your bookings.');
         let { data, error: queryError } = await supabase.from('tutor_bookings')
-          .select('id, subject, slot_time, scheduled_at, session_started_at, status, payment_status, mode, tutor_id, session_price_kobo, currency, created_at')
+          .select('id, subject, slot_time, scheduled_at, session_started_at, session_duration_hours, status, payment_status, mode, tutor_id, session_price_kobo, currency, created_at')
           .eq('student_id', user.id).order('created_at', { ascending: false }).limit(50);
         if (queryError) {
           const fallback = await supabase.from('tutor_bookings')
@@ -159,7 +159,8 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
                     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted dark:text-white/60">
                       <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{Number.isFinite(time.getTime()) ? time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : booking.slot_time}</span>
                       {isFuture && <span className="inline-flex items-center gap-1.5 font-semibold text-academic dark:text-[#9FD0B5]"><Clock className="h-3.5 w-3.5" />{countdown(sessionAt, now)}</span>}
-                      {price && <span>{price} / session</span>}
+                      <span>{booking.session_duration_hours || 1}h session</span>
+                      {price && <span>{price} total</span>}
                       {booking.status === 'confirmed' && <span className={booking.payment_status === 'paid' ? 'font-semibold text-academic' : 'font-semibold text-amber-700 dark:text-amber-300'}>{paymentLabel}</span>}
                     </div>
                   </div>

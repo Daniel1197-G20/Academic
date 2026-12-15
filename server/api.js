@@ -2179,7 +2179,7 @@ export async function handleApiRequest(req, res) {
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
 
       const body = await parseJsonBody(req);
-      const { tutorId, subject, slotTime, mode, notes } = body;
+      const { tutorId, subject, slotTime, mode, notes, durationHours = 1 } = body;
 
       if (!tutorId || !subject || !slotTime) {
         return sendJson(res, 400, { error: 'tutorId, subject, and slotTime are required.' });
@@ -2198,6 +2198,7 @@ export async function handleApiRequest(req, res) {
           tutorId,
           subject,
           slotTime,
+          durationHours,
           mode:         mode || 'virtual',
           notes:        notes || null,
         });

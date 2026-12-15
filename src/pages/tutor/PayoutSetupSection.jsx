@@ -11,12 +11,11 @@ import { supabase } from '../../lib/supabase/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 
 export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onProfileUpdated }) {
-  // Session Pricing state — no fake default price
-  const initialPrice = tutorProfile?.session_price_kobo 
-    ? (tutorProfile.session_price_kobo / 100).toString() 
-    : (tutorProfile?.hourly_rate && tutorProfile.hourly_rate > 0 ? tutorProfile.hourly_rate.toString() : '');
-
-  const [priceNaira, setPriceNaira] = useState(initialPrice);
+  const [pricesNaira, setPricesNaira] = useState({
+    1: tutorProfile?.session_price_kobo ? String(tutorProfile.session_price_kobo / 100) : '',
+    2: tutorProfile?.session_price_2h_kobo ? String(tutorProfile.session_price_2h_kobo / 100) : '',
+    3: tutorProfile?.session_price_3h_kobo ? String(tutorProfile.session_price_3h_kobo / 100) : '',
+  });
   const [savingPrice, setSavingPrice] = useState(false);
   const [priceError, setPriceError] = useState(null);
 
@@ -30,6 +29,14 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
   const [loadingBanks, setLoadingBanks] = useState(true);
   const [savingPayout, setSavingPayout] = useState(false);
   const [payoutError, setPayoutError] = useState(null);
+
+  useEffect(() => {
+    setPricesNaira({
+      1: tutorProfile?.session_price_kobo ? String(tutorProfile.session_price_kobo / 100) : '',
+      2: tutorProfile?.session_price_2h_kobo ? String(tutorProfile.session_price_2h_kobo / 100) : '',
+      3: tutorProfile?.session_price_3h_kobo ? String(tutorProfile.session_price_3h_kobo / 100) : '',
+    });
+  }, [tutorProfile?.session_price_kobo, tutorProfile?.session_price_2h_kobo, tutorProfile?.session_price_3h_kobo]);
 
   // Fetch banks & existing payout profile
   const fetchPayoutData = useCallback(async () => {
@@ -70,47 +77,31 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
   // Handle Session Price Update
   const handleSavePrice = async (e) => {
     e.preventDefault();
-    const num = parseFloat(priceNaira);
-    if (isNaN(num) || num < 1000 || num > 100000) {
-      setPriceError('Session price must be between ₦1,000 and ₦100,000.');
+    const amounts = [1, 2, 3].map((hours) => Number(pricesNaira[hours]));
+    if (amounts.some((amount) => !Number.isFinite(amount) || amount < 1000 || amount > 100000)) {
+      setPriceError('Set each session price between ₦1,000 and ₦100,000.');
       return;
     }
 
-    const priceKobo = Math.round(num * 100);
+    const pricesKobo = amounts.map((amount) => Math.round(amount * 100));
     setSavingPrice(true);
     setPriceError(null);
 
     try {
-      // First attempt RPC if available, fallback to direct update on hourly_rate
-      let updated = false;
-      try {
-        const { error: rpcErr } = await supabase.rpc('set_tutor_session_price', {
-          p_price_kobo: priceKobo,
-        });
-        if (!rpcErr) updated = true;
-      } catch (e) {
-        // Fallback to updating hourly_rate directly
-      }
-
-      if (!updated) {
-        const { error: updateErr } = await supabase
-          .from('tutor_profiles')
-          .update({
-            hourly_rate: Math.round(num),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', userProfile.id);
-
-        if (updateErr) throw new Error(updateErr.message);
-      }
+      const { error: rpcErr } = await supabase.rpc('set_tutor_session_prices', {
+        p_price_1h_kobo: pricesKobo[0],
+        p_price_2h_kobo: pricesKobo[1],
+        p_price_3h_kobo: pricesKobo[2],
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
 
       showToast?.({
         type: 'success',
         title: 'Price Updated',
-        message: `Your session price has been updated to ₦${num.toLocaleString()}.`,
+        message: 'Your 1, 2, and 3 hour session prices have been updated.',
       });
 
-      syncEngine.broadcastUpdate(SYNC_EVENTS.TUTOR_DATA_UPDATED, { action: 'update_price', priceNaira: num });
+      syncEngine.broadcastUpdate(SYNC_EVENTS.TUTOR_DATA_UPDATED, { action: 'update_prices' });
       onProfileUpdated?.();
     } catch (err) {
       setPriceError(err.message);
@@ -168,7 +159,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
           </div>
           <div>
             <h3 className="text-sm font-bold text-ink">Session Pricing</h3>
-            <p className="text-xs text-muted">Set your 1-hour tutoring session fee</p>
+            <p className="text-xs text-muted">Set a total price for each session length</p>
           </div>
         </div>
 
@@ -180,33 +171,24 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
             </div>
           )}
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-semibold text-ink">Price per Session (₦)</label>
-              <span className="text-[11px] font-mono text-academic font-semibold">
-                {tutorProfile?.session_price_kobo 
-                  ? `Current: ₦${(tutorProfile.session_price_kobo / 100).toLocaleString()}` 
-                  : (tutorProfile?.hourly_rate && tutorProfile.hourly_rate > 0 
-                      ? `Current: ₦${tutorProfile.hourly_rate.toLocaleString()}` 
-                      : 'Set your session price')}
-              </span>
+          {[1, 2, 3].map((hours) => (
+            <div key={hours}>
+              <label htmlFor={`session-price-${hours}h`} className="mb-1 block text-xs font-semibold text-ink">{hours} hour{hours > 1 ? 's' : ''} total price (₦)</label>
+              <input
+                id={`session-price-${hours}h`}
+                type="number"
+                step="500"
+                min="1000"
+                max="100000"
+                value={pricesNaira[hours]}
+                onChange={(e) => setPricesNaira((current) => ({ ...current, [hours]: e.target.value }))}
+                placeholder={hours === 1 ? 'e.g. 5000' : 'Set your total price'}
+                className="w-full text-sm p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none font-mono font-bold"
+                required
+              />
+              <p className="text-[10px] text-muted mt-1 font-mono">Tutor receives 80% (₦{((Number(pricesNaira[hours]) || 0) * 0.8).toLocaleString()}); ₦1,000–₦100,000.</p>
             </div>
-            <input
-              type="number"
-              step="500"
-              min="1000"
-              max="100000"
-              value={priceNaira}
-              onChange={(e) => setPriceNaira(e.target.value)}
-              placeholder="e.g. 5000"
-              className="w-full text-sm p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none font-mono font-bold"
-              required
-            />
-            <p className="text-[10px] text-muted mt-1 font-mono">
-              Min: ₦1,000 | Max: ₦100,000. Tutors receive 80% (₦
-              {((parseFloat(priceNaira) || 0) * 0.8).toLocaleString()}), Studora platform fee 20%.
-            </p>
-          </div>
+          ))}
 
           <Button
             variant="academic"
@@ -216,7 +198,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
             icon={savingPrice ? Loader2 : DollarSign}
             className="w-full shadow-tactile-btn"
           >
-            {savingPrice ? 'Saving Price…' : ((tutorProfile?.session_price_kobo || (tutorProfile?.hourly_rate && tutorProfile.hourly_rate > 0)) ? 'Update Session Price' : 'Set your session price')}
+            {savingPrice ? 'Saving Prices…' : 'Save Session Prices'}
           </Button>
         </form>
       </div>

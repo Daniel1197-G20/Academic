@@ -39,7 +39,7 @@ export function useTutorMarketplace() {
     try {
       // 1. Fetch verified, active, visible tutor profiles joined with public profile info
       //    RLS on tutor_profiles ensures only is_verified=true AND is_active=true AND is_visible=true rows are returned.
-      const { data: profileRows, error: profErr } = await supabase
+      let { data: profileRows, error: profErr } = await supabase
         .from('tutor_profiles')
         .select(`
           id,
@@ -48,6 +48,8 @@ export function useTutorMarketplace() {
           teaching_approach,
           hourly_rate,
           session_price_kobo,
+          session_price_2h_kobo,
+          session_price_3h_kobo,
           rating,
           review_count,
           is_verified,
@@ -68,6 +70,16 @@ export function useTutorMarketplace() {
         `)
         .order('approved_at', { ascending: false });
 
+      if (profErr && /session_price_[23]h_kobo/.test(profErr.message)) {
+        const fallback = await supabase.from('tutor_profiles').select(`
+          id, title, bio, teaching_approach, hourly_rate, session_price_kobo,
+          rating, review_count, is_verified, is_active, is_visible, academic_level,
+          institution, department, approved_at,
+          profiles!inner (id, full_name, avatar_url, institution, department, academic_level)
+        `).order('approved_at', { ascending: false });
+        profileRows = fallback.data;
+        profErr = fallback.error;
+      }
       if (profErr) throw new Error(profErr.message);
 
       if (!profileRows || profileRows.length === 0) {
@@ -132,6 +144,11 @@ export function useTutorMarketplace() {
           sessionPriceKobo: row.session_price_kobo != null && Number.isSafeInteger(Number(row.session_price_kobo))
             ? Number(row.session_price_kobo)
             : null,
+          sessionPricesKobo: {
+            1: row.session_price_kobo != null ? Number(row.session_price_kobo) : null,
+            2: row.session_price_2h_kobo != null ? Number(row.session_price_2h_kobo) : null,
+            3: row.session_price_3h_kobo != null ? Number(row.session_price_3h_kobo) : null,
+          },
           isVerified: row.is_verified,
           approvedAt: row.approved_at,
         };

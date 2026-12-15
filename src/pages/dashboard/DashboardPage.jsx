@@ -277,7 +277,8 @@ export function DashboardPage({
             payment_status,
             mode,
             tutor_id,
-            scheduled_at
+            scheduled_at,
+            session_duration_hours
           `)
           .eq('student_id', user.id)
           .order('created_at', { ascending: false })
@@ -327,7 +328,7 @@ export function DashboardPage({
 
             return {
               id: b.id,
-              title: b.subject ? `${b.subject} Session` : 'Tutoring Session',
+              title: `${b.subject || 'Tutoring'} · ${b.session_duration_hours || 1}h`,
               time: formattedTime || 'Scheduled',
               rawDate: b.slot_time,
               status: b.status,
