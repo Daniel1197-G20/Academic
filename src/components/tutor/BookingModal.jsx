@@ -13,27 +13,31 @@ import {
 } from 'lucide-react';
 import { Avatar, Button, Modal } from '../ui';
 import { supabase } from '../../lib/supabase/client';
+import {
+  availabilityDayForDate,
+  isSessionWithinAvailability,
+  tutorLocalDateTimeToIso,
+  TUTOR_AVAILABILITY_TIME_ZONE
+} from '../../lib/tutor/availability';
 
 const CONTROL = 'min-h-12 w-full rounded-xl border border-border bg-white px-3.5 py-3 text-base text-ink outline-none transition focus:border-[#176B4D] focus:ring-2 focus:ring-[#176B4D]/15 dark:border-white/10 dark:bg-[#0B1C15] dark:text-white';
 
 const timeValue = (value = '') => String(value).slice(0, 5);
 const todayLocal = () => {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: TUTOR_AVAILABILITY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 };
 const dateLabel = (value) => value
-  ? new Date(`${value}T12:00:00`).toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  ? new Date(`${value}T12:00:00Z`).toLocaleDateString('en-NG', { timeZone: TUTOR_AVAILABILITY_TIME_ZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   : 'Choose a date';
 const timeLabel = (value) => value
-  ? new Date(`2000-01-01T${value}`).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })
+  ? new Date(tutorLocalDateTimeToIso('2000-01-01', value) || `2000-01-01T${value}:00Z`).toLocaleTimeString('en-NG', { timeZone: TUTOR_AVAILABILITY_TIME_ZONE, hour: 'numeric', minute: '2-digit' })
   : 'Choose a start time';
 
 function getInitials(name = '') {
   return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'T';
-}
-
-function getTutorDay(date) {
-  return date ? new Date(`${date}T12:00:00`).getDay() : null;
 }
 
 export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onNavigate, showToast }) {
@@ -93,23 +97,14 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
   }, [isOpen, tutorId]);
 
   const rangesForDate = useMemo(() => {
-    const day = getTutorDay(slotDate);
+    const day = availabilityDayForDate(slotDate);
     return availability.filter(item => Number(item.day_of_week) === day);
   }, [availability, slotDate]);
 
   const timeIsAvailable = useMemo(() => {
-    if (!availability.length) return false;
     if (!slotDate || !slotTime || availabilityLoading) return true;
-    const selected = slotTime.slice(0, 5);
-    const selectedEnd = Number(selected.slice(0, 2)) * 60 + Number(selected.slice(3, 5)) + durationHours * 60;
-    return rangesForDate.some((range) => {
-      const start = timeValue(range.start_time);
-      const end = timeValue(range.end_time);
-      const availableStart = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
-      const availableEnd = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
-      return selected >= start && selectedEnd <= availableEnd && availableStart < availableEnd;
-    });
-  }, [availability.length, availabilityLoading, durationHours, rangesForDate, slotDate, slotTime]);
+    return isSessionWithinAvailability(availability, slotDate, slotTime, durationHours);
+  }, [availability, availabilityLoading, durationHours, slotDate, slotTime]);
 
   const availableSessionLengths = [1, 2, 3].filter((hours) => {
     const amount = Number(tutor?.sessionPricesKobo?.[hours] ?? (hours === 1 ? tutor?.sessionPriceKobo : null));
@@ -140,8 +135,8 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
     if (!availability.length) return setError('This tutor has not published weekly availability yet.');
     if (!subject.trim()) return setError('Choose the subject you would like help with.');
     if (!slotDate || !slotTime) return setError('Choose a preferred date and start time.');
-    const localStart = new Date(`${slotDate}T${slotTime}:00`);
-    if (!Number.isFinite(localStart.getTime()) || localStart <= new Date()) return setError('Choose a future date and time.');
+    const slotTimeIso = tutorLocalDateTimeToIso(slotDate, slotTime);
+    if (!slotTimeIso || new Date(slotTimeIso) <= new Date()) return setError('Choose a future date and time.');
     if (availability.length && !rangesForDate.length) return setError('This date is outside the tutor’s published weekly availability.');
     if (availability.length && !timeIsAvailable) return setError('Choose a start time within the tutor’s published hours.');
 
@@ -159,7 +154,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
         body: JSON.stringify({
           tutorId,
           subject: subject.trim(),
-          slotTime: localStart.toISOString(),
+          slotTime: slotTimeIso,
           durationHours,
           mode,
           notes: notes.trim() || null
