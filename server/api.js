@@ -1903,7 +1903,7 @@ export async function handleApiRequest(req, res) {
       }
     }
 
-    // POST /api/ai/chat — multi-turn chat endpoint with Grok API + DB persistence (supports stream: true)
+    // Legacy NEXA API retained for compatibility; production provider requests now use Supabase `nexa-ai`.
     if (pathname === '/api/ai/chat' && method === 'POST') {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });

@@ -37,24 +37,20 @@ import {
   Plus,
   Trash2,
   MessageSquare,
-  Clock,
   Loader2,
   AlertCircle,
   Check,
   Copy,
-  BookOpen,
-  Zap,
   ChevronRight,
   RefreshCw,
-  Award,
   BarChart2,
   FileText,
+  X,
+  CalendarDays,
 } from 'lucide-react';
 import { Button, Badge } from '../../components/ui';
 import { api } from '../../services/api/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
-import { FeatureGate } from '../../components/billing/FeatureGate';
-import { SubscriptionQuotaPanel } from '../../components/billing/SubscriptionQuotaPanel';
 import { useBilling } from '../../context/BillingContext';
 import { AcademicAnalysisSection } from '../../components/study/AcademicAnalysisSection';
 import { DocumentLearningSection } from '../../components/study/DocumentLearningSection';
@@ -161,7 +157,7 @@ function AssistantMarkdown({ content, streaming = false }) {
 }
 
 export function AiTutorPage({ onNavigate, showToast }) {
-  const { canAccess, getRemaining, refetchBilling } = useBilling();
+  const { canAccess, getLimit, getUsage, getRemaining, entitlements, plans, refetchBilling, loading: billingLoading } = useBilling();
   const [activeTab, setActiveTab] = useState('tutor'); // 'tutor' | 'analysis' | 'documents'
   const [nexaMode, setNexaMode] = useState('standard');
   const [conversations, setConversations] = useState([]);
@@ -175,6 +171,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
   const [error, setError] = useState(null);
   const [failedPrompt, setFailedPrompt] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
 
   const messagesContainerRef = useRef(null);
   const isAutoScrollEnabledRef = useRef(true);
@@ -429,9 +427,11 @@ export function AiTutorPage({ onNavigate, showToast }) {
     setActiveConvId(null);
     setMessages([]);
     setError(null);
+    setHistoryOpen(false);
   };
 
   const handleSelectConversation = (conversationId) => {
+    setHistoryOpen(false);
     if (conversationId === activeConvId) return;
     streamAbortRef.current?.abort();
     setActiveConvId(conversationId);
@@ -462,10 +462,20 @@ export function AiTutorPage({ onNavigate, showToast }) {
     setActiveTab('tutor');
   };
 
+  const planCode = entitlements?.plan?.effectiveCode || entitlements?.plan?.code || 'basic';
+  const planName = plans.find((plan) => plan.code === planCode)?.name || `${planCode[0]?.toUpperCase()}${planCode.slice(1)}`;
+  const aiLimit = getLimit('AI_TUTOR');
+  const aiUsage = getUsage('AI_TUTOR');
+  const aiRemaining = getRemaining('AI_TUTOR');
+  const aiUnlimited = canAccess('AI_TUTOR') && aiLimit == null;
+  const nextResetDate = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1)
+    .toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const quotaPercent = aiUnlimited || !aiLimit ? 0 : Math.min(100, Math.round((aiUsage / aiLimit) * 100));
+
   return (
-    <div className="max-w-6xl space-y-6 pb-20 md:pb-8">
+    <div className="nexa-workspace max-w-[1440px] space-y-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8">
       {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 border-b border-border dark:border-[#AAD2B9]/12 pb-5">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border dark:border-[#AAD2B9]/12 pb-5">
         <div className="flex items-start gap-4">
           <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic/20 border border-academic-200 dark:border-academic/30 flex items-center justify-center text-academic dark:text-emerald-200 shrink-0 shadow-tactile-surface">
             <Sparkles className="w-6 h-6" />
@@ -475,17 +485,17 @@ export function AiTutorPage({ onNavigate, showToast }) {
               <Badge variant="academic">NEXA by Studora</Badge>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-ink dark:text-[#F1F7F3] tracking-tight">
-              Ask NEXA
+              Your academic thinking partner
             </h1>
             <p className="text-xs sm:text-sm text-muted dark:text-[#A8B8AE] mt-0.5">
-              Your Personal Academic Intelligence. Learn smarter. Understand deeper. Achieve further.
+              Explore concepts, work through problems, and make sense of your studies.
             </p>
           </div>
         </div>
 
         <div className="shrink-0 flex items-center gap-2">
           {activeTab === 'tutor' && (
-            <Button variant="academic" size="sm" onClick={handleNewChat} icon={Plus} className="shadow-tactile-btn">
+            <Button variant="academic" size="sm" onClick={handleNewChat} icon={Plus} className="shadow-tactile-btn min-h-11">
               New Chat
             </Button>
           )}
@@ -493,20 +503,32 @@ export function AiTutorPage({ onNavigate, showToast }) {
       </div>
 
       {activeTab === 'tutor' && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SubscriptionQuotaPanel featureCode="AI_TUTOR" title="Standard NEXA usage" compact />
-          <SubscriptionQuotaPanel featureCode="AI_TUTOR_ADVANCED" title="Advanced NEXA usage" compact />
-        </div>
+        <section className="grid gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center dark:border-[#AAD2B9]/10 dark:bg-[#10271E]" aria-live="polite" aria-label="NEXA monthly usage">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-ink dark:text-white">{billingLoading ? 'Loading plan…' : `${planName} plan`}</span>
+              <span className="rounded-full border border-academic/20 bg-academic/5 px-2.5 py-1 text-[11px] font-semibold text-academic dark:bg-academic/15 dark:text-emerald-200">NEXA AI · monthly</span>
+              {canAccess('AI_TUTOR_ADVANCED') && <span className="text-[11px] text-muted">Advanced mode included</span>}
+            </div>
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <strong className="text-lg tabular-nums text-ink dark:text-white">{billingLoading ? '—' : aiUnlimited ? 'Unlimited' : `${Math.max(0, aiRemaining ?? 0)} left`}</strong>
+              <span className="text-xs text-muted">{aiUnlimited ? `${aiUsage} used this month` : `${aiUsage} of ${aiLimit ?? 0} queries used`}</span>
+            </div>
+            {!billingLoading && !aiUnlimited && <div className="mt-2 h-1.5 max-w-xl overflow-hidden rounded-full bg-academic/10 dark:bg-white/10" role="progressbar" aria-label="NEXA monthly query usage" aria-valuemin={0} aria-valuemax={aiLimit || 0} aria-valuenow={Math.min(aiUsage, aiLimit || 0)}><div className="h-full rounded-full bg-academic transition-[width] motion-reduce:transition-none" style={{ width: `${quotaPercent}%` }} /></div>}
+          </div>
+          <p className="flex items-center gap-1.5 text-xs text-muted"><CalendarDays className="h-4 w-4 text-academic" aria-hidden="true" /> Resets {nextResetDate}</p>
+        </section>
       )}
 
       {/* ── Tab Switcher ── */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border dark:border-[#AAD2B9]/12 pb-2">
+      <div className="nexa-tabs -mx-1 flex items-center gap-1 overflow-x-auto border-b border-border px-1 pb-2 dark:border-[#AAD2B9]/12" role="tablist" aria-label="NEXA workspace">
         <button
           type="button"
           onClick={() => setActiveTab('tutor')}
-          className={`flex min-h-10 items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors duration-150 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'tutor'
-              ? 'bg-academic text-white shadow-tactile-btn dark:bg-[#21865F]'
-              : 'bg-canvas text-muted border border-border hover:text-ink hover:bg-white dark:bg-[#10271E] dark:text-[#A8B8AE] dark:border-[#AAD2B9]/10 dark:hover:bg-[#142D23] dark:hover:text-[#F1F7F3]'
+          role="tab" aria-selected={activeTab === 'tutor'}
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'tutor'
+              ? 'border-academic bg-academic/5 text-academic dark:bg-academic/10 dark:text-emerald-200'
+              : 'border-transparent text-muted hover:bg-academic/5 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
             }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
@@ -515,9 +537,10 @@ export function AiTutorPage({ onNavigate, showToast }) {
         <button
           type="button"
           onClick={() => setActiveTab('analysis')}
-          className={`flex min-h-10 items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors duration-150 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'analysis'
-              ? 'bg-academic text-white shadow-tactile-btn dark:bg-[#21865F]'
-              : 'bg-canvas text-muted border border-border hover:text-ink hover:bg-white dark:bg-[#10271E] dark:text-[#A8B8AE] dark:border-[#AAD2B9]/10 dark:hover:bg-[#142D23] dark:hover:text-[#F1F7F3]'
+          role="tab" aria-selected={activeTab === 'analysis'}
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'analysis'
+              ? 'border-academic bg-academic/5 text-academic dark:bg-academic/10 dark:text-emerald-200'
+              : 'border-transparent text-muted hover:bg-academic/5 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
             }`}
         >
           <BarChart2 className="w-3.5 h-3.5" />
@@ -526,9 +549,10 @@ export function AiTutorPage({ onNavigate, showToast }) {
         <button
           type="button"
           onClick={() => setActiveTab('documents')}
-          className={`flex min-h-10 items-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors duration-150 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'documents'
-              ? 'bg-academic text-white shadow-tactile-btn dark:bg-[#21865F]'
-              : 'bg-canvas text-muted border border-border hover:text-ink hover:bg-white dark:bg-[#10271E] dark:text-[#A8B8AE] dark:border-[#AAD2B9]/10 dark:hover:bg-[#142D23] dark:hover:text-[#F1F7F3]'
+          role="tab" aria-selected={activeTab === 'documents'}
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'documents'
+              ? 'border-academic bg-academic/5 text-academic dark:bg-academic/10 dark:text-emerald-200'
+              : 'border-transparent text-muted hover:bg-academic/5 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
             }`}
         >
           <FileText className="w-3.5 h-3.5" />
@@ -549,15 +573,18 @@ export function AiTutorPage({ onNavigate, showToast }) {
         />
       ) : (
         /* ── Chat Container Grid ── */
-        <div className="flex flex-col md:flex-row gap-6 min-h-[500px]">
+        <div className="flex min-h-[min(690px,72vh)] gap-4 md:h-[min(720px,calc(100vh-260px))] md:min-h-[540px]">
           {/* Left Sidebar: Conversations List */}
-          <div className="md:w-64 lg:w-72 shrink-0 bg-white dark:bg-gradient-to-br dark:from-[#10271E] dark:to-[#0B1D16] border border-border dark:border-[#AAD2B9]/10 rounded-card p-4 shadow-tactile-surface flex flex-col gap-4 min-h-0">
+          <div className={`${historyOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} md:relative md:z-auto md:flex md:w-64 lg:w-72 md:shrink-0`}>
+          {historyOpen && <button type="button" aria-label="Close conversation history" className="absolute inset-0 bg-black/40 md:hidden" onClick={() => setHistoryOpen(false)} />}
+          <aside id="nexa-history" aria-label="Conversation history" className="relative z-10 flex w-[min(21rem,88vw)] flex-col gap-3 overflow-hidden border border-border bg-white p-4 shadow-xl md:w-full md:rounded-2xl md:shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#10271E]">
             <div className="flex flex-col min-h-0 flex-1">
-              <div className="flex items-center justify-between mb-3 px-1">
+              <div className="mb-3 flex items-center justify-between px-1">
                 <span className="text-xs font-bold text-ink dark:text-[#F1F7F3] flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5 text-academic" />
                   History
                 </span>
+                <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={fetchConversations}
@@ -568,9 +595,11 @@ export function AiTutorPage({ onNavigate, showToast }) {
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${conversationsLoading ? 'animate-spin' : ''}`} />
                 </button>
+                <button type="button" onClick={() => setHistoryOpen(false)} className="grid h-10 w-10 place-items-center rounded-lg text-muted hover:bg-canvas md:hidden" aria-label="Close history"><X className="h-4 w-4" /></button>
+                </div>
               </div>
 
-              <div className="space-y-1.5 max-h-[360px] md:max-h-[480px] overflow-y-auto scrollbar-thin pr-1 flex-1">
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
                 {conversationsLoading ? (
                   <div role="status" className="py-8 text-center text-xs text-muted">Loading saved chats…</div>
                 ) : conversationsError ? (
@@ -586,18 +615,20 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   conversations.map((c) => (
                     <div
                       key={c.id}
-                      onClick={() => handleSelectConversation(c.id)}
-                      className={`group p-2.5 rounded-btn border text-xs cursor-pointer transition-all flex items-center justify-between gap-2 ${activeConvId === c.id
-                          ? 'bg-academic-50 dark:bg-academic/15 border-academic-300 dark:border-academic/40 text-academic dark:text-emerald-100 font-bold shadow-tactile-surface'
-                          : 'bg-canvas border-border text-ink hover:border-gray-300 dark:bg-[#0B1D16]/70 dark:border-[#AAD2B9]/10 dark:text-[#DCE9E0] dark:hover:bg-[#142D23] dark:hover:border-[#AAD2B9]/20'
+                      className={`group flex items-center justify-between gap-2 rounded-xl border p-2.5 text-xs transition-colors ${activeConvId === c.id
+                          ? 'border-academic/30 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-100'
+                          : 'border-transparent text-ink hover:border-border hover:bg-canvas dark:text-[#DCE9E0] dark:hover:border-[#AAD2B9]/10 dark:hover:bg-[#0B1D16]/70'
                         }`}
                     >
-                      <span className="truncate flex-1">{c.title}</span>
+                      <button type="button" onClick={() => handleSelectConversation(c.id)} aria-current={activeConvId === c.id ? 'true' : undefined} className="min-w-0 flex-1 cursor-pointer text-left focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-academic">
+                        <span className="block truncate font-semibold">{c.title || 'Untitled conversation'}</span>
+                        {c.updated_at && <span className="mt-1 block text-[10px] font-normal text-muted">{new Date(c.updated_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>}
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => handleDeleteConversation(c.id, e)}
                         className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-muted hover:text-danger dark:text-[#A8B8AE] dark:hover:text-[#F19A9A] transition-opacity p-1 focus-visible:opacity-100"
-                        title="Delete chat"
+                        title="Delete chat" aria-label={`Delete ${c.title || 'conversation'}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -607,43 +638,40 @@ export function AiTutorPage({ onNavigate, showToast }) {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-border text-[11px] text-muted font-mono space-y-1">
-              <p></p>
-              <p></p>
-            </div>
+          </aside>
           </div>
 
           {/* Right Chat Panel */}
-          <div className="flex-1 bg-white dark:bg-gradient-to-br dark:from-[#10271E] dark:via-[#0D2119] dark:to-[#0B1D16] border border-border dark:border-[#AAD2B9]/10 rounded-card flex flex-col justify-between shadow-tactile-raised overflow-hidden min-h-[480px]">
+          <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16]" aria-label="NEXA conversation">
             {/* Messages Area */}
             <div
               ref={messagesContainerRef}
               onScroll={handleScroll}
-              className="flex-1 min-w-0 p-5 overflow-y-auto space-y-5 overscroll-contain"
+              className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-8"
             >
               {messages.length === 0 && !loading ? (
-                <div className="py-12 text-center space-y-6 max-w-lg mx-auto">
-                  <div className="w-14 h-14 rounded-2xl bg-academic-50 dark:bg-academic/15 border border-academic-200 dark:border-academic/20 flex items-center justify-center text-academic mx-auto shadow-tactile-surface">
-                    <Sparkles className="w-7 h-7" />
+                <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center py-6 text-center">
+                  <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-academic/15 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-200">
+                    <Sparkles className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-ink dark:text-[#F1F7F3]">What would you like to learn today?</h3>
-                    <p className="text-xs text-muted dark:text-[#A8B8AE] mt-1 leading-relaxed">
-                      Ask any question across Computer Science, Mathematics, Physics, Chemistry, Engineering, Medicine, or Business.
+                    <h3 className="text-lg font-bold text-ink dark:text-[#F1F7F3]">A good question can change how a subject feels.</h3>
+                    <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted dark:text-[#A8B8AE]">
+                      Ask for a clear explanation, a worked example, or help planning what to study next.
                     </p>
                   </div>
 
                   {/* Starter Prompts */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">
+                  <div className="mt-6 grid grid-cols-1 gap-2 text-left sm:grid-cols-2">
                     {STARTER_PROMPTS.map((sp) => (
                       <button
                         key={sp.label}
                         type="button"
                         onClick={() => handleSendMessage(sp.prompt)}
-                        className="p-3 rounded-card bg-canvas dark:bg-[#142D23] border border-border dark:border-[#AAD2B9]/10 hover:border-academic-300 dark:hover:border-[#8FC9AE]/30 hover:bg-academic-50/50 dark:hover:bg-[#176B4D]/20 text-xs text-ink dark:text-[#F1F7F3] font-medium transition-colors duration-150 group flex items-start justify-between gap-2 shadow-tactile-surface active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic"
+                        className="group flex min-h-[4.25rem] items-start justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-academic/30 hover:bg-academic/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic dark:border-[#AAD2B9]/10 dark:bg-[#10271E] dark:text-[#F1F7F3] dark:hover:bg-academic/10"
                       >
-                        <span>{sp.prompt}</span>
-                        <ChevronRight className="w-4 h-4 text-muted dark:text-[#A8B8AE] group-hover:text-academic dark:group-hover:text-[#8FC9AE] shrink-0 mt-0.5" />
+                        <span>{sp.label}<span className="mt-1 block text-xs font-normal leading-5 text-muted dark:text-[#A8B8AE]">{sp.prompt}</span></span>
+                        <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted group-hover:text-academic dark:text-[#A8B8AE]" />
                       </button>
                     ))}
                   </div>
@@ -652,7 +680,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                 messages.map((m) => (
                   <div
                     key={m.id}
-                    className={`flex items-start gap-3 ${m.sender === 'user' ? 'flex-row-reverse' : ''}`}
+                    className={`mx-auto flex w-full max-w-3xl items-start gap-3 ${m.sender === 'user' ? 'flex-row-reverse' : ''}`}
                   >
                     <div
                       className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 shadow-tactile-surface ${m.sender === 'user'
@@ -673,8 +701,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
                         <button
                           type="button"
                           onClick={() => handleCopyCode(m.content, m.id)}
-                          className="absolute -top-1 right-0 z-10 text-muted hover:text-ink transition-colors p-1"
-                          title="Copy text"
+                          className="absolute -top-1 right-0 z-10 grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-canvas hover:text-ink dark:hover:bg-white/5 dark:hover:text-white"
+                          title="Copy text" aria-label="Copy NEXA response"
                         >
                           {copiedMsgId === m.id ? (
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -718,31 +746,36 @@ export function AiTutorPage({ onNavigate, showToast }) {
             </div>
 
             {/* Input Box Area */}
-            <div className="p-4 border-t border-border dark:border-[#AAD2B9]/10 bg-white dark:bg-[#0B1D16]/65 shrink-0">
+            <div className={`shrink-0 border-t border-border bg-white p-3 sm:p-4 dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16] ${inputFocused ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-4'}`}>
+              <button type="button" className="mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-canvas hover:text-ink md:hidden dark:hover:bg-white/5 dark:hover:text-white" onClick={() => setHistoryOpen(true)} aria-controls="nexa-history" aria-expanded={historyOpen}><MessageSquare className="h-4 w-4 text-academic" /> History <span className="rounded-full bg-academic/10 px-2 py-0.5 text-academic">{conversations.length}</span></button>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSendMessage();
                 }}
-                className="flex items-center gap-2"
+                className="mx-auto flex max-w-4xl items-end gap-2"
               >
                 <label className="sr-only" htmlFor="nexa-mode">NEXA mode</label>
                 <select
                   id="nexa-mode"
                   value={nexaMode}
                   onChange={(event) => setNexaMode(event.target.value)}
-                  className="min-h-11 max-w-32 rounded-btn border border-border bg-canvas px-2 text-xs text-ink dark:border-[#AAD2B9]/15 dark:bg-[#10271E] dark:text-white"
+                  className="min-h-11 max-w-28 shrink-0 rounded-xl border border-border bg-canvas px-2 text-xs text-ink focus:ring-2 focus:ring-academic/20 dark:border-[#AAD2B9]/15 dark:bg-[#10271E] dark:text-white sm:max-w-32"
                 >
                   <option value="standard">Standard</option>
                   <option value="advanced">Advanced</option>
                 </select>
-                <input
-                  type="text"
-                  placeholder="Ask your academic question (math, CS, chemistry, physics, etc.)…"
+                <textarea
+                  rows={1}
+                  placeholder="Ask NEXA anything about your studies…"
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleSendMessage(); } }}
                   disabled={loading || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
-                  className="flex-1 text-xs p-3 bg-canvas dark:bg-[#071510] border border-border dark:border-border/12 rounded-card text-ink dark:text-white placeholder:text-muted focus:outline-none focus:border-academic focus:ring-1 focus:ring-academic/30 shadow-tactile-surface"
+                  className="max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-border bg-canvas px-3 py-3 text-base leading-5 text-ink placeholder:text-muted focus:border-academic focus:outline-none focus:ring-2 focus:ring-academic/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#AAD2B9]/12 dark:bg-[#10271E] dark:text-white sm:text-sm"
+                  aria-label="Write a message to NEXA"
                 />
                 <Button
                   variant="academic"
@@ -750,14 +783,15 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   type="submit"
                   disabled={loading || !inputPrompt.trim() || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
                   icon={loading ? Loader2 : Send}
-                  className="shadow-tactile-btn shrink-0"
+                  className="min-h-11 min-w-11 shrink-0 shadow-tactile-btn"
                 >
                   Send
                 </Button>
-                {loading && <button type="button" onClick={() => streamAbortRef.current?.abort()} className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted hover:text-ink dark:border-navy-700" aria-label="Stop generation">Stop</button>}
+                {loading && <button type="button" onClick={() => streamAbortRef.current?.abort()} className="min-h-11 rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted hover:text-ink dark:border-navy-700" aria-label="Stop generation">Stop</button>}
               </form>
+              <p className="mx-auto mt-2 hidden max-w-4xl text-[10px] text-muted sm:block">Enter to send · Shift + Enter for a new line</p>
             </div>
-          </div>
+          </section>
         </div>
       )}
     </div>

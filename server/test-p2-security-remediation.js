@@ -60,15 +60,12 @@ test('P2-2: verifyPaymentAndActivate uses BEGIN/COMMIT/ROLLBACK and conditional 
   assert.ok(billingSrc.includes("await db.query('ROLLBACK')"), 'Must rollback on failure');
 });
 
-test('P2-3: NEXA separates untrusted document/academic context from system instructions', () => {
+test('P2-3: Supabase NEXA separates untrusted document/academic context from system instructions', () => {
   const aiTutorSrc = fs.readFileSync(path.resolve('server/ai-tutor-service.js'), 'utf8');
   const edgeSrc = fs.readFileSync(path.resolve('supabase/functions/nexa-ai/index.ts'), 'utf8');
 
-  for (const [name, src] of [['server/ai-tutor-service.js', aiTutorSrc], ['supabase/functions/nexa-ai/index.ts', edgeSrc]]) {
-    assert.ok(src.includes('SECURITY RULE:'), `${name} must include untrusted-data security rule`);
-    assert.ok(src.includes('<untrusted_context>'), `${name} must wrap context in <untrusted_context>`);
-  }
-
-  // Ensure academicContextBrief is NOT concatenated into effectiveSystemInstruction
-  assert.ok(!aiTutorSrc.includes('effectiveSystemInstruction += `\\n\\n${academicContextBrief}`'));
+  assert.ok(edgeSrc.includes('SECURITY RULE:'), 'Supabase NEXA must include the untrusted-data security rule');
+  assert.ok(edgeSrc.includes('<untrusted_context>'), 'Supabase NEXA must wrap verified context in an untrusted-data boundary');
+  assert.doesNotMatch(aiTutorSrc, /GROQ_API_KEY|GROK_API_KEY|XAI_API_KEY|api\.groq\.com/,
+    'the Vercel fallback must not contain provider credentials or endpoints');
 });

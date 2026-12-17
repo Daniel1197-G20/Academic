@@ -64,25 +64,19 @@ class ApiClient {
 
   async streamNexaChat(payload, { signal } = {}) {
     const session = await this.getSupabaseSession();
-    if (session?.access_token) {
-      return fetch(`${clientConfig.supabase.url}/functions/v1/nexa-ai`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: clientConfig.supabase.anonKey,
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        signal,
-        body: JSON.stringify(payload),
+    if (!session?.access_token) {
+      return new Response(JSON.stringify({ error: 'Sign in with your Studora account to use NEXA.', code: 'AUTH_REQUIRED' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    const legacyToken = this.getToken() || localStorage.getItem('academic_platform_token') || localStorage.getItem('token') || '';
-    return fetch('/api/ai/chat', {
+    return fetch(`${clientConfig.supabase.url}/functions/v1/nexa-ai`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(legacyToken ? { Authorization: `Bearer ${legacyToken}` } : {}),
+        apikey: clientConfig.supabase.anonKey,
+        Authorization: `Bearer ${session.access_token}`,
       },
       signal,
       body: JSON.stringify(payload),

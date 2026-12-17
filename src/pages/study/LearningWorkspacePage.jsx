@@ -34,7 +34,9 @@ import {
   AlertCircle,
   HelpCircle,
   Eye,
-  Plus
+  Plus,
+  X,
+  MessageSquare
 } from 'lucide-react';
 import { Button, Badge, ProgressBar } from '../../components/ui';
 import { api } from '../../services/api/client';
@@ -442,10 +444,7 @@ export function LearningWorkspacePage({
       {/* ── SECTION B: NEXA LEARNING ASSISTANT ── */}
       {activeSection === 'nexa' && (
         <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SubscriptionQuotaPanel featureCode="AI_TUTOR" title="Standard NEXA usage" compact />
-          <SubscriptionQuotaPanel featureCode="AI_TUTOR_ADVANCED" title="Advanced NEXA usage" compact />
-        </div>
+        <SubscriptionQuotaPanel featureCode="AI_TUTOR" title="NEXA AI monthly usage" compact />
         <NexaChatContainer
           initialPrompt={nexaInitialPrompt}
           userProfile={userProfile}
@@ -603,12 +602,13 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
   const [loading, setLoading] = useState(false);
   const [fetchingMsgs, setFetchingMsgs] = useState(false);
   const [error, setError] = useState(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const messagesEndRef = useRef(null);
   const messageLoadRequestRef = useRef(0);
 
   const fetchConversations = useCallback(async () => {
     try {
-      const data = await api.request('/api/ai/conversations');
+      const data = await api.getNexaConversations();
       if (data && data.conversations) {
         setConversations(data.conversations);
         setActiveConvId((current) => current || data.conversations[0]?.id || null);
@@ -632,7 +632,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
     }
     setFetchingMsgs(true);
     try {
-      const data = await api.request(`/api/ai/conversations/${convId}/messages`);
+      const data = await api.getNexaMessages(convId);
       if (requestId === messageLoadRequestRef.current && data && data.messages) {
         setMessages(data.messages);
       }
@@ -681,31 +681,71 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
     };
     setMessages(prev => [...prev, tempUserMsg]);
     setLoading(true);
+    const assistantId = `stream_${Date.now()}`;
+    const submittedUserId = `user_${Date.now()}`;
 
     try {
-      const res = await api.request('/api/ai/chat', {
-        method: 'POST',
-        body: JSON.stringify({
-          conversationId: activeConvId,
-          prompt: text,
-          stream: false,
-          mode: nexaMode
-        })
+      let streamConversationId = activeConvId;
+      let streamedContent = '';
+      const response = await api.streamNexaChat({
+        conversationId: activeConvId,
+        prompt: text,
+        stream: true,
+        mode: nexaMode,
       });
-
-      if (res && res.message) {
-        setMessages((prev) => [
-          ...prev.filter((message) => message.id !== tempUserMsg.id),
-          ...(res.userMessage ? [res.userMessage] : [{ ...tempUserMsg, id: `user_${Date.now()}` }]),
-          res.message,
-        ]);
-        if (!activeConvId && res.conversationId) {
-          setActiveConvId(res.conversationId);
-        }
-        fetchConversations();
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        const error = new Error(result.error || `NEXA request failed (${response.status}).`);
+        error.code = result.code;
+        throw error;
       }
+      if (!response.body) throw new Error('NEXA returned an empty stream. Please retry.');
+
+      setMessages((prev) => [
+        ...prev.filter((message) => message.id !== tempUserMsg.id),
+        { ...tempUserMsg, id: submittedUserId },
+        { id: assistantId, sender: 'assistant', content: '', created_at: new Date().toISOString() },
+      ]);
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let streamError = null;
+      let completed = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() || '';
+        for (const eventText of events) {
+          const dataLine = eventText.split(/\r?\n/).find((line) => line.startsWith('data:'));
+          if (!dataLine) continue;
+          let event;
+          try { event = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
+          if (event.type === 'start') {
+            streamConversationId = event.conversationId || streamConversationId;
+            if (!activeConvId && streamConversationId) setActiveConvId(streamConversationId);
+          } else if (event.type === 'token' && typeof event.token === 'string') {
+            streamedContent += event.token;
+            setMessages((prev) => prev.map((message) => message.id === assistantId ? { ...message, content: streamedContent } : message));
+          } else if (event.type === 'done') {
+            completed = true;
+            const finalContent = typeof event.fullContent === 'string' ? event.fullContent : streamedContent;
+            setMessages((prev) => prev.map((message) => message.id === assistantId
+              ? { ...message, id: event.messageId || assistantId, content: finalContent }
+              : message));
+            fetchConversations();
+          } else if (event.type === 'error') {
+            streamError = event.error || 'NEXA could not complete the response.';
+          }
+        }
+      }
+      decoder.decode();
+      if (streamError) throw new Error(streamError);
+      if (!completed) throw new Error('NEXA connection ended before the response was saved. Please retry.');
     } catch (err) {
-      setMessages((prev) => prev.filter((message) => message.id !== tempUserMsg.id));
+      setMessages((prev) => prev.filter((message) => ![tempUserMsg.id, submittedUserId, assistantId].includes(message.id)));
       setError(err.message || 'Failed to get answer from NEXA.');
     } finally {
       await refetchBilling();
@@ -721,11 +761,13 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
   };
 
   return (
-    <div className="flex flex-col md:flex-row gap-5 min-h-[520px]">
+    <div className="flex min-h-[min(690px,72vh)] gap-4 md:h-[min(720px,calc(100vh-300px))] md:min-h-[520px]">
       {/* Conversations History Sidebar */}
-      <div className="md:w-64 shrink-0 bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-4 shadow-sm flex flex-col justify-between">
+      <div className={`${historyOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} md:relative md:z-auto md:flex md:w-64 md:shrink-0`}>
+      {historyOpen && <button type="button" aria-label="Close conversation history" className="absolute inset-0 bg-black/40 md:hidden" onClick={() => setHistoryOpen(false)} />}
+      <aside id="learning-nexa-history" aria-label="Conversation history" className="relative z-10 flex w-[min(21rem,88vw)] flex-col justify-between overflow-hidden border border-border bg-white p-4 shadow-xl md:w-full md:rounded-2xl md:shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#10271E]">
         <div>
-          <div className="flex items-center justify-between mb-3">
+          <div className="mb-3 flex items-center justify-between">
             <span className="text-xs font-bold text-ink dark:text-white flex items-center gap-1.5">
               <BrainCircuit className="w-4 h-4 text-[#176B4D]" />
               Discussions
@@ -733,14 +775,15 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
             <button
               type="button"
               onClick={handleNewChat}
-              className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/10 text-[#176B4D] cursor-pointer"
+              className="grid h-10 w-10 place-items-center rounded-xl text-academic hover:bg-academic/5 dark:hover:bg-white/5"
               title="New Chat"
             >
               <Plus className="w-4 h-4" />
             </button>
+            <button type="button" onClick={() => setHistoryOpen(false)} className="grid h-10 w-10 place-items-center rounded-lg text-muted hover:bg-canvas md:hidden" aria-label="Close history"><X className="h-4 w-4" /></button>
           </div>
 
-          <div className="space-y-1.5 overflow-y-auto max-h-[360px]">
+          <div className="max-h-full space-y-1.5 overflow-y-auto">
             {conversations.length === 0 ? (
               <p className="text-xs text-muted py-4 text-center">No previous chats.</p>
             ) : (
@@ -748,11 +791,11 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setActiveConvId(c.id)}
-                  className={`w-full text-left p-2 rounded-xl text-xs font-semibold truncate transition-all cursor-pointer ${
+                  onClick={() => { setActiveConvId(c.id); setHistoryOpen(false); }}
+                  className={`min-h-11 w-full rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     activeConvId === c.id
-                      ? 'bg-[#176B4D] text-white'
-                      : 'text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5'
+                      ? 'border-academic/20 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-200'
+                      : 'border-transparent text-muted hover:border-border hover:bg-canvas hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
                   }`}
                 >
                   {c.title || 'Academic Discussion'}
@@ -765,21 +808,22 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
         <div className="pt-3 border-t border-border/70 dark:border-border/15 text-[11px] text-muted">
           Grounded in student records & course syllabi.
         </div>
+      </aside>
       </div>
 
       {/* Main Chat Workspace */}
-      <div className="flex-1 bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card flex flex-col shadow-sm min-h-[500px]">
+      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16]">
         {/* Messages Stream */}
-        <div className="flex-1 p-5 overflow-y-auto space-y-4 max-h-[500px]">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-8">
           {messages.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#176B4D]/10 text-[#176B4D] flex items-center justify-center mx-auto">
-                <Sparkles className="w-6 h-6" />
+            <div className="mx-auto flex min-h-full max-w-xl flex-col justify-center py-6 text-center">
+              <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-academic/15 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-200">
+                <Sparkles className="h-5 w-5" />
               </div>
-              <h4 className="text-sm font-bold text-ink dark:text-white">
+              <h4 className="text-lg font-bold text-ink dark:text-white">
                 How can NEXA help with your coursework today?
               </h4>
-              <p className="text-xs text-muted max-w-md mx-auto">
+              <p className="mx-auto max-w-md text-sm leading-6 text-muted">
                 Ask questions about your enrolled subjects, request step-by-step concept explanations, or discuss recommended educational videos.
               </p>
             </div>
@@ -789,7 +833,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
               return (
                 <div
                   key={m.id}
-                  className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+                  className={`mx-auto flex w-full max-w-3xl gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
                 >
                   {!isUser && (
                     <div className="w-8 h-8 rounded-xl bg-[#176B4D] text-white flex items-center justify-center shrink-0 text-xs font-bold shadow-sm">
@@ -797,10 +841,10 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                     </div>
                   )}
                   <div
-                    className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
+                    className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap ${
                       isUser
-                        ? 'bg-[#176B4D] text-white rounded-tr-none'
-                        : 'bg-black/5 dark:bg-white/5 text-ink dark:text-white border border-border dark:border-border/15 rounded-tl-none font-sans'
+                        ? 'bg-[#172033] text-white rounded-tr-sm dark:bg-academic-active'
+                        : 'text-ink dark:text-white font-sans'
                     }`}
                   >
                     {m.content}
@@ -824,40 +868,43 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
         </div>
 
         {/* Input Bar */}
-        <div className="p-3.5 border-t border-border dark:border-border/15 bg-white/50 dark:bg-white/5">
+        <div className="shrink-0 border-t border-border bg-white p-3 sm:p-4 dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16]">
+          <button type="button" className="mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-canvas hover:text-ink md:hidden dark:hover:bg-white/5 dark:hover:text-white" onClick={() => setHistoryOpen(true)} aria-controls="learning-nexa-history" aria-expanded={historyOpen}><MessageSquare className="h-4 w-4 text-academic" /> History <span className="rounded-full bg-academic/10 px-2 py-0.5 text-academic">{conversations.length}</span></button>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center gap-2"
+            className="mx-auto flex max-w-4xl items-end gap-2"
           >
             <label className="sr-only" htmlFor="learning-nexa-mode">NEXA mode</label>
             <select id="learning-nexa-mode" value={nexaMode} onChange={(event) => setNexaMode(event.target.value)}
-              className="min-h-10 rounded-btn border border-border bg-white px-2 text-xs text-ink dark:bg-[#10271E] dark:text-white">
+              className="min-h-11 max-w-28 shrink-0 rounded-xl border border-border bg-canvas px-2 text-xs text-ink dark:bg-[#10271E] dark:text-white sm:max-w-32">
               <option value="standard">Standard</option>
               <option value="advanced">Advanced</option>
             </select>
-            <input
-              type="text"
+            <textarea
+              rows={1}
               value={inputPrompt}
               onChange={(e) => setInputPrompt(e.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleSendMessage(); } }}
               placeholder="Ask NEXA about your course of study, weak topics, or video recommendations…"
               disabled={loading || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
-              className="flex-1 p-2.5 rounded-xl border border-border dark:border-border/15 text-xs bg-white dark:bg-[#0E1318] text-ink dark:text-white focus:outline-none focus:ring-1 focus:ring-[#176B4D]"
+              aria-label="Write a message to NEXA"
+              className="max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-border bg-canvas px-3 py-3 text-base leading-5 text-ink placeholder:text-muted focus:border-academic focus:outline-none focus:ring-2 focus:ring-academic/20 disabled:opacity-60 dark:border-[#AAD2B9]/12 dark:bg-[#10271E] dark:text-white sm:text-sm"
             />
             <Button
               variant="academic"
               size="sm"
               type="submit"
               disabled={loading || !inputPrompt.trim() || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
-              className="bg-[#176B4D] text-white text-xs px-4"
+              className="min-h-11 min-w-11 bg-[#176B4D] px-4 text-xs text-white"
             >
               Send
             </Button>
           </form>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
