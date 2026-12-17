@@ -1,0 +1,129 @@
+/* Local NEXA chat surfaces only. Keep global navigation and shell untouched. */
+.nexa-chat-shell {
+  background: transparent;
+}
+
+.nexa-chat-history {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.nexa-chat-workspace {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.nexa-chat-suggestion,
+.nexa-chat-history-item {
+  border-color: transparent !important;
+  border-radius: .65rem !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.nexa-chat-suggestion {
+  min-height: 0 !important;
+  padding: .65rem .35rem !important;
+}
+
+.nexa-chat-suggestion:hover,
+.nexa-chat-history-item:hover,
+.nexa-chat-history-item[aria-current='true'],
+.nexa-chat-history-item[data-active='true'] {
+  background: rgba(33, 92, 62, .08) !important;
+}
+
+.dark .nexa-chat-suggestion:hover,
+.dark .nexa-chat-history-item:hover,
+.dark .nexa-chat-history-item[aria-current='true'],
+.dark .nexa-chat-history-item[data-active='true'] {
+  background: rgba(120, 195, 151, .12) !important;
+}
+
+.nexa-chat-user {
+  background: linear-gradient(140deg, #194c39, #216348) !important;
+  box-shadow: 0 8px 22px rgba(13, 54, 36, .18) !important;
+}
+
+.nexa-chat-assistant {
+  line-height: 1.8;
+}
+
+.nexa-chat-composer {
+  border-top: 1px solid rgba(34, 79, 58, .14) !important;
+  background: rgba(239, 246, 240, .42) !important;
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+
+.nexa-chat-composer textarea,
+.nexa-chat-composer select {
+  border-color: transparent !important;
+  border-radius: .9rem;
+  background: rgba(255, 255, 255, .48) !important;
+  box-shadow: inset 0 0 0 1px rgba(34, 79, 58, .08);
+}
+
+.nexa-chat-composer textarea:focus {
+  border-color: #287451 !important;
+  box-shadow: 0 0 0 3px rgba(40, 116, 81, .14);
+}
+
+.dark .nexa-chat-history {
+  background: transparent !important;
+}
+
+.dark .nexa-chat-workspace {
+  background: transparent !important;
+}
+
+.dark .nexa-chat-user {
+  background: linear-gradient(140deg, #176143, #1d714d) !important;
+}
+
+.dark .nexa-chat-composer {
+  border-color: rgba(170, 210, 185, .18) !important;
+  background: rgba(7, 25, 17, .55) !important;
+}
+
+.dark .nexa-chat-composer textarea,
+.dark .nexa-chat-composer select {
+  border-color: transparent !important;
+  background: rgba(15, 42, 29, .48) !important;
+  box-shadow: inset 0 0 0 1px rgba(170, 210, 185, .12);
+}
+
+@media (max-width: 767px) {
+  .nexa-chat-shell {
+    gap: 0;
+    min-height: min(690px, 72dvh);
+  }
+
+  .nexa-chat-history {
+    border-radius: 1rem !important;
+    background: rgba(246, 249, 245, .94) !important;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .22) !important;
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+  }
+
+  .dark .nexa-chat-history {
+    background: rgba(8, 29, 20, .96) !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .nexa-chat-history,
+  .nexa-chat-composer {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

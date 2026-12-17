@@ -50,6 +50,7 @@ import { DocumentLearningSection } from '../../components/study/DocumentLearning
 import { PracticeDrillRunner } from '../../components/study/PracticeDrillRunner';
 import { SubscriptionQuotaPanel } from '../../components/billing/SubscriptionQuotaPanel';
 import { useBilling } from '../../context/BillingContext';
+import './nexa-chat.css';
 
 export function LearningWorkspacePage({
   userProfile,
@@ -761,11 +762,11 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
   };
 
   return (
-    <div className="flex min-h-[min(690px,72vh)] gap-4 md:h-[min(720px,calc(100vh-300px))] md:min-h-[520px]">
+    <div className="nexa-chat-shell flex min-h-[min(690px,72vh)] gap-3 md:h-[min(720px,calc(100vh-300px))] md:min-h-[520px]">
       {/* Conversations History Sidebar */}
       <div className={`${historyOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} md:relative md:z-auto md:flex md:w-64 md:shrink-0`}>
       {historyOpen && <button type="button" aria-label="Close conversation history" className="absolute inset-0 bg-black/40 md:hidden" onClick={() => setHistoryOpen(false)} />}
-      <aside id="learning-nexa-history" aria-label="Conversation history" className="relative z-10 flex w-[min(21rem,88vw)] flex-col justify-between overflow-hidden border border-border bg-white p-4 shadow-xl md:w-full md:rounded-2xl md:shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#10271E]">
+      <aside id="learning-nexa-history" aria-label="Conversation history" className="nexa-chat-history relative z-10 flex w-[min(21rem,88vw)] flex-col justify-between overflow-hidden p-4 md:w-full">
         <div>
           <div className="mb-3 flex items-center justify-between">
             <span className="text-xs font-bold text-ink dark:text-white flex items-center gap-1.5">
@@ -775,10 +776,11 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
             <button
               type="button"
               onClick={handleNewChat}
-              className="grid h-10 w-10 place-items-center rounded-xl text-academic hover:bg-academic/5 dark:hover:bg-white/5"
+              className="flex h-10 items-center justify-center gap-2 rounded-xl px-3 text-academic hover:bg-academic/5 dark:hover:bg-white/5"
               title="New Chat"
             >
               <Plus className="w-4 h-4" />
+              <span className="text-xs font-semibold">New Chat</span>
             </button>
             <button type="button" onClick={() => setHistoryOpen(false)} className="grid h-10 w-10 place-items-center rounded-lg text-muted hover:bg-canvas md:hidden" aria-label="Close history"><X className="h-4 w-4" /></button>
           </div>
@@ -792,7 +794,8 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                   key={c.id}
                   type="button"
                   onClick={() => { setActiveConvId(c.id); setHistoryOpen(false); }}
-                  className={`min-h-11 w-full rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  aria-current={activeConvId === c.id ? 'true' : undefined}
+                  className={`nexa-chat-history-item min-h-11 w-full rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     activeConvId === c.id
                       ? 'border-academic/20 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-200'
                       : 'border-transparent text-muted hover:border-border hover:bg-canvas hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
@@ -812,13 +815,13 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
       </div>
 
       {/* Main Chat Workspace */}
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16]">
+      <section className="nexa-chat-workspace flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Messages Stream */}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-8">
           {messages.length === 0 ? (
             <div className="mx-auto flex min-h-full max-w-xl flex-col justify-center py-6 text-center">
-              <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-academic/15 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-200">
-                <Sparkles className="h-5 w-5" />
+              <div className="mx-auto mb-4 grid h-10 w-10 place-items-center text-academic dark:text-emerald-200">
+                <Sparkles className="h-6 w-6" />
               </div>
               <h4 className="text-lg font-bold text-ink dark:text-white">
                 How can NEXA help with your coursework today?
@@ -841,7 +844,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                     </div>
                   )}
                   <div
-                    className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap ${
+                    className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap ${isUser ? 'nexa-chat-user' : 'nexa-chat-assistant'} ${
                       isUser
                         ? 'bg-[#172033] text-white rounded-tr-sm dark:bg-academic-active'
                         : 'text-ink dark:text-white font-sans'
@@ -868,7 +871,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
         </div>
 
         {/* Input Bar */}
-        <div className="shrink-0 border-t border-border bg-white p-3 sm:p-4 dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16]">
+        <div className="nexa-chat-composer shrink-0 border-t border-border bg-white p-3 sm:p-4 dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16]">
           <button type="button" className="mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-canvas hover:text-ink md:hidden dark:hover:bg-white/5 dark:hover:text-white" onClick={() => setHistoryOpen(true)} aria-controls="learning-nexa-history" aria-expanded={historyOpen}><MessageSquare className="h-4 w-4 text-academic" /> History <span className="rounded-full bg-academic/10 px-2 py-0.5 text-academic">{conversations.length}</span></button>
           <form
             onSubmit={(e) => {

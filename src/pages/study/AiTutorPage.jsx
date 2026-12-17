@@ -54,6 +54,7 @@ import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { useBilling } from '../../context/BillingContext';
 import { AcademicAnalysisSection } from '../../components/study/AcademicAnalysisSection';
 import { DocumentLearningSection } from '../../components/study/DocumentLearningSection';
+import './nexa-chat.css';
 
 const STARTER_PROMPTS = [
   { label: "My Strengths", prompt: "What are my strongest subjects and topics based on my verified records?" },
@@ -573,11 +574,11 @@ export function AiTutorPage({ onNavigate, showToast }) {
         />
       ) : (
         /* ── Chat Container Grid ── */
-        <div className="flex min-h-[min(690px,72vh)] gap-4 md:h-[min(720px,calc(100vh-260px))] md:min-h-[540px]">
+        <div className="nexa-chat-shell flex min-h-[min(690px,72vh)] gap-3 md:h-[min(720px,calc(100vh-260px))] md:min-h-[540px]">
           {/* Left Sidebar: Conversations List */}
           <div className={`${historyOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} md:relative md:z-auto md:flex md:w-64 lg:w-72 md:shrink-0`}>
           {historyOpen && <button type="button" aria-label="Close conversation history" className="absolute inset-0 bg-black/40 md:hidden" onClick={() => setHistoryOpen(false)} />}
-          <aside id="nexa-history" aria-label="Conversation history" className="relative z-10 flex w-[min(21rem,88vw)] flex-col gap-3 overflow-hidden border border-border bg-white p-4 shadow-xl md:w-full md:rounded-2xl md:shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#10271E]">
+          <aside id="nexa-history" aria-label="Conversation history" className="nexa-chat-history relative z-10 flex w-[min(21rem,88vw)] flex-col gap-3 overflow-hidden p-4 md:w-full">
             <div className="flex flex-col min-h-0 flex-1">
               <div className="mb-3 flex items-center justify-between px-1">
                 <span className="text-xs font-bold text-ink dark:text-[#F1F7F3] flex items-center gap-1.5">
@@ -615,7 +616,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   conversations.map((c) => (
                     <div
                       key={c.id}
-                      className={`group flex items-center justify-between gap-2 rounded-xl border p-2.5 text-xs transition-colors ${activeConvId === c.id
+                      data-active={activeConvId === c.id ? 'true' : undefined}
+                      className={`nexa-chat-history-item group flex items-center justify-between gap-2 rounded-xl border p-2.5 text-xs transition-colors ${activeConvId === c.id
                           ? 'border-academic/30 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-100'
                           : 'border-transparent text-ink hover:border-border hover:bg-canvas dark:text-[#DCE9E0] dark:hover:border-[#AAD2B9]/10 dark:hover:bg-[#0B1D16]/70'
                         }`}
@@ -642,7 +644,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
           </div>
 
           {/* Right Chat Panel */}
-          <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-sm dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16]" aria-label="NEXA conversation">
+          <section className="nexa-chat-workspace flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="NEXA conversation">
             {/* Messages Area */}
             <div
               ref={messagesContainerRef}
@@ -651,8 +653,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
             >
               {messages.length === 0 && !loading ? (
                 <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center py-6 text-center">
-                  <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-academic/15 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-200">
-                    <Sparkles className="h-5 w-5" />
+                  <div className="mx-auto mb-4 grid h-10 w-10 place-items-center text-academic dark:text-emerald-200">
+                    <Sparkles className="h-6 w-6" />
                   </div>
                   <div>
                     <h3 className="text-lg font-bold text-ink dark:text-[#F1F7F3]">A good question can change how a subject feels.</h3>
@@ -668,7 +670,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
                         key={sp.label}
                         type="button"
                         onClick={() => handleSendMessage(sp.prompt)}
-                        className="group flex min-h-[4.25rem] items-start justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-academic/30 hover:bg-academic/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic dark:border-[#AAD2B9]/10 dark:bg-[#10271E] dark:text-[#F1F7F3] dark:hover:bg-academic/10"
+                      className="nexa-chat-suggestion group flex min-h-[4.25rem] items-start justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-academic/30 hover:bg-academic/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic dark:border-[#AAD2B9]/10 dark:bg-[#10271E] dark:text-[#F1F7F3] dark:hover:bg-academic/10"
                       >
                         <span>{sp.label}<span className="mt-1 block text-xs font-normal leading-5 text-muted dark:text-[#A8B8AE]">{sp.prompt}</span></span>
                         <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted group-hover:text-academic dark:text-[#A8B8AE]" />
@@ -693,8 +695,8 @@ export function AiTutorPage({ onNavigate, showToast }) {
 
                     <div
                       className={`min-w-0 max-w-[92%] relative ${m.sender === 'user'
-                          ? 'rounded-2xl rounded-tr-sm bg-navy dark:bg-academic-active px-4 py-3 text-sm leading-6 text-white shadow-tactile-surface'
-                          : 'flex-1 py-1 text-ink dark:text-white'
+                          ? 'nexa-chat-user rounded-2xl rounded-tr-sm bg-navy dark:bg-academic-active px-4 py-3 text-sm leading-6 text-white shadow-tactile-surface'
+                          : 'nexa-chat-assistant flex-1 py-1 text-ink dark:text-white'
                         }`}
                     >
                       {m.sender === 'assistant' && (
@@ -746,7 +748,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
             </div>
 
             {/* Input Box Area */}
-            <div className={`shrink-0 border-t border-border bg-white p-3 sm:p-4 dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16] ${inputFocused ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-4'}`}>
+            <div className={`nexa-chat-composer shrink-0 border-t border-border bg-white p-3 sm:p-4 dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16] ${inputFocused ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-4'}`}>
               <button type="button" className="mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-canvas hover:text-ink md:hidden dark:hover:bg-white/5 dark:hover:text-white" onClick={() => setHistoryOpen(true)} aria-controls="nexa-history" aria-expanded={historyOpen}><MessageSquare className="h-4 w-4 text-academic" /> History <span className="rounded-full bg-academic/10 px-2 py-0.5 text-academic">{conversations.length}</span></button>
               <form
                 onSubmit={(e) => {
