@@ -9,6 +9,7 @@ import {
   getUserSubscription,
   getUserEntitlements,
   atomicIncrementUsage,
+  releaseFeatureUsage,
   initializeCheckout,
   verifyPayment,
   cancelSubscription,
@@ -29,6 +30,8 @@ import {
   startTutorBookingSession,
   validateTutorBookingSessionStart,
   getNigerianBanks,
+  resolveTutorBankAccount,
+  saveTutorPayoutProfile,
   handleTutorPaystackWebhook
 } from './tutor-financial-service.js';
 import { generateAiTutorResponse } from './ai-tutor-service.js';
@@ -486,8 +489,8 @@ function assertSupabaseResult(result, action) {
   return result?.data;
 }
 
-async function consumeNexaUsage(client) {
-  const result = await client.rpc('consume_feature_usage', { p_feature_code: 'AI_TUTOR' });
+async function consumeNexaUsage(client, featureCode = 'AI_TUTOR') {
+  const result = await client.rpc('consume_feature_usage', { p_feature_code: featureCode });
   if (result.error) {
     const quotaReached = result.error.code === '22023';
     const featureUnavailable = result.error.code === '42501';
@@ -501,6 +504,29 @@ async function consumeNexaUsage(client) {
     throw error;
   }
   return result.data;
+}
+
+async function refundReservedFeatureUsage({ userId, supabaseUid, featureCode, usage, userClient }) {
+  if (!usage?.periodStart) return false;
+  try {
+    if (!userClient) return releaseFeatureUsage(userId, featureCode, usage.periodStart);
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !serviceKey || !supabaseUid) return false;
+    const adminClient = createSupabaseClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
+    });
+    const { data, error } = await adminClient.rpc('release_feature_usage', {
+      p_user_id: supabaseUid,
+      p_feature_code: featureCode,
+      p_period_start: usage.periodStart,
+    });
+    if (error) throw error;
+    return Boolean(data);
+  } catch (error) {
+    console.warn('[Billing] Failed to refund an incomplete feature request:', error?.message || 'unknown error');
+    return false;
+  }
 }
 
 // API router
@@ -1106,6 +1132,24 @@ export async function handleApiRequest(req, res) {
         return sendJson(res, 400, { error: 'Subject, goal, and deadline are required.' });
       }
 
+      const entitlements = await getUserEntitlements(authUser.userId);
+      const plannerFeature = entitlements.features.STUDY_PLANNER_ADVANCED
+        ? 'STUDY_PLANNER_ADVANCED'
+        : 'STUDY_PLANNER_BASIC';
+      if (!entitlements.features[plannerFeature]) {
+        return sendJson(res, 403, { error: 'Study planning is not available on your current plan.' });
+      }
+      const planLimit = entitlements.limits[plannerFeature];
+      if (planLimit !== null && planLimit !== undefined) {
+        const count = await db.query(
+          'SELECT COUNT(*) AS active_count FROM study_plans WHERE user_id = $1 AND is_archived = false;',
+          [authUser.userId]
+        );
+        if (Number(count.rows[0]?.active_count || 0) >= planLimit) {
+          return sendJson(res, 403, { error: `Your plan allows ${planLimit} active study plans.` });
+        }
+      }
+
       const planId = 'plan_' + Date.now();
       await db.query(`
         INSERT INTO study_plans (id, user_id, subject, goal, deadline, study_frequency, difficulty, estimated_hours, logged_hours)
@@ -1638,12 +1682,14 @@ export async function handleApiRequest(req, res) {
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
 
       const body = await parseJsonBody(req).catch(() => ({}));
+      const featureCode = body.mode === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC';
+      let usage;
       try {
-        // Enforce TEST_PREP_BASIC entitlement and usage
-        await atomicIncrementUsage(authUser.userId, 'TEST_PREP_BASIC');
+        usage = await atomicIncrementUsage(authUser.userId, featureCode);
         const drill = await startStudentPracticeAttempt(authUser.userId, body);
-        return sendJson(res, 201, { success: true, drill });
+        return sendJson(res, 201, { success: true, drill, usage });
       } catch (err) {
+        if (usage) await refundReservedFeatureUsage({ userId: authUser.userId, featureCode, usage });
         return sendJson(res, err.statusCode || 500, { error: err.message });
       }
     }
@@ -1831,15 +1877,18 @@ export async function handleApiRequest(req, res) {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
 
-      const { prompt } = await parseJsonBody(req);
+      const { prompt, mode } = await parseJsonBody(req);
       if (!prompt) return sendJson(res, 400, { error: 'Prompt is required.' });
       if (prompt.trim().length > 8000) return sendJson(res, 413, { error: 'NEXA messages must be 8,000 characters or fewer.' });
 
+      const featureCode = mode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR';
+      let nexaClient;
+      let usage;
       try {
-        const nexaClient = createNexaUserClient(req, authUser);
-        const usage = nexaClient
-          ? await consumeNexaUsage(nexaClient)
-          : await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
+        nexaClient = createNexaUserClient(req, authUser);
+        usage = nexaClient
+          ? await consumeNexaUsage(nexaClient, featureCode)
+          : await atomicIncrementUsage(authUser.userId, featureCode);
         const aiResult = await generateAiTutorResponse([{ role: 'user', content: prompt }]);
         return sendJson(res, 200, {
           success: true,
@@ -1849,6 +1898,7 @@ export async function handleApiRequest(req, res) {
           usage
         });
       } catch (err) {
+        if (usage) await refundReservedFeatureUsage({ userId: authUser.userId, supabaseUid: authUser.supabaseUid, featureCode, usage, userClient: nexaClient });
         return sendJson(res, err.statusCode || 403, { error: err.message, code: err.code });
       }
     }
@@ -1860,6 +1910,7 @@ export async function handleApiRequest(req, res) {
 
       const body = await parseJsonBody(req);
       const { prompt, conversationId, stream } = body;
+      const featureCode = body.mode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR';
 
       if (!prompt || !prompt.trim()) {
         return sendJson(res, 400, { error: 'Prompt is required.' });
@@ -1880,8 +1931,10 @@ export async function handleApiRequest(req, res) {
         });
       }
 
+      let nexaClient;
+      let usageReservation = null;
       try {
-        const nexaClient = createNexaUserClient(req, authUser);
+        nexaClient = createNexaUserClient(req, authUser);
         let convId = conversationId;
         let convTitle = '';
 
@@ -1970,13 +2023,18 @@ export async function handleApiRequest(req, res) {
 
         // Reserve usage atomically before calling the AI provider or opening the stream.
         const usage = nexaClient
-          ? await consumeNexaUsage(nexaClient)
-          : await atomicIncrementUsage(authUser.userId, 'AI_TUTOR');
+          ? await consumeNexaUsage(nexaClient, featureCode)
+          : await atomicIncrementUsage(authUser.userId, featureCode);
+        usageReservation = { featureCode, usage, userClient: nexaClient };
 
         // Stream provider deltas as they arrive. A disconnected client aborts the
         // upstream request; persistence happens on success.
         if (stream) {
-          if (streamClientDisconnected) return;
+          if (streamClientDisconnected) {
+            await refundReservedFeatureUsage({ userId: authUser.userId, supabaseUid: authUser.supabaseUid, ...usageReservation });
+            usageReservation = null;
+            return;
+          }
           res.writeHead(200, {
             'Content-Type': 'text/event-stream; charset=utf-8',
             'Cache-Control': 'no-cache, no-transform',
@@ -1998,7 +2056,11 @@ export async function handleApiRequest(req, res) {
             }
           },
         } : null);
-        if (streamClientDisconnected) return;
+        if (streamClientDisconnected) {
+          await refundReservedFeatureUsage({ userId: authUser.userId, supabaseUid: authUser.supabaseUid, ...usageReservation });
+          usageReservation = null;
+          return;
+        }
         const fullAnswer = aiResult.answer;
 
         let userMessage;
@@ -2037,6 +2099,9 @@ export async function handleApiRequest(req, res) {
           };
         }
 
+        // Provider output and its history are now durably stored.
+        usageReservation = null;
+
         // Complete the SSE only after the full response and its history are saved.
         if (stream) {
           if (!streamClientDisconnected && !res.writableEnded) {
@@ -2061,6 +2126,10 @@ export async function handleApiRequest(req, res) {
           usage
         });
       } catch (err) {
+        if (usageReservation) {
+          await refundReservedFeatureUsage({ userId: authUser.userId, supabaseUid: authUser.supabaseUid, ...usageReservation });
+          usageReservation = null;
+        }
         if (stream && res.headersSent) {
           if (!res.writableEnded && !res.destroyed) {
             res.write(`data: ${JSON.stringify({ type: 'error', error: err.message || 'NEXA could not complete this response.' })}\n\n`);
@@ -2146,10 +2215,10 @@ export async function handleApiRequest(req, res) {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized session.' });
 
-      const { subject } = await parseJsonBody(req);
+      const { subject, mode } = await parseJsonBody(req);
       try {
-        // Enforce TEST_PREP_BASIC entitlement and usage
-        const usage = await atomicIncrementUsage(authUser.userId, 'TEST_PREP_BASIC');
+        const featureCode = mode === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC';
+        const usage = await atomicIncrementUsage(authUser.userId, featureCode);
         return sendJson(res, 200, {
           success: true,
           examSessionId: 'exam_' + Date.now(),
@@ -2162,6 +2231,39 @@ export async function handleApiRequest(req, res) {
     }
 
     // ── TUTOR FINANCIAL SYSTEM API ────────────────────────────────────────────
+
+    // POST /api/tutors/payout-account/resolve — resolves the account holder through Paystack
+    if (pathname === '/api/tutors/payout-account/resolve' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser || authUser.role !== 'tutor') {
+        return sendJson(res, 403, { error: 'Approved tutor authentication required.' });
+      }
+      try {
+        const { accountNumber, bankCode } = await parseJsonBody(req);
+        const resolved = await resolveTutorBankAccount({ accountNumber, bankCode });
+        return sendJson(res, 200, { success: true, account: resolved });
+      } catch (err) {
+        return sendJson(res, err.statusCode || 422, { error: err.message });
+      }
+    }
+
+    // POST /api/tutors/payout-profile — resolve again and save only verified account data
+    if (pathname === '/api/tutors/payout-profile' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser || authUser.role !== 'tutor' || !authUser.supabaseUid) {
+        return sendJson(res, 403, { error: 'Approved tutor authentication required.' });
+      }
+      const authHeader = req.headers['authorization'] || '';
+      const supabaseJwt = authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+      if (!supabaseJwt) return sendJson(res, 401, { error: 'Supabase JWT required.' });
+      try {
+        const { accountNumber, bankCode } = await parseJsonBody(req);
+        const result = await saveTutorPayoutProfile(authUser.supabaseUid, { accountNumber, bankCode, supabaseJwt });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 422, { error: err.message });
+      }
+    }
 
     // GET /api/tutors/banks — list Nigerian banks (for payout profile setup)
     if (pathname === '/api/tutors/banks' && method === 'GET') {
@@ -2430,7 +2532,8 @@ export async function handleApiRequest(req, res) {
       const supabaseJwt = authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
 
       try {
-        const result = await adminVerifyPayoutProfile(tutorId, supabaseJwt);
+        const { identityNameFromId } = await parseJsonBody(req);
+        const result = await adminVerifyPayoutProfile(tutorId, supabaseJwt, identityNameFromId);
         return sendJson(res, 200, result);
       } catch (err) {
         return sendJson(res, err.statusCode || 400, { error: err.message });

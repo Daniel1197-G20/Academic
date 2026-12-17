@@ -46,6 +46,14 @@ test('P1-1: atomicIncrementUsage enforces quota exhaustion and concurrent reserv
   const limit = 5;
 
   t.mock.method(db, 'query', async (sql, params) => {
+    if (sql.includes('INSERT INTO subscription_usage')) {
+      const increment = params[5];
+      if (currentUsage + increment <= limit) {
+        currentUsage += increment;
+        return { rows: [{ usage_count: currentUsage, limit_value: limit }] };
+      }
+      return { rows: [] };
+    }
     if (sql.includes('FROM user_subscriptions')) {
       return { rows: [{ plan_id: 'plan_basic', code: 'basic', name: 'Basic', status: 'active', current_period_end: new Date(Date.now() + 86400000).toISOString() }] };
     }
@@ -54,14 +62,6 @@ test('P1-1: atomicIncrementUsage enforces quota exhaustion and concurrent reserv
     }
     if (sql.includes('FROM subscription_usage')) {
       return { rows: [{ feature_code: 'AI_TUTOR', usage_count: currentUsage }] };
-    }
-    if (sql.includes('INSERT INTO subscription_usage')) {
-      const increment = params[5];
-      if (currentUsage + increment <= limit) {
-        currentUsage += increment;
-        return { rows: [{ usage_count: currentUsage, limit_value: limit }] };
-      }
-      return { rows: [] };
     }
     return { rows: [] };
   });
@@ -87,6 +87,26 @@ test('P1-1: atomicIncrementUsage enforces quota exhaustion and concurrent reserv
     () => atomicIncrementUsage('user_1', 'AI_TUTOR', 1),
     (err) => err.statusCode === 429 && err.code === 'USAGE_LIMIT_REACHED'
   );
+});
+
+test('Subscription policies enforce plan expiry and Basic study-plan limits server-side', () => {
+  const billingSource = fs.readFileSync(path.resolve('supabase/functions/billing/index.ts'), 'utf8');
+  const migration = fs.readFileSync(path.resolve('supabase/migrations/20261216010000_subscription_state_hardening.sql'), 'utf8');
+  const apiSource = fs.readFileSync(path.resolve('server/api.js'), 'utf8');
+  const createPlanRoute = apiSource.slice(
+    apiSource.indexOf("pathname === '/api/study/plans' && method === 'POST'"),
+    apiSource.indexOf("pathname.startsWith('/api/study/plans/') && method === 'DELETE'")
+  );
+
+  assert.match(billingSource, /return inPeriod && \['active', 'trialing', 'non_renewing', 'past_due'\]\.includes\(sub\.status\)/,
+    'Expired paid periods cannot retain active entitlements');
+  assert.match(migration, /pg_advisory_xact_lock/, 'Study plan quota check serializes concurrent creates per user');
+  assert.match(migration, /REVOKE INSERT, UPDATE ON public\.study_plans FROM anon, authenticated/,
+    'Direct table writes cannot bypass the quota RPC or unarchive plans around the limit');
+  assert.match(migration, /Active study plan limit reached/,
+    'Supabase RPC enforces the database entitlement limit');
+  assert.match(createPlanRoute, /STUDY_PLANNER_ADVANCED[\s\S]*STUDY_PLANNER_BASIC[\s\S]*active_count/,
+    'Legacy API enforces the same plan-specific quota');
 });
 
 test('P1-2: Stream booking channel enforces active status, paid payment_status, and participant membership', () => {

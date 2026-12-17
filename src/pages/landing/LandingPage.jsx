@@ -57,9 +57,10 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
       features: [
         'CGPA calculator',
         'Basic study planner (up to 2 plans)',
-        'Basic test preparation (3 tests/month)',
+        'Test prep (5 tests/month)',
         'Tutor marketplace browsing',
-        'Limited AI Tutor access (10 queries/month)',
+        'Tutor bookings (5/month)',
+        'NEXA AI (7 queries/month)',
         'Basic academic profile'
       ]
     },
@@ -76,9 +77,9 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
         'Everything in Basic',
         'Advanced CGPA tracking & forecasting',
         'Advanced study planning (unlimited)',
-        'More test preparation (15 tests/month)',
-        'AI Tutor access (100 queries/month)',
-        'Tutor booking (up to 5/month)',
+        'Test prep (10 tests/month)',
+        'NEXA AI (15 queries/month)',
+        'Tutor bookings (10/month)',
         'Private groups',
         'Academic progress tracking'
       ]
@@ -93,8 +94,9 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
       interval: 'monthly',
       features: [
         'Everything in Student',
-        'Higher AI Tutor allowance (300 queries/month)',
-        'Advanced test preparation (unlimited)',
+        'NEXA AI (30 queries/month)',
+        'Test prep (20 tests/month)',
+        'Tutor bookings (20/month)',
         'Video tutoring (10 hrs/month)',
         'Advanced analytics & grade curves',
         'More premium resources',
@@ -111,8 +113,9 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
       interval: 'monthly',
       features: [
         'Everything in Pro',
-        'Highest AI Tutor allowance (1,000 queries/month)',
+        'Unlimited NEXA AI queries',
         'Unlimited test preparation',
+        'Unlimited tutor bookings',
         'Full advanced analytics',
         'Premium resources vault',
         'Priority tutor matching',
@@ -333,7 +336,7 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
   const faqs = [
     {
       q: 'What is the Basic plan?',
-      a: 'The Basic plan is our free forever academic tier. It provides core CGPA calculation across multiple grading scales, study planning for up to two active courses, 3 practice test drills per month, Studora tutor marketplace browsing, and 10 monthly AI Tutor queries.'
+      a: 'The Basic plan is our free forever academic tier. It provides core CGPA calculation across multiple grading scales, study planning for up to two active courses, 5 test prep drills, 7 NEXA AI queries, and 5 tutor bookings each calendar month.'
     },
     {
       q: 'Can I use the platform without paying?',
@@ -373,7 +376,7 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
     },
     {
       q: 'Can I use the AI Tutor on the Basic plan?',
-      a: 'Yes. Basic plan members receive 10 complimentary AI Tutor queries each month to help debug complex coursework and explain difficult university topics.'
+      a: 'Yes. Basic plan members receive 7 NEXA AI queries each calendar month for coursework explanations and study help.'
     }
   ];
 
@@ -385,11 +388,11 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
     { name: 'Target GPA Modeling', basic: '—', student: 'Included', pro: 'Included', premium: 'Included' },
     { name: 'Study Planner Plans', basic: '2 Active Plans', student: 'Unlimited', pro: 'Unlimited', premium: 'Unlimited' },
     { name: 'Study Streaks & Timelines', basic: 'Included', student: 'Included', pro: 'Included', premium: 'Included' },
-    { name: 'Test Prep Simulation', basic: '3 Tests / mo', student: '15 Tests / mo', pro: 'Unlimited', premium: 'Unlimited' },
-    { name: 'AI Tutor Queries', basic: '10 / mo', student: '100 / mo', pro: '300 / mo', premium: '1,000 / mo' },
+    { name: 'Test Prep Simulation', basic: '5 / mo', student: '10 / mo', pro: '20 / mo', premium: 'Unlimited' },
+    { name: 'NEXA AI Queries', basic: '7 / mo', student: '15 / mo', pro: '30 / mo', premium: 'Unlimited' },
     { name: 'Multi-Mode AI Problem Solver', basic: '—', student: '—', pro: 'Included', premium: 'Included' },
     { name: 'Tutor Marketplace Browsing', basic: 'Included', student: 'Included', pro: 'Included', premium: 'Included' },
-    { name: 'Verified Tutor Booking', basic: '—', student: '5 Bookings / mo', pro: 'Unlimited', premium: 'Unlimited' },
+    { name: 'Tutor Session Booking', basic: '5 / mo', student: '10 / mo', pro: '20 / mo', premium: 'Unlimited' },
     { name: 'Private Cohort Study Groups', basic: '—', student: 'Included', pro: 'Included', premium: 'Included' },
     { name: 'Live Video Tutoring', basic: '—', student: '—', pro: '10 hrs / mo', premium: 'Unlimited' },
     { name: 'Advanced Predictive Analytics', basic: '—', student: '—', pro: 'Included', premium: 'Included' },

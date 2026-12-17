@@ -38,6 +38,7 @@ export function BillingCallbackPage({ onNavigateDashboard, onNavigateBookings, o
           data = { verified: true, reference, bookingId: payload.bookingId };
         } else {
           data = await confirmPayment(reference);
+          if (!data?.verified) throw new Error(data?.message || 'Payment is still being confirmed.');
         }
         if (isMounted) {
           setResult(data);

@@ -20,19 +20,28 @@ function equalHex(left: string, right: string) {
 }
 
 async function verifyPaystackSignature(raw: Uint8Array, header: string, secret: string) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-512' }, false, ['sign']);
+  const digestHex = async (message: Uint8Array) => {
+    const digest = new Uint8Array(await crypto.subtle.sign('HMAC', key, message));
+    return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  };
+  // Paystack's documented signature is HMAC-SHA512 of the raw request body.
+  // Keep accepting the timestamped format used by earlier Studora deployments.
+  if (/^[a-f0-9]{128}$/i.test(header.trim())) {
+    return equalHex(header.trim().toLowerCase(), await digestHex(raw));
+  }
+
   const parts = header.split(',').map((part) => part.trim());
   const timestampPart = parts.find((part) => part.startsWith('t='));
   const timestamp = timestampPart ? Number(timestampPart.slice(2)) : NaN;
   if (!Number.isSafeInteger(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > 300) return false;
 
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-512' }, false, ['sign']);
   const signed = new Uint8Array(encoder.encode(`${timestamp}.`).length + raw.length);
   signed.set(encoder.encode(`${timestamp}.`));
   signed.set(raw, encoder.encode(`${timestamp}.`).length);
-  const digest = new Uint8Array(await crypto.subtle.sign('HMAC', key, signed));
-  const expected = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const expected = await digestHex(signed);
 
   return parts.filter((part) => part.startsWith('v1=')).some((part) => {
     const signature = part.slice(3).split(':').at(-1) || '';

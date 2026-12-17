@@ -3,6 +3,11 @@ import http from 'http';
 import https from 'https';
 import { db } from './db.js';
 
+const SHARED_QUOTA_FEATURES = {
+  AI_TUTOR_ADVANCED: 'AI_TUTOR',
+  TEST_PREP_ADVANCED: 'TEST_PREP_BASIC',
+};
+
 // Server-side Paystack Configuration (NEVER exposed to frontend)
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
 const PAYSTACK_BASE_URL = process.env.PAYSTACK_BASE_URL || 'https://api.paystack.co';
@@ -141,7 +146,7 @@ export async function getUserSubscription(userId) {
   // Check for expired status on paid plans
   const now = new Date();
   const periodEnd = new Date(sub.current_period_end);
-  if (sub.plan_code !== 'basic' && periodEnd < now && (sub.status === 'active' || sub.status === 'non_renewing')) {
+  if (sub.plan_code !== 'basic' && periodEnd <= now && ['active', 'trialing', 'non_renewing', 'past_due'].includes(sub.status)) {
     await db.query(`
       UPDATE user_subscriptions 
       SET status = 'expired', updated_at = CURRENT_TIMESTAMP
@@ -161,7 +166,9 @@ export async function getUserSubscription(userId) {
     currency: sub.currency,
     interval: sub.interval,
     status: sub.status,
-    isActive: sub.status === 'active' || sub.status === 'trialing' || (sub.status === 'non_renewing' && periodEnd > now),
+    isActive: sub.plan_code === 'basic'
+      ? ['active', 'trialing'].includes(sub.status)
+      : periodEnd > now && ['active', 'trialing', 'non_renewing', 'past_due'].includes(sub.status),
     currentPeriodStart: sub.current_period_start,
     currentPeriodEnd: sub.current_period_end,
     cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
@@ -189,8 +196,9 @@ export async function getUserEntitlements(userId) {
 
   // Determine current period date range for usage
   const today = new Date();
-  const periodStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
-  const periodEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split('T')[0];
+  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  const periodStart = monthStart.toISOString().slice(0, 10);
+  const periodEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
 
   // Fetch current monthly usage for this user
   const usageRes = await db.query(`
@@ -201,7 +209,8 @@ export async function getUserEntitlements(userId) {
 
   const usageMap = {};
   for (const u of usageRes.rows) {
-    usageMap[u.feature_code] = u.usage_count;
+    const quotaFeature = SHARED_QUOTA_FEATURES[u.feature_code] || u.feature_code;
+    usageMap[quotaFeature] = (usageMap[quotaFeature] || 0) + u.usage_count;
   }
 
   const features = {};
@@ -212,7 +221,8 @@ export async function getUserEntitlements(userId) {
   for (const e of entRes.rows) {
     features[e.feature_code] = Boolean(e.is_enabled);
     limits[e.feature_code] = e.limit_value; // null = unlimited
-    const count = usageMap[e.feature_code] || 0;
+    const quotaFeature = SHARED_QUOTA_FEATURES[e.feature_code] || e.feature_code;
+    const count = usageMap[quotaFeature] || 0;
     usage[e.feature_code] = count;
 
     if (e.limit_value === null || e.limit_value === undefined) {
@@ -247,58 +257,89 @@ export async function getUserEntitlements(userId) {
  * 4. Atomic usage increment with limit check (concurrency-safe)
  */
 export async function atomicIncrementUsage(userId, featureCode, increment = 1) {
-  const entitlements = await getUserEntitlements(userId);
-
-  if (!entitlements.features[featureCode]) {
-    const error = new Error(`Feature ${featureCode} is not available on your current plan (${entitlements.plan.name}).`);
-    error.code = 'FEATURE_NOT_AVAILABLE';
-    error.statusCode = 403;
+  if (!Number.isInteger(increment) || increment < 1) {
+    const error = new Error('Usage increment must be a positive integer.');
+    error.code = 'INVALID_USAGE_INCREMENT';
+    error.statusCode = 400;
     throw error;
   }
-
-  const limit = entitlements.limits[featureCode];
   const today = new Date();
-  const periodStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
-  const periodEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split('T')[0];
+  const periodStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)).toISOString().slice(0, 10);
+  const periodEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+  const quotaFeatureCode = SHARED_QUOTA_FEATURES[featureCode] || featureCode;
+  const usageId = `usg_${userId}_${quotaFeatureCode}_${periodStart}`;
 
-  const usageId = `usg_${userId}_${featureCode}_${periodStart}`;
-
-  // Atomic PostgreSQL Upsert with Limit Gate
+  // Read the effective plan and reserve its quota in one statement. This keeps
+  // a concurrent upgrade, downgrade, or expiration from using stale limits.
   const query = `
+    WITH effective_plan AS (
+      SELECT CASE WHEN us.id IS NOT NULL THEN us.plan_id ELSE basic.id END AS plan_id
+      FROM subscription_plans AS basic
+      LEFT JOIN user_subscriptions AS us ON us.user_id = $2
+        AND us.plan_id <> basic.id
+        AND us.status IN ('active', 'trialing', 'non_renewing', 'past_due')
+        AND us.current_period_end > CURRENT_TIMESTAMP
+      WHERE basic.code = 'basic'
+      ORDER BY us.current_period_end DESC
+      LIMIT 1
+    ), entitlement AS (
+      SELECT access.is_enabled, quota.limit_value
+      FROM effective_plan ep
+      JOIN plan_entitlements access ON access.plan_id = ep.plan_id AND access.feature_code = $3
+      JOIN plan_entitlements quota ON quota.plan_id = ep.plan_id AND quota.feature_code = $7
+    )
     INSERT INTO subscription_usage (id, user_id, feature_code, period_start, period_end, usage_count, limit_value)
-    VALUES ($1, $2, $3, $4, $5, $6, $7)
+    SELECT $1, $2, $7, $4, $5, $6, entitlement.limit_value
+    FROM entitlement
+    WHERE entitlement.is_enabled = true
     ON CONFLICT (user_id, feature_code, period_start)
     DO UPDATE SET
       usage_count = subscription_usage.usage_count + $6,
       limit_value = EXCLUDED.limit_value,
+      period_end = EXCLUDED.period_end,
       updated_at = CURRENT_TIMESTAMP
     WHERE EXCLUDED.limit_value IS NULL
        OR subscription_usage.usage_count + $6 <= EXCLUDED.limit_value
     RETURNING usage_count, limit_value;
   `;
 
-  if (limit !== null && increment > limit) {
-    const err = new Error(`Monthly usage limit for ${featureCode} reached. Upgrade plan for higher capacity.`);
-    err.code = 'USAGE_LIMIT_REACHED';
-    err.statusCode = 429;
-    throw err;
-  }
-
-  const res = await db.query(query, [usageId, userId, featureCode, periodStart, periodEnd, increment, limit]);
+  const res = await db.query(query, [usageId, userId, featureCode, periodStart, periodEnd, increment, quotaFeatureCode]);
   if (res.rows.length === 0) {
-    const err = new Error(`Monthly usage limit for ${featureCode} reached. Upgrade plan for higher capacity.`);
-    err.code = 'USAGE_LIMIT_REACHED';
-    err.statusCode = 429;
-    throw err;
+    const entitlements = await getUserEntitlements(userId);
+    if (!entitlements.features[featureCode]) {
+      const error = new Error(`Feature ${featureCode} is not available on your current plan (${entitlements.plan.name}).`);
+      error.code = 'FEATURE_NOT_AVAILABLE';
+      error.statusCode = 403;
+      throw error;
+    }
+    const error = new Error(`Monthly usage limit for ${featureCode} reached. Upgrade plan for higher capacity.`);
+    error.code = 'USAGE_LIMIT_REACHED';
+    error.statusCode = 429;
+    throw error;
   }
   const newCount = res.rows[0].usage_count;
+  const limit = res.rows[0].limit_value;
 
   return {
-    featureCode,
+    featureCode: quotaFeatureCode,
     usageCount: newCount,
     limit,
-    remaining: limit !== null ? Math.max(0, limit - newCount) : null
+    remaining: limit !== null ? Math.max(0, limit - newCount) : null,
+    periodStart
   };
+}
+
+/** Refund one server-reserved usage unit after an operation fails before completion. */
+export async function releaseFeatureUsage(userId, featureCode, periodStart) {
+  if (!userId || !featureCode || !/^\d{4}-\d{2}-\d{2}$/.test(String(periodStart || ''))) return false;
+  featureCode = SHARED_QUOTA_FEATURES[featureCode] || featureCode;
+  const result = await db.query(`
+    UPDATE subscription_usage
+    SET usage_count = usage_count - 1, updated_at = CURRENT_TIMESTAMP
+    WHERE user_id = $1 AND feature_code = $2 AND period_start = $3 AND usage_count > 0
+    RETURNING usage_count;
+  `, [userId, featureCode, periodStart]);
+  return result.rows.length > 0;
 }
 
 /**
@@ -489,28 +530,45 @@ export async function verifyPayment(reference, expectedUserId = null) {
       }
 
       // Update or Create Subscription atomically with transaction confirmation
-      const subCheck = await db.query(`SELECT id FROM user_subscriptions WHERE user_id = $1;`, [tx.user_id]);
+      const newSubCode = paystackData.data.subscription?.subscription_code || paystackData.data.subscription_code || null;
+      const newEmailToken = paystackData.data.subscription?.email_token || paystackData.data.email_token || null;
+      const subCheck = await db.query(
+        `SELECT id, paystack_subscription_code, paystack_email_token FROM user_subscriptions WHERE user_id = $1;`,
+        [tx.user_id]
+      );
       if (subCheck.rows.length > 0) {
+        const prev = subCheck.rows[0];
+        const shouldCleanup = Boolean(prev.paystack_subscription_code && prev.paystack_subscription_code !== newSubCode);
         await db.query(`
           UPDATE user_subscriptions
           SET plan_id = $1, status = 'active', current_period_start = $2, current_period_end = $3,
               cancel_at_period_end = false, authorization_reference = $4,
               paystack_customer_code = COALESCE($5, paystack_customer_code),
+              paystack_subscription_code = COALESCE($6, paystack_subscription_code),
+              paystack_email_token = COALESCE($7, paystack_email_token),
+              previous_paystack_subscription_code = CASE WHEN $8 THEN paystack_subscription_code ELSE previous_paystack_subscription_code END,
+              previous_paystack_email_token = CASE WHEN $8 THEN paystack_email_token ELSE previous_paystack_email_token END,
+              cleanup_status = CASE WHEN $8 THEN 'pending' ELSE cleanup_status END,
+              cleanup_error = CASE WHEN $8 THEN NULL ELSE cleanup_error END,
+              cleanup_updated_at = CASE WHEN $8 THEN CURRENT_TIMESTAMP ELSE cleanup_updated_at END,
               updated_at = CURRENT_TIMESTAMP
-          WHERE id = $6;
+          WHERE id = $9;
         `, [
           tx.plan_id,
           paidAt.toISOString(),
           periodEnd.toISOString(),
           reference,
           paystackData.data.customer?.customer_code || null,
-          subCheck.rows[0].id
+          newSubCode,
+          newEmailToken,
+          shouldCleanup,
+          prev.id
         ]);
       } else {
         const subId = 'sub_' + Date.now();
         await db.query(`
-          INSERT INTO user_subscriptions (id, user_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end, authorization_reference, paystack_customer_code)
-          VALUES ($1, $2, $3, 'active', $4, $5, false, $6, $7);
+          INSERT INTO user_subscriptions (id, user_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end, authorization_reference, paystack_customer_code, paystack_subscription_code, paystack_email_token)
+          VALUES ($1, $2, $3, 'active', $4, $5, false, $6, $7, $8, $9);
         `, [
           subId,
           tx.user_id,
@@ -518,7 +576,9 @@ export async function verifyPayment(reference, expectedUserId = null) {
           paidAt.toISOString(),
           periodEnd.toISOString(),
           reference,
-          paystackData.data.customer?.customer_code || null
+          paystackData.data.customer?.customer_code || null,
+          newSubCode,
+          newEmailToken
         ]);
       }
 
@@ -527,6 +587,8 @@ export async function verifyPayment(reference, expectedUserId = null) {
       await db.query('ROLLBACK').catch(() => {});
       throw txErr;
     }
+
+    await reconcilePendingSubscriptionCleanup(tx.user_id).catch(() => {});
 
     return {
       verified: true,
@@ -548,6 +610,46 @@ export async function verifyPayment(reference, expectedUserId = null) {
       reference: tx.reference,
       message: 'Payment verification did not indicate success.'
     };
+  }
+}
+
+/**
+ * 6b. Idempotently disable previous Paystack subscription left pending after an upgrade
+ */
+export async function reconcilePendingSubscriptionCleanup(userId, paystackClient = paystackRequest) {
+  const res = await db.query(`
+    SELECT id, previous_paystack_subscription_code, previous_paystack_email_token, cleanup_status
+    FROM user_subscriptions
+    WHERE user_id = $1;
+  `, [userId]);
+
+  const sub = res.rows[0];
+  if (!sub || sub.cleanup_status !== 'pending' || !sub.previous_paystack_subscription_code) {
+    return { reconciled: false, status: sub?.cleanup_status || 'none' };
+  }
+
+  try {
+    if (!sub.previous_paystack_email_token) {
+      throw new Error('Previous Paystack email token is missing for subscription disablement.');
+    }
+    await paystackClient('/subscription/disable', 'POST', {
+      code: sub.previous_paystack_subscription_code,
+      token: sub.previous_paystack_email_token
+    });
+    await db.query(`
+      UPDATE user_subscriptions
+      SET cleanup_status = 'completed', cleanup_error = NULL, cleanup_updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1;
+    `, [sub.id]);
+    return { reconciled: true, status: 'completed' };
+  } catch (err) {
+    console.error('[Billing] Pending old-subscription cleanup failed:', err.message);
+    await db.query(`
+      UPDATE user_subscriptions
+      SET cleanup_status = 'pending', cleanup_error = $1, cleanup_updated_at = CURRENT_TIMESTAMP
+      WHERE id = $2;
+    `, [err.message || 'Subscription disablement failed.', sub.id]);
+    return { reconciled: false, status: 'pending', error: err.message };
   }
 }
 
@@ -894,7 +996,9 @@ export async function getAdminBillingMetrics() {
   const subCounts = await db.query(`
     SELECT sp.code, sp.name, COUNT(us.id) as subscriber_count
     FROM subscription_plans sp
-    LEFT JOIN user_subscriptions us ON sp.id = us.plan_id AND us.status = 'active'
+    LEFT JOIN user_subscriptions us ON sp.id = us.plan_id
+      AND us.status IN ('active', 'trialing', 'non_renewing')
+      AND us.current_period_end > CURRENT_TIMESTAMP
     GROUP BY sp.code, sp.name, sp.display_order
     ORDER BY sp.display_order ASC;
   `);

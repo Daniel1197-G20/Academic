@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api/client';
+import { syncEngine, SYNC_EVENTS } from '../lib/sync/syncEngine';
 
 const BillingContext = createContext(null);
 
@@ -54,6 +55,38 @@ export function BillingProvider({ children, currentUser, showToast }) {
     fetchBillingState();
   }, [fetchBillingState]);
 
+  useEffect(() => {
+    if (!currentUser) return undefined;
+    let timer;
+    const scheduleRefresh = () => {
+      const now = new Date();
+      const nextMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 2);
+      timer = setTimeout(() => {
+        fetchBillingState();
+        scheduleRefresh();
+      }, Math.min(Math.max(1000, nextMonth - now.getTime()), 24 * 60 * 60 * 1000));
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') fetchBillingState();
+    };
+    scheduleRefresh();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [currentUser, fetchBillingState]);
+
+  useEffect(() => {
+    if (!currentUser) return undefined;
+    const unsubscribeBilling = syncEngine.subscribe(SYNC_EVENTS.BILLING_UPDATED, fetchBillingState);
+    const unsubscribeRecovery = syncEngine.subscribe('recovery', fetchBillingState);
+    return () => {
+      unsubscribeBilling();
+      unsubscribeRecovery();
+    };
+  }, [currentUser, fetchBillingState]);
+
   // Gating helpers
   const canAccess = useCallback((featureCode) => {
     if (!entitlements || !entitlements.features) return false;
@@ -99,7 +132,7 @@ export function BillingProvider({ children, currentUser, showToast }) {
   };
 
   // Payment Verification flow
-  const confirmPayment = async (reference) => {
+  const confirmPayment = useCallback(async (reference) => {
     try {
       const res = await api.verifyPayment(reference);
       await fetchBillingState();
@@ -110,7 +143,7 @@ export function BillingProvider({ children, currentUser, showToast }) {
       }
       throw err;
     }
-  };
+  }, [fetchBillingState, showToast]);
 
   // Cancel subscription flow
   const cancelPlan = async () => {

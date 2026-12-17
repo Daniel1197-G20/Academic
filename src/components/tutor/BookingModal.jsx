@@ -12,6 +12,7 @@ import {
   WalletCards
 } from 'lucide-react';
 import { Avatar, Button, Modal } from '../ui';
+import { useBilling } from '../../context/BillingContext';
 import { supabase } from '../../lib/supabase/client';
 import {
   availabilityDayForDate,
@@ -41,6 +42,7 @@ function getInitials(name = '') {
 }
 
 export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onNavigate, showToast }) {
+  const { getLimit, getUsage, loading: billingLoading, refetchBilling } = useBilling();
   const tutorId = tutor?.tutorId || tutor?.id;
   const [subject, setSubject] = useState('');
   const [slotDate, setSlotDate] = useState('');
@@ -55,9 +57,21 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
   const [error, setError] = useState('');
   const [createdBooking, setCreatedBooking] = useState(null);
   const [closing, setClosing] = useState(false);
+  const [bookingQuotaLoading, setBookingQuotaLoading] = useState(false);
   const closeTimer = useRef(null);
   const requestId = useRef(0);
   const bookingFormId = useId();
+  const bookingLimit = getLimit('TUTOR_BOOKING');
+  const bookingUsage = getUsage('TUTOR_BOOKING');
+  const bookingQuotaReached = bookingLimit != null && bookingUsage >= bookingLimit;
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let current = true;
+    setBookingQuotaLoading(true);
+    refetchBilling().finally(() => { if (current) setBookingQuotaLoading(false); });
+    return () => { current = false; };
+  }, [isOpen, refetchBilling]);
 
   useEffect(() => {
     if (!isOpen || !tutorId) return undefined;
@@ -129,6 +143,7 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
+    if (bookingQuotaReached) return setError('You have used this month’s tutor booking allowance. It resets on the 1st.');
     if (!hasPrice) return setError('This tutor has not listed a session price yet.');
     if (!availableSessionLengths.includes(durationHours)) return setError('This tutor has not set a price for that session length.');
     if (availabilityError) return setError('Tutor availability could not be loaded. Please try again later.');
@@ -219,8 +234,8 @@ export function BookingModal({ tutor, isOpen, onClose, onPaymentInitialized, onN
           <p className="hidden text-xs text-muted dark:text-white/50 sm:block">No payment is taken when you request a session.</p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button type="button" variant="outline" onClick={handleClose} disabled={loading} className="min-h-12 sm:min-h-11">Cancel</Button>
-            <Button type="submit" form={bookingFormId} variant="academic" loading={loading} disabled={!hasPrice || availabilityLoading || Boolean(availabilityError) || !availability.length} className="min-h-12 min-w-44 px-6 sm:min-h-11">
-              {loading ? 'Sending request…' : 'Request Session'}
+            <Button type="submit" form={bookingFormId} variant="academic" loading={loading} disabled={billingLoading || bookingQuotaLoading || bookingQuotaReached || !hasPrice || availabilityLoading || Boolean(availabilityError) || !availability.length} className="min-h-12 min-w-44 px-6 sm:min-h-11">
+              {loading ? 'Sending request…' : bookingQuotaLoading ? 'Checking allowance…' : bookingQuotaReached ? 'Monthly allowance used' : 'Request Session'}
             </Button>
           </div>
         </div>

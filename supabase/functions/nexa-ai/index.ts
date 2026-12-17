@@ -35,6 +35,13 @@ function clients(request: Request) {
   return { userClient, token };
 }
 
+function adminClient() {
+  const url = Deno.env.get('SUPABASE_URL');
+  const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+  if (!url || !secretKeys.default) throw new Error('Supabase service credentials are not configured.');
+  return createClient(url, secretKeys.default, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
 function normalizeProviderUrl(raw: string) {
   const url = new URL(raw);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('AI provider endpoint must be an HTTPS URL.');
@@ -95,6 +102,18 @@ async function createConversation(client: ReturnType<typeof createClient>, userI
   return { conversation };
 }
 
+async function refundUsage(userId: string, featureCode: string, periodStart: string | undefined) {
+  if (!periodStart) return;
+  try {
+    const { error } = await adminClient().rpc('release_feature_usage', {
+      p_user_id: userId, p_feature_code: featureCode, p_period_start: periodStart,
+    });
+    if (error) throw error;
+  } catch (error) {
+    console.error('[nexa-ai] Failed to refund incomplete generation usage:', error instanceof Error ? error.message : 'unknown error');
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return fail('Method not allowed.', 405);
@@ -110,6 +129,8 @@ Deno.serve(async (request) => {
 
   const body = await request.json().catch(() => ({}));
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  const mode = body.mode === 'advanced' ? 'advanced' : 'standard';
+  const featureCode = mode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR';
   if (!prompt) return fail('Prompt is required.');
   if (prompt.length > 8000) return fail('NEXA messages must be 8,000 characters or fewer.', 413);
 
@@ -118,16 +139,6 @@ Deno.serve(async (request) => {
   const providerUrl = normalizeProviderUrl(Deno.env.get('GROQ_API_URL') || 'https://api.groq.com/openai/v1/chat/completions');
   const model = Deno.env.get('GROQ_MODEL') || 'openai/gpt-oss-120b';
   const user = (await userClient.auth.getUser()).data.user!;
-
-  const { data: usage, error: usageError } = await userClient.rpc('consume_feature_usage', { p_feature_code: 'AI_TUTOR' });
-  if (usageError) {
-    const code = usageError.code === '22023' ? 'USAGE_LIMIT_REACHED' : usageError.code === '42501' ? 'FEATURE_NOT_AVAILABLE' : 'NEXA_USAGE_ERROR';
-    const status = code === 'USAGE_LIMIT_REACHED' ? 429 : code === 'FEATURE_NOT_AVAILABLE' ? 403 : 503;
-    const message = code === 'USAGE_LIMIT_REACHED' ? 'Your monthly NEXA message limit has been reached.'
-      : code === 'FEATURE_NOT_AVAILABLE' ? 'NEXA is not included in your current plan.'
-        : 'NEXA could not verify your usage quota. Please try again.';
-    return fail(message, status, code);
-  }
 
   let conversation: { id: string; title: string };
   try {
@@ -160,6 +171,22 @@ Deno.serve(async (request) => {
     { role: 'user', content: prompt },
   ];
 
+  const { data: usage, error: usageError } = await userClient.rpc('consume_feature_usage', { p_feature_code: featureCode });
+  if (usageError) {
+    const code = usageError.code === '22023' ? 'USAGE_LIMIT_REACHED' : usageError.code === '42501' ? 'FEATURE_NOT_AVAILABLE' : 'NEXA_USAGE_ERROR';
+    const status = code === 'USAGE_LIMIT_REACHED' ? 429 : code === 'FEATURE_NOT_AVAILABLE' ? 403 : 503;
+    const message = code === 'USAGE_LIMIT_REACHED' ? 'Your monthly NEXA message limit has been reached.'
+      : code === 'FEATURE_NOT_AVAILABLE' ? 'NEXA is not included in your current plan.'
+        : 'NEXA could not verify your usage quota. Please try again.';
+    return fail(message, status, code);
+  }
+  let quotaRefunded = false;
+  const refundQuota = async () => {
+    if (quotaRefunded) return;
+    quotaRefunded = true;
+    await refundUsage(user.id, featureCode, usage?.periodStart);
+  };
+
   const controller = new AbortController();
   request.signal.addEventListener('abort', () => controller.abort(), { once: true });
   let upstream: Response;
@@ -171,6 +198,7 @@ Deno.serve(async (request) => {
       body: JSON.stringify({ model, messages, temperature: 0.5, max_completion_tokens: 2048, stream: true }),
     });
   } catch (error) {
+    await refundQuota();
     if (controller.signal.aborted) return fail('Generation was stopped.', 499, 'GENERATION_ABORTED');
     console.error('[nexa-ai] Provider request failed:', error instanceof Error ? error.message : 'unknown error');
     return fail('NEXA could not reach its AI provider. Please try again.', 502, 'AI_PROVIDER_ERROR');
@@ -178,6 +206,7 @@ Deno.serve(async (request) => {
   if (!upstream.ok || !upstream.body) {
     const status = upstream.status;
     await upstream.body?.cancel().catch(() => {});
+    await refundQuota();
     console.error('[nexa-ai] Provider returned HTTP', status);
     return fail('NEXA could not complete this response. Please try again.', 502, 'AI_PROVIDER_ERROR');
   }
@@ -238,12 +267,14 @@ Deno.serve(async (request) => {
           streamController.close();
           finalized = true;
         } catch (error) {
+          await refundQuota();
           if (!controller.signal.aborted) {
             console.error('[nexa-ai] Generation failed:', error instanceof Error ? error.message : 'unknown error');
             streamController.enqueue(sse({ type: 'error', error: 'NEXA could not save or complete your answer. Please retry.' }));
             streamController.close();
           }
         } finally {
+          if (!finalized) await refundQuota();
           if (!finalized || controller.signal.aborted) await upstreamReader.cancel().catch(() => {});
         }
       })();
@@ -251,6 +282,7 @@ Deno.serve(async (request) => {
     async cancel() {
       controller.abort();
       await upstreamReader.cancel().catch(() => {});
+      if (!finalized) await refundQuota();
     },
   });
 

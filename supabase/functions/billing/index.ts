@@ -37,8 +37,10 @@ async function paystack(path: string, method: 'GET' | 'POST', body?: unknown) {
 }
 
 function periodActive(sub: any) {
-  return ['active', 'trialing'].includes(sub.status) ||
-    (sub.status === 'non_renewing' && new Date(sub.current_period_end) > new Date());
+  const inPeriod = new Date(sub.current_period_end).getTime() > Date.now();
+  if (sub.subscription_plans?.code === 'basic') return ['active', 'trialing'].includes(sub.status);
+  // A failed renewal does not erase access already paid for through this period.
+  return inPeriod && ['active', 'trialing', 'non_renewing', 'past_due'].includes(sub.status);
 }
 
 Deno.serve(async (request) => {
@@ -96,7 +98,7 @@ Deno.serve(async (request) => {
 
     if (action === 'subscription') {
       const plan = sub.subscription_plans;
-      const expired = plan.code !== 'basic' && new Date(sub.current_period_end) < new Date() && ['active', 'non_renewing'].includes(sub.status);
+      const expired = plan.code !== 'basic' && new Date(sub.current_period_end) <= new Date() && ['active', 'trialing', 'non_renewing', 'past_due'].includes(sub.status);
       if (expired) {
         const { error } = await admin.from('user_subscriptions').update({ status: 'expired' }).eq('id', sub.id);
         if (error) throw error;
@@ -114,6 +116,11 @@ Deno.serve(async (request) => {
 
     if (action === 'entitlements') {
       const active = periodActive(sub);
+      if (sub.subscription_plans.code !== 'basic' && !active && new Date(sub.current_period_end) <= new Date() && ['active', 'trialing', 'non_renewing', 'past_due'].includes(sub.status)) {
+        const { error } = await admin.from('user_subscriptions').update({ status: 'expired' }).eq('id', sub.id);
+        if (error) throw error;
+        sub.status = 'expired';
+      }
       const effectiveCode = active ? sub.subscription_plans.code : 'basic';
       const { data: plan, error: planError } = await admin.from('subscription_plans').select('id, code, name').eq('code', effectiveCode).single();
       if (planError) throw planError;
@@ -121,12 +128,25 @@ Deno.serve(async (request) => {
         .select('feature_code, is_enabled, limit_value').eq('plan_id', plan.id);
       if (entriesError) throw entriesError;
       const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0);
-      const end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+      const nextMonth = new Date(start.getFullYear(), start.getMonth() + 1, 1);
       const periodStart = start.toISOString().slice(0, 10);
       const { data: usageRows, error: usageError } = await admin.from('subscription_usage')
         .select('feature_code, usage_count').eq('user_id', user.id).eq('period_start', periodStart);
       if (usageError) throw usageError;
-      const usageMap = Object.fromEntries((usageRows || []).map((row: any) => [row.feature_code, row.usage_count]));
+      const usageMap: Record<string, number> = {};
+      for (const row of usageRows || []) {
+        const sharedFeature = row.feature_code === 'AI_TUTOR_ADVANCED' ? 'AI_TUTOR'
+          : row.feature_code === 'TEST_PREP_ADVANCED' ? 'TEST_PREP_BASIC' : row.feature_code;
+        usageMap[sharedFeature] = (usageMap[sharedFeature] || 0) + row.usage_count;
+      }
+      const { count: bookingUsage, error: bookingUsageError } = await admin.from('tutor_bookings')
+        .select('id', { count: 'exact', head: true })
+        .eq('student_id', user.id)
+        .not('accepted_at', 'is', null)
+        .gte('accepted_at', start.toISOString())
+        .lt('accepted_at', nextMonth.toISOString());
+      if (bookingUsageError) throw bookingUsageError;
+      usageMap.TUTOR_BOOKING = bookingUsage || 0;
       const features: Record<string, boolean> = {}, limits: Record<string, number | null> = {};
       const usage: Record<string, number> = {}, remaining: Record<string, number | null> = {};
       for (const entry of entries || []) {
@@ -153,14 +173,27 @@ Deno.serve(async (request) => {
       const { data: plan, error } = await admin.from('subscription_plans')
         .select('id, code, name, amount_kobo, currency, paystack_plan_code, is_active')
         .eq('code', planCode).maybeSingle();
-      if (error) throw error;
+      if (error) {
+        console.error(JSON.stringify({ stage: 'checkout.plan_lookup', action, status: 500, error: error.message }));
+        throw error;
+      }
       if (!plan || !plan.is_active) return fail('Invalid or inactive subscription plan selected.', 404);
       if (periodActive(sub) && sub.subscription_plans.code === plan.code && !sub.cancel_at_period_end) {
         return fail(`You already have an active ${plan.name} subscription.`, 409, 'SUBSCRIPTION_ALREADY_ACTIVE');
       }
       const expectedPlanEnv = ({ student: 'PAYSTACK_PLAN_STUDENT_CODE', pro: 'PAYSTACK_PLAN_PRO_CODE', premium: 'PAYSTACK_PLAN_PREMIUM_CODE' } as Record<string, string>)[plan.code];
       const paystackSecret = Deno.env.get('PAYSTACK_SECRET_KEY') || '';
-      if (!paystackSecret || !expectedPlanEnv || !Deno.env.get(expectedPlanEnv) || plan.paystack_plan_code !== Deno.env.get(expectedPlanEnv)) {
+      const configuredPlanCode = expectedPlanEnv ? Deno.env.get(expectedPlanEnv) : '';
+      if (!paystackSecret || !expectedPlanEnv || !configuredPlanCode || plan.paystack_plan_code !== configuredPlanCode) {
+        console.error(JSON.stringify({
+          stage: 'checkout.config_check',
+          action,
+          status: 503,
+          planCode: plan.code,
+          hasSecret: Boolean(paystackSecret),
+          hasEnvPlanCode: Boolean(configuredPlanCode),
+          planCodeMatches: Boolean(configuredPlanCode && plan.paystack_plan_code === configuredPlanCode),
+        }));
         return fail(`Paystack recurring plan is not configured for ${plan.name}.`, 503, 'PAYSTACK_PLAN_NOT_CONFIGURED');
       }
       const email = user.email;
@@ -209,10 +242,15 @@ Deno.serve(async (request) => {
       const result = await paystack(`/transaction/verify/${encodeURIComponent(reference)}`, 'GET');
       const paid = result.data;
       if (paid?.status !== 'success') {
-        const status = paid?.status === 'abandoned' ? 'abandoned' : 'failed';
-        await admin.from('payment_transactions').update({ status }).eq('id', transaction.id).eq('status', 'pending');
-        return json({ verified: false, status: paid?.status || 'failed', reference,
-          message: 'Payment verification did not indicate success.' });
+        const providerStatus = String(paid?.status || 'pending').toLowerCase();
+        const terminalStatus = ['abandoned', 'failed', 'reversed'].includes(providerStatus);
+        if (terminalStatus) {
+          const { error: updateError } = await admin.from('payment_transactions')
+            .update({ status: providerStatus }).eq('id', transaction.id).eq('status', 'pending');
+          if (updateError) throw updateError;
+        }
+        return json({ verified: false, status: providerStatus, reference,
+          message: terminalStatus ? 'Paystack did not complete this payment.' : 'Payment is still pending confirmation.' });
       }
       if (paid.reference !== transaction.reference || Number(paid.amount) !== Number(transaction.amount_kobo) ||
         String(paid.currency || '').toUpperCase() !== String(transaction.currency || '').toUpperCase()) {
@@ -227,6 +265,34 @@ Deno.serve(async (request) => {
         p_email_token: paid.subscription?.email_token || paid.email_token || null,
       });
       if (fulfillError) throw fulfillError;
+
+      // Safely disable previous Paystack subscription if an upgrade left cleanup pending
+      const { data: updatedSub } = await admin.from('user_subscriptions')
+        .select('id, previous_paystack_subscription_code, previous_paystack_email_token, cleanup_status')
+        .eq('user_id', user.id).maybeSingle();
+      if (updatedSub?.cleanup_status === 'pending' && updatedSub.previous_paystack_subscription_code) {
+        try {
+          if (!updatedSub.previous_paystack_email_token) {
+            throw new Error('Previous Paystack email token is missing for subscription disablement.');
+          }
+          await paystack('/subscription/disable', 'POST', {
+            code: updatedSub.previous_paystack_subscription_code,
+            token: updatedSub.previous_paystack_email_token,
+          });
+          await admin.from('user_subscriptions').update({
+            cleanup_status: 'completed',
+            cleanup_error: null,
+            cleanup_updated_at: new Date().toISOString(),
+          }).eq('id', updatedSub.id);
+        } catch (cleanupErr) {
+          console.error('Pending old-subscription cleanup failed:', cleanupErr);
+          await admin.from('user_subscriptions').update({
+            cleanup_status: 'pending',
+            cleanup_error: cleanupErr instanceof Error ? cleanupErr.message : 'Subscription disablement failed.',
+            cleanup_updated_at: new Date().toISOString(),
+          }).eq('id', updatedSub.id);
+        }
+      }
       return json(fulfilled);
     }
 
@@ -270,7 +336,7 @@ Deno.serve(async (request) => {
         (async () => {
           const rows: any[] = [];
           for (let offset = 0;; offset += 1000) {
-            const { data, error } = await admin.from('user_subscriptions').select('plan_id, status').range(offset, offset + 999);
+            const { data, error } = await admin.from('user_subscriptions').select('plan_id, status, current_period_end').range(offset, offset + 999);
             if (error) throw error;
             rows.push(...(data || []));
             if ((data || []).length < 1000) break;
@@ -282,7 +348,8 @@ Deno.serve(async (request) => {
       const planCounts = (plans || []).map((plan: any) => ({
         code: plan.code,
         name: plan.name,
-        count: (subscriptions || []).filter((item: any) => item.plan_id === plan.id && item.status === 'active').length,
+        count: (subscriptions || []).filter((item: any) => item.plan_id === plan.id &&
+          ['active', 'trialing', 'non_renewing', 'past_due'].includes(item.status) && new Date(item.current_period_end) > new Date()).length,
       }));
       const statusBreakdown: Record<string, number> = {};
       for (const item of subscriptions || []) statusBreakdown[item.status] = (statusBreakdown[item.status] || 0) + 1;

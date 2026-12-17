@@ -54,6 +54,8 @@ import { Button, Badge } from '../../components/ui';
 import { api } from '../../services/api/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { FeatureGate } from '../../components/billing/FeatureGate';
+import { SubscriptionQuotaPanel } from '../../components/billing/SubscriptionQuotaPanel';
+import { useBilling } from '../../context/BillingContext';
 import { AcademicAnalysisSection } from '../../components/study/AcademicAnalysisSection';
 import { DocumentLearningSection } from '../../components/study/DocumentLearningSection';
 
@@ -159,7 +161,9 @@ function AssistantMarkdown({ content, streaming = false }) {
 }
 
 export function AiTutorPage({ onNavigate, showToast }) {
+  const { canAccess, getRemaining, refetchBilling } = useBilling();
   const [activeTab, setActiveTab] = useState('tutor'); // 'tutor' | 'analysis' | 'documents'
+  const [nexaMode, setNexaMode] = useState('standard');
   const [conversations, setConversations] = useState([]);
   const [conversationsLoading, setConversationsLoading] = useState(true);
   const [conversationsError, setConversationsError] = useState(false);
@@ -171,7 +175,6 @@ export function AiTutorPage({ onNavigate, showToast }) {
   const [error, setError] = useState(null);
   const [failedPrompt, setFailedPrompt] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState(null);
-  const [usageInfo, setUsageInfo] = useState(null);
 
   const messagesContainerRef = useRef(null);
   const isAutoScrollEnabledRef = useRef(true);
@@ -276,6 +279,13 @@ export function AiTutorPage({ onNavigate, showToast }) {
   const handleSendMessage = async (promptOverride) => {
     const text = (promptOverride || inputPrompt).trim();
     if (!text || loading) return;
+    const quotaFeature = nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR';
+    if (!canAccess(quotaFeature) || getRemaining(quotaFeature) === 0) {
+      setError(!canAccess(quotaFeature)
+        ? 'This NEXA mode is not included in your current plan. Choose another mode or upgrade.'
+        : 'Your monthly allowance for this NEXA mode is used. Upgrade or return after the monthly reset.');
+      return;
+    }
 
     setInputPrompt('');
     setError(null);
@@ -309,6 +319,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
       const response = await api.streamNexaChat({
           prompt: text,
           conversationId: activeConvId || null,
+          mode: nexaMode,
           stream: true
         }, { signal: controller.signal });
 
@@ -362,7 +373,6 @@ export function AiTutorPage({ onNavigate, showToast }) {
 
             if (event.type === 'start') {
               if (event.conversationId) streamConversationId = event.conversationId;
-              if (event.usage) setUsageInfo(event.usage);
             } else if (event.type === 'token') {
               streamedContent += event.token;
               paintProviderContent();
@@ -387,7 +397,6 @@ export function AiTutorPage({ onNavigate, showToast }) {
                   ? { ...message, id: event.messageId || message.id, content: event.fullContent }
                   : message
               )));
-              if (event.usage) setUsageInfo(event.usage);
               fetchConversations();
             } else if (event.type === 'error') {
               streamFailure = event.error || 'NEXA could not complete this response.';
@@ -411,6 +420,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
     } finally {
       streamAbortRef.current = null;
       setLoading(false);
+      refetchBilling();
     }
   };
 
@@ -463,11 +473,6 @@ export function AiTutorPage({ onNavigate, showToast }) {
           <div>
             <div className="flex items-center gap-2 mb-0.5">
               <Badge variant="academic">NEXA by Studora</Badge>
-              {usageInfo && (
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-canvas border border-border text-muted">
-                  Usage: {usageInfo.usageCount} / {usageInfo.limit === -1 ? '∞' : usageInfo.limit} queries
-                </span>
-              )}
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-ink dark:text-[#F1F7F3] tracking-tight">
               Ask NEXA
@@ -486,6 +491,13 @@ export function AiTutorPage({ onNavigate, showToast }) {
           )}
         </div>
       </div>
+
+      {activeTab === 'tutor' && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SubscriptionQuotaPanel featureCode="AI_TUTOR" title="Standard NEXA usage" compact />
+          <SubscriptionQuotaPanel featureCode="AI_TUTOR_ADVANCED" title="Advanced NEXA usage" compact />
+        </div>
+      )}
 
       {/* ── Tab Switcher ── */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border dark:border-[#AAD2B9]/12 pb-2">
@@ -714,19 +726,29 @@ export function AiTutorPage({ onNavigate, showToast }) {
                 }}
                 className="flex items-center gap-2"
               >
+                <label className="sr-only" htmlFor="nexa-mode">NEXA mode</label>
+                <select
+                  id="nexa-mode"
+                  value={nexaMode}
+                  onChange={(event) => setNexaMode(event.target.value)}
+                  className="min-h-11 max-w-32 rounded-btn border border-border bg-canvas px-2 text-xs text-ink dark:border-[#AAD2B9]/15 dark:bg-[#10271E] dark:text-white"
+                >
+                  <option value="standard">Standard</option>
+                  <option value="advanced">Advanced</option>
+                </select>
                 <input
                   type="text"
                   placeholder="Ask your academic question (math, CS, chemistry, physics, etc.)…"
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
-                  disabled={loading}
+                  disabled={loading || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
                   className="flex-1 text-xs p-3 bg-canvas dark:bg-[#071510] border border-border dark:border-border/12 rounded-card text-ink dark:text-white placeholder:text-muted focus:outline-none focus:border-academic focus:ring-1 focus:ring-academic/30 shadow-tactile-surface"
                 />
                 <Button
                   variant="academic"
                   size="md"
                   type="submit"
-                  disabled={loading || !inputPrompt.trim()}
+                  disabled={loading || !inputPrompt.trim() || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
                   icon={loading ? Loader2 : Send}
                   className="shadow-tactile-btn shrink-0"
                 >

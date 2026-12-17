@@ -46,12 +46,15 @@ import { EducationalVideoRecommendationsSection } from '../../components/study/E
 import { AcademicAnalysisSection } from '../../components/study/AcademicAnalysisSection';
 import { DocumentLearningSection } from '../../components/study/DocumentLearningSection';
 import { PracticeDrillRunner } from '../../components/study/PracticeDrillRunner';
+import { SubscriptionQuotaPanel } from '../../components/billing/SubscriptionQuotaPanel';
+import { useBilling } from '../../context/BillingContext';
 
 export function LearningWorkspacePage({
   userProfile,
   onNavigateTab,
   showToast
 }) {
+  const { refetchBilling, canAccess, getRemaining } = useBilling();
   // Navigation sub-views within /learning
   const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'nexa' | 'practice' | 'videos' | 'materials' | 'progress'
 
@@ -60,6 +63,7 @@ export function LearningWorkspacePage({
   const [dailyQuestions, setDailyQuestions] = useState(null);
   const [activeDrill, setActiveDrill] = useState(null);
   const [drillLoading, setDrillLoading] = useState(false);
+  const [drillMode, setDrillMode] = useState('basic');
   const [analysisLoading, setAnalysisLoading] = useState(true);
   const [questionsLoading, setQuestionsLoading] = useState(true);
   const [analysisError, setAnalysisError] = useState(false);
@@ -123,6 +127,11 @@ export function LearningWorkspacePage({
 
   // Handle Launching a Practice Drill
   const handleStartDrill = async (options = {}) => {
+    const featureCode = (options.mode || drillMode) === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC';
+    if (!canAccess(featureCode) || getRemaining(featureCode) === 0) {
+      showToast?.({ type: 'info', title: 'Assessment Drill unavailable', message: 'This drill allowance is unavailable on your plan or has been used for this month.' });
+      return;
+    }
     setDrillLoading(true);
     try {
       const res = await api.request('/api/practice/start', {
@@ -130,11 +139,13 @@ export function LearningWorkspacePage({
         body: JSON.stringify({
           subjectId: options.subjectId || 'subj_cs',
           topicId: options.topicId || 'top_algo_sort',
-          limit: options.limit || 5
+          limit: options.limit || 5,
+          mode: options.mode || drillMode
         })
       });
 
       if (res && res.drill) {
+        await refetchBilling();
         setActiveDrill(res.drill);
         setActiveSection('practice');
         showToast?.({
@@ -206,7 +217,7 @@ export function LearningWorkspacePage({
             variant="academic"
             size="sm"
             onClick={() => handleStartDrill()}
-            disabled={drillLoading}
+            disabled={drillLoading || !canAccess(drillMode === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC') || getRemaining(drillMode === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC') === 0}
             icon={Play}
             className="shadow-tactile-btn text-xs bg-[#176B4D] hover:bg-[#12543C] text-white cursor-pointer"
           >
@@ -430,16 +441,35 @@ export function LearningWorkspacePage({
 
       {/* ── SECTION B: NEXA LEARNING ASSISTANT ── */}
       {activeSection === 'nexa' && (
+        <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SubscriptionQuotaPanel featureCode="AI_TUTOR" title="Standard NEXA usage" compact />
+          <SubscriptionQuotaPanel featureCode="AI_TUTOR_ADVANCED" title="Advanced NEXA usage" compact />
+        </div>
         <NexaChatContainer
           initialPrompt={nexaInitialPrompt}
           userProfile={userProfile}
           showToast={showToast}
         />
+        </div>
       )}
 
       {/* ── SECTION C: DAILY PRACTICE ── */}
       {activeSection === 'practice' && (
         <div className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SubscriptionQuotaPanel featureCode="TEST_PREP_BASIC" title="Basic Assessment Drill" compact />
+            <SubscriptionQuotaPanel featureCode="TEST_PREP_ADVANCED" title="Advanced Assessment Drill" compact />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-muted">Drill mode</span>
+            {['basic', 'advanced'].map((mode) => (
+              <button key={mode} type="button" onClick={() => setDrillMode(mode)} aria-pressed={drillMode === mode}
+                className={`min-h-9 rounded-btn border px-3 text-xs font-semibold capitalize ${drillMode === mode ? 'border-academic bg-academic text-white' : 'border-border bg-white text-muted dark:bg-[#10271E]'}`}>
+                {mode}
+              </button>
+            ))}
+          </div>
           {activeDrill ? (
             <div className="glass-panel rounded-2xl p-5 sm:p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4 border-b border-border dark:border-border/15 pb-3">
@@ -491,7 +521,7 @@ export function LearningWorkspacePage({
                   variant="academic"
                   size="sm"
                   onClick={() => handleStartDrill()}
-                  disabled={drillLoading}
+                  disabled={drillLoading || !canAccess(drillMode === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC') || getRemaining(drillMode === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC') === 0}
                   icon={Play}
                   className="shadow-tactile-btn text-xs bg-[#176B4D] text-white shrink-0 cursor-pointer"
                 >
@@ -564,6 +594,8 @@ export function LearningWorkspacePage({
  * Reuses the existing multi-turn chat protocol and conversation persistence.
  */
 function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
+  const { canAccess, getRemaining, refetchBilling } = useBilling();
+  const [nexaMode, setNexaMode] = useState('standard');
   const [conversations, setConversations] = useState([]);
   const [activeConvId, setActiveConvId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -630,6 +662,13 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
   const handleSendMessage = async (textOverride) => {
     const text = (textOverride || inputPrompt).trim();
     if (!text || loading) return;
+    const quotaFeature = nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR';
+    if (!canAccess(quotaFeature) || getRemaining(quotaFeature) === 0) {
+      setError(!canAccess(quotaFeature)
+        ? 'This NEXA mode is not included in your current plan. Choose another mode or upgrade.'
+        : 'Your monthly allowance for this NEXA mode is used. Upgrade or return after the monthly reset.');
+      return;
+    }
 
     setInputPrompt('');
     setError(null);
@@ -649,7 +688,8 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
         body: JSON.stringify({
           conversationId: activeConvId,
           prompt: text,
-          stream: false
+          stream: false,
+          mode: nexaMode
         })
       });
 
@@ -668,6 +708,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
       setMessages((prev) => prev.filter((message) => message.id !== tempUserMsg.id));
       setError(err.message || 'Failed to get answer from NEXA.');
     } finally {
+      await refetchBilling();
       setLoading(false);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
@@ -791,19 +832,25 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
             }}
             className="flex items-center gap-2"
           >
+            <label className="sr-only" htmlFor="learning-nexa-mode">NEXA mode</label>
+            <select id="learning-nexa-mode" value={nexaMode} onChange={(event) => setNexaMode(event.target.value)}
+              className="min-h-10 rounded-btn border border-border bg-white px-2 text-xs text-ink dark:bg-[#10271E] dark:text-white">
+              <option value="standard">Standard</option>
+              <option value="advanced">Advanced</option>
+            </select>
             <input
               type="text"
               value={inputPrompt}
               onChange={(e) => setInputPrompt(e.target.value)}
               placeholder="Ask NEXA about your course of study, weak topics, or video recommendations…"
-              disabled={loading}
+              disabled={loading || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
               className="flex-1 p-2.5 rounded-xl border border-border dark:border-border/15 text-xs bg-white dark:bg-[#0E1318] text-ink dark:text-white focus:outline-none focus:ring-1 focus:ring-[#176B4D]"
             />
             <Button
               variant="academic"
               size="sm"
               type="submit"
-              disabled={loading || !inputPrompt.trim()}
+              disabled={loading || !inputPrompt.trim() || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
               className="bg-[#176B4D] text-white text-xs px-4"
             >
               Send

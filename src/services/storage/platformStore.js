@@ -555,7 +555,7 @@ const INITIAL_STATE = {
       id: 'notif_4',
       category: 'Subscription',
       title: 'Free AI Questions Remaining: 11',
-      message: 'Upgrade to Academic Pro for unlimited AI-generated practice tests and voice tutoring.',
+      message: 'Upgrade to Academic Pro for advanced AI-generated practice tests and voice tutoring.',
       time: '1d ago',
       read: true
     }
@@ -883,7 +883,7 @@ class PlatformStore {
       id: 'notif_sub_' + Date.now(),
       category: 'Subscription',
       title: 'Academic Pro Activated!',
-      message: 'You have unlocked unlimited AI tutoring, simulated exams, and HD video calls.',
+      message: 'You have unlocked AI tutoring, simulated exams, and HD video calls.',
       time: 'Just now',
       read: false
     });

@@ -56,7 +56,8 @@ assert.doesNotMatch(bookingModalSrc, /Platform Service Fee|Tutor Remittance|comm
 assert.doesNotMatch(bookingModalSrc, /1000000|₦10,000/, 'BookingModal has no hardcoded fallback like ₦10,000');
 assert.match(bookingModalSrc, /const hasPrice = Number\.isSafeInteger\(payableAmountKobo\) && payableAmountKobo > 0/, 'BookingModal checks for a valid tutor price');
 assert.match(bookingModalSrc, /Price unavailable/, 'BookingModal displays Price unavailable when tutor price is missing');
-assert.match(bookingModalSrc, /disabled=\{!hasPrice \|\| availabilityLoading \|\| Boolean\(availabilityError\) \|\| !availability\.length\}/, 'BookingModal disables submit until a tutor has loaded published hours');
+assert.match(bookingModalSrc, /bookingQuotaReached/, 'BookingModal reflects the current plan booking allowance');
+assert.match(bookingModalSrc, /disabled=\{billingLoading \|\| bookingQuotaLoading \|\| bookingQuotaReached \|\| !hasPrice/, 'BookingModal disables submit when the monthly allowance is exhausted');
 assert.match(bookingModalSrc, /if \(!availability\.length\) return setError\('This tutor has not published weekly availability yet\.'\)/, 'BookingModal reports missing tutor hours before submission');
 assert.match(bookingModalSrc, /\/api\/tutors\/booking\/create/, 'BookingModal creates a request without starting Paystack checkout');
 assert.match(bookingModalSrc, /setCreatedBooking\(booking\)/, 'BookingModal only displays confirmation after the server returns a booking');
@@ -76,9 +77,14 @@ assert.equal(
 const migrationSrc = await readFile(new URL('../supabase/migrations/20261113000000_studora_booking_financial_privacy.sql', import.meta.url), 'utf8');
 assert.match(migrationSrc, /SELECT tp\.id, tp\.session_price_kobo/, 'Criterion 7: initialize_booking_payment reads trusted session_price_kobo from tutor_profiles');
 const bookingFlowMigration = await readFile(new URL('../supabase/migrations/20261212130000_complete_tutor_booking_requests.sql', import.meta.url), 'utf8');
-assert.match(bookingFlowMigration, /WHERE feature_code = 'TUTOR_BOOKING'/, 'Tutor booking is enabled independently of the subscription plan');
+const bookingQuotaMigration = await readFile(new URL('../supabase/migrations/20261225000000_enforce_monthly_plan_allowances.sql', import.meta.url), 'utf8');
+const bookingGate = await readFile(new URL('../src/components/billing/UpgradePrompt.jsx', import.meta.url), 'utf8');
+assert.doesNotMatch(bookingGate, /TUTOR_BOOKING/, 'Tutor booking never produces a subscription upgrade prompt');
 assert.match(bookingFlowMigration, /tutor_availability/, 'Booking creation validates published tutor availability');
 assert.match(bookingFlowMigration, /pg_advisory_xact_lock/, 'Repeated or concurrent slot requests are serialized');
+assert.match(bookingQuotaMigration, /accepted_at >= v_month_start/, 'Only accepted sessions in the current calendar month consume quota');
+assert.match(bookingQuotaMigration, /pg_advisory_xact_lock\(hashtextextended\(v_booking\.student_id::text, 1\)\)/, 'Concurrent acceptance requests serialize by student');
+assert.match(bookingQuotaMigration, /limit_value = EXCLUDED\.limit_value/, 'Current plan allowance controls acceptance');
 
 const financialServiceSrc = await readFile(new URL('./tutor-financial-service.js', import.meta.url), 'utf8');
 assert.match(financialServiceSrc, /global: \{ headers: \{ Authorization: `Bearer \$\{jwt\}` \} \}/,

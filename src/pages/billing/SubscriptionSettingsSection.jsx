@@ -75,11 +75,14 @@ export function SubscriptionSettingsSection({ onNavigatePricing, showToast }) {
 
   // Key usage meters
   const aiUsage = entitlements?.usage?.AI_TUTOR || 0;
-  const aiLimit = entitlements?.limits?.AI_TUTOR ?? 10;
+  const aiLimit = entitlements?.limits?.AI_TUTOR ?? 7;
   const aiProgress = aiLimit ? Math.min(100, Math.round((aiUsage / aiLimit) * 100)) : 0;
 
   const testUsage = entitlements?.usage?.TEST_PREP_BASIC || 0;
-  const testLimit = entitlements?.limits?.TEST_PREP_BASIC ?? 3;
+  const testLimit = entitlements?.limits?.TEST_PREP_BASIC ?? 5;
+  const bookingUsage = entitlements?.usage?.TUTOR_BOOKING || 0;
+  const bookingLimit = entitlements?.limits?.TUTOR_BOOKING ?? 5;
+  const bookingProgress = bookingLimit ? Math.min(100, Math.round((bookingUsage / bookingLimit) * 100)) : 0;
   const testProgress = testLimit ? Math.min(100, Math.round((testUsage / testLimit) * 100)) : 0;
 
   // Key feature checklist strictly matching prompt
@@ -212,6 +215,26 @@ export function SubscriptionSettingsSection({ onNavigatePricing, showToast }) {
             <span>Monthly quota resets on the 1st</span>
             <span className="font-mono text-academic font-medium">
               {entitlements?.remaining?.AI_TUTOR ?? 'Unlimited'} remaining
+            </span>
+          </p>
+        </div>
+
+        {/* Confirmed tutor bookings are counted at tutor acceptance. */}
+        <div className="glass-panel rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-academic" />
+              <span className="text-xs font-bold text-ink dark:text-white">Tutor Booking Usage</span>
+            </div>
+            <span className="text-xs font-mono font-semibold text-ink dark:text-white">
+              {bookingUsage} / {bookingLimit ?? '∞'}
+            </span>
+          </div>
+          <ProgressBar progress={bookingProgress} variant="academic" />
+          <p className="text-[11px] text-muted dark:text-white/60 flex items-center justify-between">
+            <span>Accepted sessions this calendar month</span>
+            <span className="font-mono text-academic font-medium">
+              {entitlements?.remaining?.TUTOR_BOOKING ?? 'Unlimited'} remaining
             </span>
           </p>
         </div>

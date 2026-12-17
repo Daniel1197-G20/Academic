@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabase/client';
 import { startTutorPayment } from '../../services/tutorPayments';
 import { api } from '../../services/api/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
+import { SubscriptionQuotaPanel } from '../../components/billing/SubscriptionQuotaPanel';
+import { useBilling } from '../../context/BillingContext';
 
 const statusText = {
   pending: 'Waiting for tutor approval',
@@ -22,6 +24,7 @@ function countdown(date, now) {
 }
 
 export function StudentBookingsPage({ onNavigate, showToast }) {
+  const { refetchBilling } = useBilling();
   const [bookings, setBookings] = useState([]);
   const [tutors, setTutors] = useState({});
   const [loading, setLoading] = useState(true);
@@ -70,7 +73,10 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
       }
     }
 
-    const unsubscribeBooking = syncEngine.subscribe(SYNC_EVENTS.BOOKING_UPDATED, () => loadBookings());
+    const unsubscribeBooking = syncEngine.subscribe(SYNC_EVENTS.BOOKING_UPDATED, () => {
+      loadBookings();
+      refetchBilling();
+    });
     const unsubscribeRecovery = syncEngine.subscribe('recovery', () => loadBookings());
     loadBookings(true);
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -80,7 +86,7 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
       unsubscribeBooking();
       unsubscribeRecovery();
     };
-  }, []);
+  }, [refetchBilling]);
 
   const cancelBooking = async (booking) => {
     if (!window.confirm('Cancel this tutor booking? The tutor will be notified.')) return;
@@ -129,6 +135,8 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
         </div>
         <button type="button" onClick={() => onNavigate('tutors')} className="min-h-11 rounded-xl bg-academic px-4 text-sm font-bold text-white hover:bg-academic-700">Find a tutor</button>
       </header>
+
+      <SubscriptionQuotaPanel featureCode="TUTOR_BOOKING" title="Monthly tutor booking allowance" compact />
 
       {loading ? <div className="rounded-2xl border border-border p-8 text-center text-sm text-muted dark:border-white/10">Loading your bookings…</div>
         : error ? <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">{error}</div>

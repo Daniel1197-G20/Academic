@@ -761,13 +761,22 @@ class ApiClient {
     return this.request('/api/billing/entitlements');
   }
 
+  async invokeBillingFunction(body) {
+    const { data, error } = await supabase.functions.invoke('billing', { body });
+    if (error) {
+      let message = error.message || 'Billing request failed.';
+      if (error.context && typeof error.context.json === 'function') {
+        const payload = await error.context.json().catch(() => null);
+        if (payload?.error) message = payload.error;
+      }
+      throw new Error(message);
+    }
+    return data;
+  }
+
   async initializeCheckout(planCode, callbackUrl) {
     if ((await this.getSupabaseSession())?.user?.id) {
-      const { data, error } = await supabase.functions.invoke('billing', {
-        body: { action: 'checkout', planCode, callbackUrl }
-      });
-      if (error) throw error;
-      return data;
+      return this.invokeBillingFunction({ action: 'checkout', planCode, callbackUrl });
     }
     return this.request('/api/billing/checkout', {
       method: 'POST',

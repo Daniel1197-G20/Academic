@@ -54,33 +54,36 @@ export function PricingPage({ onBack, onSelectPlan, showToast }) {
     basic: [
       'Multi-scale CGPA calculation (4.0, 5.0, 7.0)',
       'Up to 2 active study plans',
-      '3 test prep practice tests / month',
-      '10 AI Tutor queries / month',
+      '5 test prep practice tests / month',
+      '7 NEXA AI queries / month',
       'Browse Studora tutor marketplace',
+      '5 tutor bookings / month',
       'Standard student academic profile'
     ],
     student: [
       'Everything in Basic, plus:',
       'Target GPA & honors forecasting',
       'Unlimited concurrent study plans',
-      '15 test prep practice tests / month',
-      '100 AI Tutor queries / month',
-      'Book verified Studora tutors (up to 5/mo)',
+      '10 test prep practice tests / month',
+      '15 NEXA AI queries / month',
+      '10 tutor bookings / month',
       'Access to private peer study groups',
       'Curated academic past question vault'
     ],
     pro: [
       'Everything in Student, plus:',
-      'Unlimited test prep simulation & drills',
-      '300 AI Tutor queries / month',
+      '20 test prep practice tests / month',
+      '30 NEXA AI queries / month',
       'Multi-mode AI tutoring (Quiz, Exam, Summary)',
       '10 hours / month HD video tutoring',
-      'Unlimited verified tutor bookings',
+      '20 verified tutor bookings / month',
       'Predictive semester analytics & grade curves'
     ],
     premium: [
       'Everything in Pro, plus:',
-      '1,000 AI Tutor queries / month',
+      'Unlimited NEXA AI queries',
+      'Unlimited test prep practice tests',
+      'Unlimited tutor bookings',
       'Unlimited video tutoring sessions',
       'Priority Studora tutor matching',
       'Priority platform customer support',
@@ -93,11 +96,11 @@ export function PricingPage({ onBack, onSelectPlan, showToast }) {
     { name: 'Target GPA Modeling', basic: '—', student: 'Included', pro: 'Included', premium: 'Included' },
     { name: 'Study Planner Plans', basic: '2 Active Plans', student: 'Unlimited', pro: 'Unlimited', premium: 'Unlimited' },
     { name: 'Study Streaks & Timelines', basic: 'Included', student: 'Included', pro: 'Included', premium: 'Included' },
-    { name: 'Test Prep Simulation', basic: '3 Tests / mo', student: '15 Tests / mo', pro: 'Unlimited', premium: 'Unlimited' },
-    { name: 'AI Tutor Queries', basic: '10 / mo', student: '100 / mo', pro: '300 / mo', premium: '1,000 / mo' },
+    { name: 'Test Prep Simulation', basic: '5 / mo', student: '10 / mo', pro: '20 / mo', premium: 'Unlimited' },
+    { name: 'NEXA AI Queries', basic: '7 / mo', student: '15 / mo', pro: '30 / mo', premium: 'Unlimited' },
     { name: 'Multi-Mode AI Problem Solver', basic: '—', student: '—', pro: 'Included', premium: 'Included' },
     { name: 'Tutor Marketplace Browsing', basic: 'Included', student: 'Included', pro: 'Included', premium: 'Included' },
-    { name: 'Verified Tutor Booking', basic: '—', student: '5 Bookings / mo', pro: 'Unlimited', premium: 'Unlimited' },
+    { name: 'Tutor Session Booking', basic: '5 / mo', student: '10 / mo', pro: '20 / mo', premium: 'Unlimited' },
     { name: 'Private Cohort Study Groups', basic: '—', student: 'Included', pro: 'Included', premium: 'Included' },
     { name: 'Live Video Tutoring', basic: '—', student: '—', pro: '10 hrs / mo', premium: 'Unlimited' },
     { name: 'Advanced Predictive Analytics', basic: '—', student: '—', pro: 'Included', premium: 'Included' },
@@ -108,7 +111,7 @@ export function PricingPage({ onBack, onSelectPlan, showToast }) {
   const faqs = [
     {
       q: 'What is the Basic plan?',
-      a: 'The Basic plan is our free forever academic tier. It provides core CGPA calculation across multiple grading scales, study planning for up to two active courses, 3 practice test drills per month, Studora tutor marketplace browsing, and 10 monthly AI Tutor queries.'
+      a: 'The Basic plan is our free forever academic tier. It provides core CGPA calculation across multiple grading scales, study planning for up to two active courses, 5 test prep drills, 7 NEXA AI queries, and 5 tutor bookings each calendar month.'
     },
 
     {
@@ -149,7 +152,7 @@ export function PricingPage({ onBack, onSelectPlan, showToast }) {
     },
     {
       q: 'Can I use the AI Tutor on the Basic plan?',
-      a: 'Yes. Basic plan members receive 10 complimentary AI Tutor queries each month to help debug complex coursework and explain difficult university topics.'
+      a: 'Yes. Basic plan members receive 7 NEXA AI queries each calendar month for coursework explanations and study help.'
     }
   ];
 
