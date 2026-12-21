@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import authCampusImg from '../../images/Golden Campus Walkway at Dusk.png';
 import { 
   GraduationCap, 
   ArrowRight, 
@@ -186,15 +187,6 @@ export function AuthPage({
   // Consent states
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [analyticsConsent, setAnalyticsConsent] = useState(false);
-
-  // Handle Demo Fill
-  const handleUseDemoAccount = () => {
-    setEmail('alexander.vance@tech-academy.edu');
-    setPassword('Password123!');
-    setIsRegistering(false);
-    setError('');
-    setInfoMessage('');
-  };
 
   // Handle Supabase Password Reset
   const handlePasswordReset = async (e) => {
@@ -474,6 +466,23 @@ export function AuthPage({
 
   return (
     <div className="box-border min-h-[100dvh] w-full min-w-0 bg-[#e9eef5] text-slate-800 flex flex-col justify-between relative overflow-x-clip selection:bg-academic/20 selection:text-academic font-sans">
+      {/* Full-page responsive campus background */}
+      <img
+        src={authCampusImg}
+        alt=""
+        aria-hidden="true"
+        fetchPriority="high"
+        decoding="async"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-[#e9eef5]/78 backdrop-blur-[2px]"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#e9eef5]/88 via-[#e9eef5]/68 to-[#176B4D]/22"
+        aria-hidden="true"
+      />
       {/* Preserve the original soft neumorphic ambient lighting. */}
       <div
         className="absolute top-0 left-0 w-[500px] h-[500px] bg-white/40 rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2"
@@ -656,28 +665,6 @@ export function AuthPage({
                   : 'Your academic journey starts here.'}
               </p>
             </div>
-
-            {/* Demo Account Quick-Fill Card (Development Only) */}
-            {import.meta.env.DEV && !isRegistering && (
-              <div className="p-4 rounded-2xl neu-inset flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-academic" />
-                    Development Demo Account (Sandbox)
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate mt-0.5 font-mono">
-                    alexander.vance@tech-academy.edu
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleUseDemoAccount}
-                  className="neu-btn min-h-11 px-3 py-1.5 text-xs text-academic font-bold shrink-0 hover:text-academic-700 cursor-pointer"
-                >
-                  Quick Fill
-                </button>
-              </div>
-            )}
 
             {/* Info Message Box (e.g. Email verification notice) */}
             {infoMessage && (

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import heroCampusImg from '../../images/Screenshot From 2026-12-21 21-45-50.png';
+import nextChapterCampusImg from '../../images/Screenshot From 2026-12-21 21-46-11.png';
 import {
   ArrowRight,
   BarChart3,
@@ -327,8 +329,25 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
 
       <main>
         {/* 1. CINEMATIC HERO SECTION */}
-        <section className="relative pt-8 pb-12 sm:pt-16 sm:pb-20">
-          <div className="mx-auto max-w-6xl px-4 text-center sm:px-6">
+        <section className="relative overflow-hidden bg-[#050806] pt-8 pb-12 sm:pt-16 sm:pb-20">
+          <img
+            src={heroCampusImg}
+            alt=""
+            aria-hidden="true"
+            fetchPriority="high"
+            decoding="async"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_30%] sm:object-[center_35%]"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-[#050806]/65" aria-hidden="true" />
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#050806]/80 via-[#07150E]/55 to-[#050806]"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(23,107,77,0.35)_0%,_transparent_70%)]"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 mx-auto max-w-6xl px-4 text-center sm:px-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#D7F58A]/25 bg-[#07150E]/85 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#D7F58A] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-[11px]">
               <Sparkles className="h-3.5 w-3.5" />
               <span>YOUR ACADEMIC ECOSYSTEM</span>
@@ -714,22 +733,37 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
 
         {/* 7. FINAL CTA */}
         <section className="px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8">
-          <div className="mx-auto max-w-5xl rounded-[32px] border border-[#D7F58A]/25 bg-[radial-gradient(ellipse_at_top,_rgba(23,107,77,0.55)_0%,_rgba(7,21,14,0.95)_75%)] px-6 py-16 text-center shadow-2xl sm:px-12 sm:py-20">
-            <h2 className="text-3xl font-extrabold tracking-tight text-[#F8FAF7] sm:text-5xl">
-              Your next chapter starts here.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl text-sm text-[#A6ADA7] sm:text-base">
-              Bring your academic world together with Sabihub.
-            </p>
-            <div className="mt-8">
-              <button
-                type="button"
-                onClick={() => onNavigate('auth')}
-                className="inline-flex items-center gap-2 rounded-full bg-[#D7F58A] px-8 py-3.5 text-sm font-bold text-[#050806] shadow-[0_0_32px_rgba(215,245,138,0.28)] transition hover:bg-[#c8eb73]"
-              >
-                <span>Start your journey</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
+          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-[32px] border border-[#D7F58A]/25 bg-[#07150E] px-6 py-16 text-center shadow-2xl sm:px-12 sm:py-20">
+            <img
+              src={nextChapterCampusImg}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_35%] sm:object-[center_40%]"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-[#07150E]/70" aria-hidden="true" />
+            <div
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050806]/85 via-[#07150E]/50 to-[#176B4D]/40"
+              aria-hidden="true"
+            />
+            <div className="relative z-10">
+              <h2 className="text-3xl font-extrabold tracking-tight text-[#F8FAF7] sm:text-5xl">
+                Your next chapter starts here.
+              </h2>
+              <p className="mx-auto mt-4 max-w-xl text-sm text-[#A6ADA7] sm:text-base">
+                Bring your academic world together with Sabihub.
+              </p>
+              <div className="mt-8">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('auth')}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#D7F58A] px-8 py-3.5 text-sm font-bold text-[#050806] shadow-[0_0_32px_rgba(215,245,138,0.28)] transition hover:bg-[#c8eb73]"
+                >
+                  <span>Start your journey</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           </div>
         </section>

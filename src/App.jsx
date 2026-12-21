@@ -201,10 +201,9 @@ function AppContent() {
   const [assessmentFilterTab, setAssessmentFilterTab] = useState('available'); // 'available' | 'completed'
   const [completedAttempts, setCompletedAttempts] = useState([]);
   const [isDark, setIsDark] = useState(() => {
-    // Respect OS preference or stored preference
+    // Default to light mode unless the user explicitly saved dark mode
     const stored = safeStorage.getItem('studora-theme');
-    if (stored) return stored === 'dark';
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return stored === 'dark';
   });
 
   // Apply dark class to document root
