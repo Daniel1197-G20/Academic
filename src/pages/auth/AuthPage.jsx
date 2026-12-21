@@ -41,14 +41,14 @@ function NeuInput({
       {label && (
         <label 
           htmlFor={inputId} 
-          className="block text-xs font-bold text-slate-700 tracking-tight"
+          className="block text-xs font-bold text-slate-800 tracking-tight"
         >
-          {label} {required && <span className="text-academic">*</span>}
+          {label} {required && <span className="text-[#176B4D]">*</span>}
         </label>
       )}
-      <div className="relative flex items-center neu-inset neu-inset-focus px-3.5 py-1.5 transition-all">
+      <div className="relative flex items-center rounded-xl border border-slate-200 bg-white px-3.5 py-1 shadow-sm transition-all focus-within:border-[#176B4D] focus-within:ring-2 focus-within:ring-[#176B4D]/15">
         {Icon && (
-          <div className="text-slate-400 shrink-0 pointer-events-none mr-2.5">
+          <div className="text-slate-500 shrink-0 pointer-events-none mr-2.5">
             <Icon className="w-4 h-4" />
           </div>
         )}
@@ -59,7 +59,7 @@ function NeuInput({
           onChange={onChange}
           placeholder={placeholder}
           required={required}
-          className="w-full min-h-11 bg-transparent text-slate-900 text-sm placeholder:text-slate-400/80 focus:outline-none"
+          className="w-full min-h-11 bg-transparent text-slate-900 text-sm placeholder:text-slate-500 focus:outline-none"
         />
       </div>
     </div>
@@ -657,8 +657,8 @@ export function AuthPage({
               </p>
             </div>
 
-            {/* Demo Account Quick-Fill Card (Login Mode) */}
-            {!isRegistering && (
+            {/* Demo Account Quick-Fill Card (Development Only) */}
+            {import.meta.env.DEV && !isRegistering && (
               <div className="p-4 rounded-2xl neu-inset flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
