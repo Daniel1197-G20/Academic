@@ -56,7 +56,7 @@ export function PricingPage({ onBack, onSelectPlan, showToast }) {
       'Up to 2 active study plans',
       '5 test prep practice tests / month',
       '7 NEXA AI queries / month',
-      'Browse Studora tutor marketplace',
+      'Browse Sabihub tutor marketplace',
       '5 tutor bookings / month',
       'Standard student academic profile'
     ],
@@ -85,7 +85,7 @@ export function PricingPage({ onBack, onSelectPlan, showToast }) {
       'Unlimited test prep practice tests',
       'Unlimited tutor bookings',
       'Unlimited video tutoring sessions',
-      'Priority Studora tutor matching',
+      'Priority Sabihub tutor matching',
       'Priority platform customer support',
       'Early access to new academic modules'
     ]

@@ -561,7 +561,7 @@ function AppContent() {
     notifyAuthStateChange(authData.user, authData.profile);
     addToast({
       type: 'success',
-      title: 'Welcome to Studora',
+      title: 'Welcome to Sabihub',
       message: `Signed in as ${authData.profile?.full_name || authData.user.email}`
     });
 
@@ -651,7 +651,7 @@ function AppContent() {
     return (
       <AppSplashScreen
         isFading={splashFading}
-        message="Loading Studora..."
+        message="Loading Sabihub..."
         subMessage="Study smarter. Go further."
       />
     );
@@ -664,7 +664,7 @@ function AppContent() {
         key={`public-${activeTab}`}
         onGoHome={() => navigateRoute('landing')}
       >
-      <React.Suspense fallback={<PageLoader message="Loading Studora..." />}>
+      <React.Suspense fallback={<PageLoader message="Loading Sabihub..." />}>
         {(() => {
           if (activeTab === 'privacy') {
             return (
@@ -835,7 +835,7 @@ function AppContent() {
         {currentUser?.id && <React.Suspense fallback={null}><NotificationSoundRuntime
             userId={currentUser.id}
             activeRoute={activeTab}
-            name={userProfile?.full_name || currentUser?.displayName || 'Studora User'}
+            name={userProfile?.full_name || currentUser?.displayName || 'Sabihub User'}
             image={userProfile?.avatar_url || currentUser?.photoURL || ''}
           /></React.Suspense>}
         {/* Campus background — visible across overview/dashboard, hidden on focused study, sessions & tutor tools */}
@@ -897,7 +897,7 @@ function AppContent() {
             }`}>
             <div key={activeTab} className={`route-transition ${isCommunicationTab ? 'is-communication-route' : ''}`} data-route={activeTab}>
             <ErrorBoundary key={activeTab} onGoHome={() => navigateRoute('dashboard')}>
-              <Suspense fallback={<PageLoader message="Loading Studora..." />}>
+              <Suspense fallback={<PageLoader message="Loading Sabihub..." />}>
                 {(activeTab === 'dashboard' || activeTab === 'overview') && (
                   <DashboardPage
                     userProfile={userProfile}
@@ -1317,7 +1317,7 @@ function AppContent() {
                       fallback={
                         <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-3">
                           <Loader2 className="w-8 h-8 text-academic animate-spin" />
-                          <p className="text-sm text-muted">Loading Studora Chat…</p>
+                          <p className="text-sm text-muted">Loading Sabihub Chat…</p>
                         </div>
                       }
                     >

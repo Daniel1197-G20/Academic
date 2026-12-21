@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase/client';
 import { DEFAULT_SOUND_PREFERENCES, loadSoundPreferences, normalizeSoundPreferences, playNotificationSound, setSoundPreferences, unlockSoundAudio } from '../../lib/notifications/soundService';
 
 const OPTIONS = [
-  ['enabled', 'Notification sounds', 'Enable or silence all Studora notification sounds.'],
+  ['enabled', 'Notification sounds', 'Enable or silence all Sabihub notification sounds.'],
   ['incomingCalls', 'Incoming call ringtone', 'Ring while an incoming call is unanswered.'],
   ['messages', 'Message alerts', 'Play one quiet alert for new messages from other people.'],
   ['reminders', 'Reminder and booking sounds', 'Sound for tutoring bookings and important study reminders.'],
@@ -84,7 +84,7 @@ export function NotificationSoundSettings({ userId }) {
     const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
     if (permission === 'granted') {
       update('browserNotifications', true);
-      setBrowserNotificationMessage('Browser notifications enabled while Studora is open or in a background tab.');
+      setBrowserNotificationMessage('Browser notifications enabled while Sabihub is open or in a background tab.');
     } else {
       update('browserNotifications', false);
       setBrowserNotificationMessage('Permission was denied. You can change it in your browser settings.');
@@ -98,7 +98,7 @@ export function NotificationSoundSettings({ userId }) {
           <h3 id="notification-sound-settings-title" className="text-base font-bold text-[#111827] dark:text-white flex items-center gap-2">
             <BellRing className="w-4 h-4 text-[#176B4D]" /> Notification sounds
           </h3>
-          <p className="text-xs text-[#667085] dark:text-white/60 mt-1">Sound plays while Studora is open and your browser allows audio.</p>
+          <p className="text-xs text-[#667085] dark:text-white/60 mt-1">Sound plays while Sabihub is open and your browser allows audio.</p>
         </div>
         <button type="button" onClick={testSound} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#176B4D]/25 px-3 py-2 text-xs font-semibold text-[#176B4D] hover:bg-[#176B4D]/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#176B4D]">
           <Volume2 className="w-4 h-4" /> {value.enabled && !value.doNotDisturb && value.volume > 0 ? 'Enable and test sound' : 'Enable browser audio'}
@@ -125,7 +125,7 @@ export function NotificationSoundSettings({ userId }) {
 
       <div className="rounded-xl border border-black/5 dark:border-white/10 p-4 space-y-2">
         <label className="flex items-center justify-between gap-4">
-          <span><span className="block text-sm font-semibold text-[#111827] dark:text-white">Browser notifications</span><span className="block mt-1 text-xs text-[#667085] dark:text-white/60">Show new alerts in a background tab while Studora remains connected.</span></span>
+          <span><span className="block text-sm font-semibold text-[#111827] dark:text-white">Browser notifications</span><span className="block mt-1 text-xs text-[#667085] dark:text-white/60">Show new alerts in a background tab while Sabihub remains connected.</span></span>
           <input type="checkbox" checked={Boolean(value.browserNotifications)} onChange={(event) => event.target.checked ? void enableBrowserNotifications() : update('browserNotifications', false)} className="h-5 w-5 shrink-0 accent-[#176B4D]" aria-label="Browser notifications" />
         </label>
         {browserNotificationMessage && <p role="status" className="text-xs text-[#667085] dark:text-white/60">{browserNotificationMessage}</p>}

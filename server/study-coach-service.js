@@ -411,7 +411,7 @@ function generateDailyCoachingNote(analysis, prefs, tasks, allocatedMinutes) {
   }
 
   if (summary.totalQuestionsAnswered === 0) {
-    return `Welcome to your Studora AI Study Coach. Because you have no prior practice records, today's plan is calibrated with diagnostic sessions to establish your academic baseline.`;
+    return `Welcome to your Sabihub AI Study Coach. Because you have no prior practice records, today's plan is calibrated with diagnostic sessions to establish your academic baseline.`;
   }
 
   if (learningBehavior.studyStreakDays > 0) {

@@ -219,8 +219,8 @@ function ApplicationStatusView({ application, onStartAssessment, onRetryAssessme
           <div className="mt-4 p-4 rounded-btn bg-academic-50 border border-academic-200 text-xs text-academic-700 space-y-1">
             <p className="font-semibold">Assessment Passed — Awaiting Admin Review</p>
             <p>
-              You have successfully passed the Studora tutor accreditation assessment. Your application is now
-              under review by the Studora admin team. This process typically takes 1–3 business days.
+              You have successfully passed the Sabihub tutor accreditation assessment. Your application is now
+              under review by the Sabihub admin team. This process typically takes 1–3 business days.
               Passing the assessment does <strong>not</strong> automatically make you a tutor — admin
               approval is required.
             </p>
@@ -663,7 +663,7 @@ function AssessmentView({ applicationId, showToast, onComplete, onBack }) {
         if (!mounted) return;
         setAttemptCount(cnt);
         if (cnt >= MAX_RETRIES) {
-          setLocalError(`Maximum attempts (${MAX_RETRIES}) reached. Please contact Studora support.`);
+          setLocalError(`Maximum attempts (${MAX_RETRIES}) reached. Please contact Sabihub support.`);
           setPhase('error');
           return;
         }
@@ -818,7 +818,7 @@ function AssessmentView({ applicationId, showToast, onComplete, onBack }) {
                 <ClipboardList className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-ink">Studora Tutor Accreditation Assessment</h2>
+                <h2 className="text-base font-bold text-ink">Sabihub Tutor Accreditation Assessment</h2>
                 <p className="text-xs text-muted">Verify your knowledge before joining the tutor marketplace.</p>
               </div>
             </div>
@@ -1033,7 +1033,7 @@ function ResultView({ result, onRetry, onNavigateDashboard, retryCount }) {
               <p className="font-semibold text-ink">Application Status: Pending Admin Review</p>
               <p className="text-muted leading-relaxed text-xs">
                 Passing the assessment confirms your academic readiness but does{' '}
-                <strong>not automatically grant you the tutor role</strong>. The Studora admin team
+                <strong>not automatically grant you the tutor role</strong>. The Sabihub admin team
                 will review your complete application (profile, subjects, experience, assessment score)
                 and make the final approval decision within 1–3 business days.
               </p>
@@ -1052,7 +1052,7 @@ function ResultView({ result, onRetry, onNavigateDashboard, retryCount }) {
               <ul className="text-xs text-muted space-y-1 list-disc list-inside leading-relaxed">
                 <li>Review core concepts in your selected subjects thoroughly.</li>
                 <li>Focus on algorithm complexity, data structures, and mathematical foundations.</li>
-                <li>Use Studora's Study Planner to structure your revision.</li>
+                <li>Use Sabihub's Study Planner to structure your revision.</li>
               </ul>
               {canRetry ? (
                 <p className="text-xs text-muted">
@@ -1060,7 +1060,7 @@ function ResultView({ result, onRetry, onNavigateDashboard, retryCount }) {
                 </p>
               ) : (
                 <p className="text-xs text-danger font-semibold">
-                  You have used all {MAX_RETRIES} assessment attempts. Please contact Studora support.
+                  You have used all {MAX_RETRIES} assessment attempts. Please contact Sabihub support.
                 </p>
               )}
             </div>
@@ -1167,7 +1167,7 @@ export function BecomeTutorPage({ userProfile, onNavigateDashboard, showToast })
             Become a Tutor
           </h1>
           <p className="text-xs sm:text-sm text-muted mt-0.5">
-            Join the Studora tutor marketplace and earn while helping peers succeed.
+            Join the Sabihub tutor marketplace and earn while helping peers succeed.
           </p>
         </div>
         {application && (
@@ -1189,7 +1189,7 @@ export function BecomeTutorPage({ userProfile, onNavigateDashboard, showToast })
                   <GraduationCap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-ink">Apply to Become a Studora Tutor</h2>
+                  <h2 className="text-base font-bold text-ink">Apply to Become a Sabihub Tutor</h2>
                   <p className="text-xs text-muted">Guide fellow students, build your profile, and earn on the platform.</p>
                 </div>
               </div>
@@ -1208,7 +1208,7 @@ export function BecomeTutorPage({ userProfile, onNavigateDashboard, showToast })
                 <div className="p-3 rounded-btn bg-canvas border border-border space-y-1">
                   <CheckCircle2 className="w-5 h-5 text-academic mx-auto" />
                   <p className="font-semibold text-ink">3. Admin Review</p>
-                  <p className="text-muted">Studora admins review and approve your application.</p>
+                  <p className="text-muted">Sabihub admins review and approve your application.</p>
                 </div>
               </div>
 

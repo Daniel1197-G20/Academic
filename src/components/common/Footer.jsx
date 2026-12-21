@@ -13,14 +13,14 @@ export function Footer({ onNavigate, onOpenCookieSettings, className = '' }) {
           <div className="flex flex-col items-center md:items-start text-center md:text-left space-y-1">
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-ink dark:text-white tracking-tight font-sans">
-                Studora
+                Sabihub
               </span>
               <span className="text-[10px] px-1.5 py-0.5 rounded font-mono bg-academic-50 text-academic border border-academic-100 font-semibold">
                 v1.0
               </span>
             </div>
             <p className="text-[11px] text-muted max-w-md">
-              © {new Date().getFullYear()} Studora. Study smarter. Go further.
+              © {new Date().getFullYear()} Sabihub. Study smarter. Go further.
             </p>
           </div>
 
@@ -88,7 +88,7 @@ export function Footer({ onNavigate, onOpenCookieSettings, className = '' }) {
               For student data export requests, account deletion verification, or questions regarding our data practices:
             </p>
             <div className="font-mono text-academic bg-white dark:bg-surface-inset p-2.5 rounded-btn border border-border dark:border-white/[0.10] shadow-tactile-inset-sm dark:shadow-none text-[11px] select-all">
-              privacy@studora.app
+              privacy@sabihub.app
             </div>
           </div>
 
@@ -101,7 +101,7 @@ export function Footer({ onNavigate, onOpenCookieSettings, className = '' }) {
               For institution partnerships, grading scale adjustments, or bug reports:
             </p>
             <div className="font-mono text-academic bg-white dark:bg-surface-inset p-2.5 rounded-btn border border-border dark:border-white/[0.10] shadow-tactile-inset-sm dark:shadow-none text-[11px] select-all">
-              support@studora.app
+              support@sabihub.app
             </div>
           </div>
 

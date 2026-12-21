@@ -118,7 +118,7 @@ Deno.serve(async (request) => {
           const { data: caller } = callerId
             ? await admin.from('profiles').select('full_name').eq('id', callerId).maybeSingle()
             : { data: null };
-          const callerName = String(caller?.full_name || 'A Studora user').slice(0, 80);
+          const callerName = String(caller?.full_name || 'A Sabihub user').slice(0, 80);
           const callId = String(event.call_cid || '').split(':').slice(1).join(':');
           const callType = String(event.call_cid || '').split(':')[0];
           const results = await Promise.all(missedIds.map((recipientId) => admin.rpc('create_notification', {
@@ -170,13 +170,13 @@ Deno.serve(async (request) => {
       const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile]));
       await stream.client.upsertUsers(memberIds.map((id: string) => {
         const profile = profileById.get(id) as any;
-        return { id, name: profile?.full_name || 'Studora participant', ...(profile?.avatar_url ? { image: profile.avatar_url } : {}) };
+        return { id, name: profile?.full_name || 'Sabihub participant', ...(profile?.avatar_url ? { image: profile.avatar_url } : {}) };
       }));
       const channel = stream.client.channel('messaging', channelId, {
         members: memberIds,
         created_by_id: user.id,
         name: selectedBookings.every((booking: any) => booking.subject === selectedBookings[0].subject)
-          ? `Class: ${selectedBookings[0].subject}` : 'Studora Group Class',
+          ? `Class: ${selectedBookings[0].subject}` : 'Sabihub Group Class',
         classroom: true,
         classroom_booking_ids: bookingIds,
       });
@@ -259,7 +259,7 @@ Deno.serve(async (request) => {
         const profile = profileById.get(id);
         return {
           id,
-          name: profile?.full_name || 'Studora User',
+          name: profile?.full_name || 'Sabihub User',
           ...(profile?.avatar_url ? { image: profile.avatar_url } : {}),
         };
       });

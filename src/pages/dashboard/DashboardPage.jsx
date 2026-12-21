@@ -557,7 +557,7 @@ export function DashboardPage({
           <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 -z-10 h-48 w-48 rounded-full border border-white/10 bg-white/5 blur-2xl" />
           <div className="flex h-full flex-col justify-between gap-7">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#DDEFE5]"> Studora learning tools</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#DDEFE5]"> Sabihub learning tools</span>
               <h2 className="mt-4 max-w-sm font-serif text-2xl font-semibold leading-tight sm:text-3xl">A clearer path through your next study session.</h2>
               <p className="mt-2 max-w-md text-xs leading-relaxed text-white/75 sm:text-sm">Use your study plan to build a focused daily routine, or ask the NEXA to work through a topic with you.</p>
             </div>
@@ -688,7 +688,7 @@ export function DashboardPage({
         <section className="xl:hidden flex flex-col gap-4 rounded-2xl border border-gold-500/25 bg-gradient-to-r from-[#172033] to-[#104633] p-4 text-white shadow-lg sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="flex items-start gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-500/15 text-gold-300"><Award className="h-5 w-5" /></span>
-            <div><h2 className="text-sm font-bold">Explore Studora Premium</h2><p className="mt-1 text-xs text-white/70">See the plans and features available for your account.</p></div>
+            <div><h2 className="text-sm font-bold">Explore Sabihub Premium</h2><p className="mt-1 text-xs text-white/70">See the plans and features available for your account.</p></div>
           </div>
           <button type="button" onClick={() => onNavigateTab('pricing')} className="min-h-11 shrink-0 rounded-xl bg-gold-500 px-4 text-xs font-bold text-[#172033] transition hover:bg-gold-400">View plans <ArrowRight className="ml-1 inline h-3.5 w-3.5" /></button>
         </section>

@@ -455,7 +455,7 @@ export function CampaignsPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Studora Spring Study Update"
+                  placeholder="e.g. Sabihub Spring Study Update"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full px-3 py-2 text-xs sm:text-sm border border-border rounded-lg outline-none focus:border-academic"

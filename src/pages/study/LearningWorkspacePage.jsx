@@ -209,7 +209,7 @@ export function LearningWorkspacePage({
           <p className="text-xs sm:text-sm text-[#667085] dark:text-white/70 mt-0.5">
             {courseOfStudy ? `${courseOfStudy} • ` : ''}
             {department ? `${department} • ` : ''}
-            {institution || 'Studora Academic Platform'}
+            {institution || 'Sabihub Academic Platform'}
             {academicLevel ? ` (${academicLevel})` : ''}
           </p>
         </div>

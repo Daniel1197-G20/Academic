@@ -10,7 +10,7 @@
 
 export const clientConfig = Object.freeze({
   app: Object.freeze({
-    name: 'Studora',
+    name: 'Sabihub',
     tagline: 'Study smarter. Go further.',
     version: '1.0.0',
     env: (typeof import.meta !== 'undefined' && import.meta.env?.MODE) || 'development',

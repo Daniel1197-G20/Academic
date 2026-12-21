@@ -131,15 +131,15 @@ export function PWAExperience() {
       : null;
   } else if (updateReady) {
     icon = <Check className="h-4 w-4 shrink-0" aria-hidden="true" />;
-    message = <span>Update ready. Reload Studora when it’s safe to refresh your work.</span>;
+    message = <span>Update ready. Reload Sabihub when it’s safe to refresh your work.</span>;
     action = <button type="button" onClick={() => window.location.reload()} className="text-xs font-bold text-[#176B4D] underline underline-offset-4">Reload</button>;
   } else if (updateRegistration) {
     icon = <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />;
-    message = <span>A new Studora version is available.</span>;
+    message = <span>A new Sabihub version is available.</span>;
     action = <button type="button" onClick={applyUpdate} className="text-xs font-bold text-[#176B4D] underline underline-offset-4">Prepare update</button>;
   } else if (!standalone && canShowInstall && (installPrompt || installableOnIOS)) {
-    icon = <img src="/icons/studora-app.svg" alt="" className="h-6 w-6 shrink-0" />;
-    message = <span>Add Studora to your home screen for a standalone app experience.</span>;
+    icon = <img src="/icons/sabihub-app.svg" alt="" className="h-6 w-6 shrink-0" />;
+    message = <span>Add Sabihub to your home screen for a standalone app experience.</span>;
     action = <button type="button" onClick={requestInstall} className="text-xs font-bold text-[#176B4D] underline underline-offset-4">{installableOnIOS ? 'How to add' : 'Install'}</button>;
   }
 
@@ -174,8 +174,8 @@ export function PWAExperience() {
           <section role="dialog" aria-modal="true" aria-labelledby="studora-install-title" className="w-full max-w-md rounded-[24px] border border-white/70 bg-[#F6F7F3] p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#176B4D]">Studora app</p>
-                <h2 id="studora-install-title" className="mt-1 text-xl font-extrabold tracking-tight text-[#111827]">Add Studora to your Home Screen</h2>
+                <p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#176B4D]">Sabihub app</p>
+                <h2 id="studora-install-title" className="mt-1 text-xl font-extrabold tracking-tight text-[#111827]">Add Sabihub to your Home Screen</h2>
               </div>
               <button type="button" onClick={() => setShowIOSGuide(false)} aria-label="Close installation guide" className="rounded-full p-2 text-[#667085] hover:bg-black/5"><X className="h-5 w-5" /></button>
             </div>

@@ -66,7 +66,7 @@ function TutorCard({ tutor, onBook, onNavigate }) {
         {tutor.isVerified && (
           <div
             className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#176B4D] border-2 border-white flex items-center justify-center shadow-sm"
-            title="Verified Studora Tutor"
+            title="Verified Sabihub Tutor"
           >
             <ShieldCheck className="w-3 h-3 text-white" />
           </div>
@@ -145,7 +145,7 @@ function MarketplaceEmptyState({ hasFilters, onClearFilters }) {
       <div>
         <h3 className="text-sm font-bold text-ink">No verified tutors yet</h3>
         <p className="text-xs text-muted mt-1 max-w-sm mx-auto leading-relaxed">
-          No tutors found yet. Check back soon as verified tutors join Studora.
+          No tutors found yet. Check back soon as verified tutors join Sabihub.
         </p>
       </div>
     </div>

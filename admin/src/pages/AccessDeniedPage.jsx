@@ -21,7 +21,7 @@ export function AccessDeniedPage() {
         <h1 className="text-xl font-bold text-ink">Access Denied</h1>
         <p className="text-sm text-muted mt-2 leading-relaxed">
           Your account{profile?.full_name ? ` (${profile.full_name})` : ''} does not have administrator privileges.
-          Contact a Studora administrator if you believe this is an error.
+          Contact a Sabihub administrator if you believe this is an error.
         </p>
         {profile && (
           <p className="mt-3 font-mono text-xs text-muted">

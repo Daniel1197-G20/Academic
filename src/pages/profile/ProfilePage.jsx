@@ -1051,7 +1051,7 @@ export function ProfilePage({
       <Modal
         isOpen={showLogoutModal}
         onClose={() => !loggingOut && setShowLogoutModal(false)}
-        title="Sign Out of Studora"
+        title="Sign Out of Sabihub"
         description="Are you sure you want to end your current student session?"
         maxWidth="max-w-md"
       >

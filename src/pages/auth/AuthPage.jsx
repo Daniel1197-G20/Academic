@@ -143,7 +143,7 @@ export function mapAuthError(err) {
     msg.includes('failed to fetch') || 
     msg.includes('connection')
   ) {
-    return "We couldn't connect to Studora. Please check your internet connection and try again.";
+    return "We couldn't connect to Sabihub. Please check your internet connection and try again.";
   }
   if (msg.includes('password should be at least')) {
     return 'Password must be at least 6 characters.';
@@ -497,7 +497,7 @@ export function AuthPage({
             <div>
               <div className="flex items-center gap-2.5">
                 <span className="font-extrabold text-2xl tracking-tight text-slate-900 font-sans">
-                  Studora
+                  Sabihub
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold neu-inset-sm text-academic">
                   STUDY OS
@@ -521,7 +521,7 @@ export function AuthPage({
             </h1>
 
             <p className="text-sm text-slate-600 leading-relaxed">
-              Studora helps you plan your semester, track your academic progress, prepare for tests, learn with AI, and connect with tutors — all in one academic platform.
+              Sabihub helps you plan your semester, track your academic progress, prepare for tests, learn with AI, and connect with tutors — all in one academic platform.
             </p>
 
             {/* Academic Value Pillars with Sculpted Surfaces */}
@@ -596,7 +596,7 @@ export function AuthPage({
                 className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900 neu-btn px-3 py-1.5 transition-all"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Studora</span>
+                <span>Back to Sabihub</span>
               </button>
             )}
 
@@ -648,7 +648,7 @@ export function AuthPage({
             {/* Form Header */}
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-                {isRegistering ? 'Create Student Account' : 'Welcome to Studora'}
+                {isRegistering ? 'Create Student Account' : 'Welcome to Sabihub'}
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
                 {isRegistering 

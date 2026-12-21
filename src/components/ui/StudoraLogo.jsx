@@ -1,11 +1,11 @@
 import React from 'react';
 
 /**
- * Studora Brand Mark
+ * Sabihub Brand Mark
  * Minimalist geometric academic mark combining an open book and forward progression
  * forming a continuous stylized "S". Scales crisply from 16px to 64px.
  */
-export function StudoraMark({ className = "w-6 h-6", strokeWidth = 2.2 }) {
+export function SabihubMark({ className = "w-6 h-6", strokeWidth = 2.2 }) {
   return (
     <svg 
       viewBox="0 0 24 24" 
@@ -44,10 +44,10 @@ export function StudoraMark({ className = "w-6 h-6", strokeWidth = 2.2 }) {
 }
 
 /**
- * Studora Complete Logo Lockup
+ * Sabihub Complete Logo Lockup
  * Includes mark, wordmark, and optional tagline
  */
-export function StudoraLogo({ 
+export function SabihubLogo({ 
   size = 'md', 
   showWordmark = true, 
   showTagline = false,
@@ -74,7 +74,7 @@ export function StudoraLogo({
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
       {/* Brand Icon Tile */}
       <div className={`flex items-center justify-center shrink-0 transition-transform ${currentSize.box} ${boxStyles[variant] || boxStyles.default}`}>
-        <StudoraMark className={currentSize.icon} />
+        <SabihubMark className={currentSize.icon} />
       </div>
 
       {/* Wordmark and Optional Tagline */}
@@ -82,7 +82,7 @@ export function StudoraLogo({
         <div className="flex flex-col min-w-0 leading-none">
           <div className="flex items-center gap-1.5">
             <span className={`font-extrabold tracking-tight text-ink font-sans ${currentSize.text}`}>
-              Studora
+              Sabihub
             </span>
           </div>
           {showTagline && (
@@ -96,4 +96,7 @@ export function StudoraLogo({
   );
 }
 
-export default StudoraLogo;
+export const StudoraMark = SabihubMark;
+export const StudoraLogo = SabihubLogo;
+
+export default SabihubLogo;

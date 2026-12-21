@@ -73,7 +73,7 @@ export class ErrorBoundary extends React.Component {
                 className="w-full sm:w-auto flex items-center justify-center gap-2"
               >
                 <Home className="w-4 h-4" />
-                <span>Back to Studora</span>
+                <span>Back to Sabihub</span>
               </Button>
             </div>
           </div>

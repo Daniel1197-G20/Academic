@@ -211,7 +211,7 @@ export async function getStreamVideoClient(userPayload = null, tokenOverride = n
     throw new Error('Cannot initialize Stream Video without the server-authenticated Stream user ID.');
   }
   if (userPayload?.id && userPayload.id !== effectiveUserId) {
-    throw new Error('Authenticated Studora user ID does not match the Stream token identity.');
+    throw new Error('Authenticated Sabihub user ID does not match the Stream token identity.');
   }
 
   if (streamVideoClientInstance && streamVideoClientUserId === effectiveUserId) {

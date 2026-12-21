@@ -25,6 +25,9 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
   const [bankName, setBankName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountName, setAccountName] = useState('');
+  const [accountResolution, setAccountResolution] = useState(null);
+  const [resolvingAccount, setResolvingAccount] = useState(false);
+  const [accountResolveError, setAccountResolveError] = useState(null);
   const [payoutProfile, setPayoutProfile] = useState(null);
   const [loadingBanks, setLoadingBanks] = useState(true);
   const [savingPayout, setSavingPayout] = useState(false);
@@ -74,6 +77,53 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
     fetchPayoutData();
   }, [fetchPayoutData]);
 
+  useEffect(() => {
+    const normalizedAccount = accountNumber.trim();
+    if (!bankCode || !/^\d{10}$/.test(normalizedAccount)) {
+      setAccountResolution(null);
+      setAccountResolveError(null);
+      setResolvingAccount(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setResolvingAccount(true);
+      setAccountResolveError(null);
+      setAccountResolution(null);
+      setAccountName('');
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const jwt = sessionData?.session?.access_token;
+        if (!jwt) throw new Error('Sign in again to verify your bank account.');
+        const response = await fetch('/api/tutors/payout-account/resolve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+          body: JSON.stringify({ bankCode, accountNumber: normalizedAccount }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not verify this bank account.');
+        if (!cancelled) {
+          setAccountName(data.account.accountName);
+          setBankName(data.account.bankName);
+          setAccountResolution({ bankCode, accountNumber: normalizedAccount });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setAccountName('');
+          setAccountResolveError(err.message);
+        }
+      } finally {
+        if (!cancelled) setResolvingAccount(false);
+      }
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [bankCode, accountNumber]);
+
   // Handle Session Price Update
   const handleSavePrice = async (e) => {
     e.preventDefault();
@@ -113,8 +163,13 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
   // Handle Bank Account Save
   const handleSavePayoutProfile = async (e) => {
     e.preventDefault();
-    if (!bankCode || !accountNumber || !accountName) {
-      setPayoutError('Please fill in all bank details.');
+    const normalizedAccount = accountNumber.trim();
+    if (!bankCode || !/^\d{10}$/.test(normalizedAccount)) {
+      setPayoutError('Select a bank and enter its 10-digit account number.');
+      return;
+    }
+    if (!accountName || accountResolution?.bankCode !== bankCode || accountResolution?.accountNumber !== normalizedAccount) {
+      setPayoutError('Wait for Paystack to verify the account name before saving.');
       return;
     }
 
@@ -122,23 +177,32 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
     setPayoutError(null);
 
     try {
-      const selectedBank = banks.find((b) => b.code === bankCode);
-      const nameOfBank = selectedBank ? selectedBank.name : bankName;
-
-      const { data, error } = await supabase.from('tutor_payout_profiles').upsert({
-        tutor_id: userProfile.id,
-        bank_code: bankCode,
-        bank_name: nameOfBank,
-        account_number: accountNumber.trim(),
-        account_name: accountName.trim(),
+      const { data: sessionData } = await supabase.auth.getSession();
+      const jwt = sessionData?.session?.access_token;
+      if (!jwt) throw new Error('Sign in again before saving your payout account.');
+      const response = await fetch('/api/tutors/payout-profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+        body: JSON.stringify({ bankCode, accountNumber: normalizedAccount }),
       });
-
-      if (error) throw new Error(error.message);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not save the verified payout account.');
+      setAccountName(data.accountName);
+      setAccountResolution({ bankCode, accountNumber: normalizedAccount });
+      setPayoutProfile((current) => ({
+        ...current,
+        tutor_id: userProfile.id,
+        bank_code: data.bankCode,
+        bank_name: data.bankName,
+        account_number: data.accountNumber,
+        account_name: data.accountName,
+        is_verified: false,
+      }));
 
       showToast?.({
         type: 'success',
-        title: 'Bank Details Saved',
-        message: 'Your bank account has been saved. Admin will verify it for payouts.',
+        title: 'Verified Bank Details Saved',
+        message: 'Paystack confirmed the account name. The account is ready for Sabihub payout review.',
       });
 
       fetchPayoutData();
@@ -237,7 +301,11 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
               onChange={(e) => {
                 setBankCode(e.target.value);
                 const b = banks.find((item) => item.code === e.target.value);
-                if (b) setBankName(b.name);
+                setBankName(b?.name || '');
+                setAccountName('');
+                setAccountResolution(null);
+                setAccountResolveError(null);
+                setPayoutProfile((current) => current ? { ...current, is_verified: false } : current);
               }}
               className="w-full text-xs p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none"
               required
@@ -256,23 +324,42 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
             <input
               type="text"
               maxLength={10}
+              inputMode="numeric"
+              pattern="[0-9]{10}"
               placeholder="e.g. 0123456789"
               value={accountNumber}
-              onChange={(e) => setAccountNumber(e.target.value)}
+              onChange={(e) => {
+                setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10));
+                setAccountName('');
+                setAccountResolution(null);
+                setAccountResolveError(null);
+                setPayoutProfile((current) => current ? { ...current, is_verified: false } : current);
+              }}
               className="w-full text-xs p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none font-mono"
               required
             />
+            <p aria-live="polite" className="mt-1.5 flex min-h-4 items-center gap-1.5 text-[10px]">
+              {resolvingAccount ? (
+                <span className="inline-flex items-center gap-1.5 text-muted"><Loader2 className="h-3 w-3 animate-spin" /> Verifying account with Paystack…</span>
+              ) : accountResolution?.bankCode === bankCode && accountResolution?.accountNumber === accountNumber ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-academic"><CheckCircle2 className="h-3 w-3" /> Account verified</span>
+              ) : accountResolveError ? (
+                <span className="font-medium text-danger">{accountResolveError}</span>
+              ) : accountNumber.length > 0 && accountNumber.length < 10 ? (
+                <span className="text-muted">Enter all 10 digits to verify the account.</span>
+              ) : null}
+            </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-ink mb-1">Account Holder Name *</label>
+            <label className="block text-xs font-semibold text-ink mb-1">Verified Account Holder Name</label>
             <input
               type="text"
-              placeholder="Must match bank account name exactly"
+              placeholder={resolvingAccount ? 'Checking account…' : 'Filled in after verification'}
               value={accountName}
-              onChange={(e) => setAccountName(e.target.value)}
-              className="w-full text-xs p-2.5 bg-white dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white focus:border-academic focus:outline-none"
-              required
+              readOnly
+              aria-readonly="true"
+              className="w-full text-xs p-2.5 bg-canvas/60 dark:bg-surface-inset border border-border dark:border-border/15 rounded-btn text-ink dark:text-white"
             />
           </div>
 
@@ -280,7 +367,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
             variant="secondary"
             size="sm"
             type="submit"
-            disabled={savingPayout}
+            disabled={savingPayout || resolvingAccount || accountResolution?.bankCode !== bankCode || accountResolution?.accountNumber !== accountNumber}
             icon={savingPayout ? Loader2 : Building2}
             className="w-full"
           >

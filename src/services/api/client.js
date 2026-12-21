@@ -65,7 +65,7 @@ class ApiClient {
   async streamNexaChat(payload, { signal } = {}) {
     const session = await this.getSupabaseSession();
     if (!session?.access_token) {
-      return new Response(JSON.stringify({ error: 'Sign in with your Studora account to use NEXA.', code: 'AUTH_REQUIRED' }), {
+      return new Response(JSON.stringify({ error: 'Sign in with your Sabihub account to use NEXA.', code: 'AUTH_REQUIRED' }), {
         status: 401,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -691,7 +691,7 @@ class ApiClient {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `studora-student-data-export.json`;
+    a.download = `sabihub-student-data-export.json`;
     document.body.appendChild(a);
     a.click();
     window.URL.revokeObjectURL(url);

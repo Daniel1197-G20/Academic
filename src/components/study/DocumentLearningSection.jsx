@@ -230,7 +230,7 @@ export function DocumentLearningSection({ onAskAiAboutDocument, showToast }) {
               <Badge variant="academic">Phase 4</Badge>
             </div>
             <p className="text-xs text-muted mt-0.5 leading-relaxed">
-              Add your course notes to ground NEXA by Studora in your learning materials.
+              Add your course notes to ground NEXA by Sabihub in your learning materials.
             </p>
           </div>
         </div>

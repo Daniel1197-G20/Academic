@@ -44,7 +44,7 @@ export function LoginPage() {
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-card bg-navy mb-4">
             <ShieldCheck className="w-6 h-6 text-white" />
           </div>
-          <h1 className="text-xl font-bold text-ink">Studora Admin</h1>
+          <h1 className="text-xl font-bold text-ink">Sabihub Admin</h1>
           <p className="text-xs text-muted mt-1">Restricted — authorised personnel only</p>
         </div>
 
@@ -65,7 +65,7 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-3 py-2.5 rounded-btn border border-border text-sm text-ink bg-canvas focus:outline-none focus:ring-2 focus:ring-academic/30 focus:border-academic transition-colors"
-              placeholder="admin@studora.com"
+              placeholder="admin@sabihub.com"
             />
           </div>
 

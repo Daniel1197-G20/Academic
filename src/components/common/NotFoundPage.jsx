@@ -30,7 +30,7 @@ export function NotFoundPage({ onBackToStudora }) {
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 shadow-tactile-btn px-6"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Studora</span>
+            <span>Back to Sabihub</span>
           </Button>
         </div>
       </div>

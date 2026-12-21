@@ -127,7 +127,7 @@ export function useTutorMarketplace() {
         const subjects = subjectsByTutor[row.id] || [];
         return {
           tutorId: row.id,
-          fullName: profile?.full_name || 'Studora Tutor',
+          fullName: profile?.full_name || 'Sabihub Tutor',
           avatarUrl: profile?.avatar_url || null,
           title: row.title || 'Verified Tutor',
           bio: row.bio || null,

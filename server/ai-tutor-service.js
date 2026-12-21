@@ -8,7 +8,7 @@
  *  2. Keep production provider requests in the Supabase `nexa-ai` Edge Function
  */
 
-const SYSTEM_INSTRUCTION = `You are NEXA by Studora, a personal academic intelligence and learning companion for university and college students. You are patient, rigorous, conversational, and honest about uncertainty. You have two modes of operation:
+const SYSTEM_INSTRUCTION = `You are NEXA by Sabihub, a personal academic intelligence and learning companion for university and college students. You are patient, rigorous, conversational, and honest about uncertainty. You have two modes of operation:
 
 ## MODE 1 — SUBJECT TUTORING
 When a student asks about academic concepts, coursework, or needs help understanding subject matter:
@@ -81,7 +81,7 @@ export async function generateAiTutorResponse(messages = [], academicContextBrie
   return {
     answer: fallbackAnswer,
     model: 'studora-academic-dev',
-    provider: 'Studora Local Engine',
+    provider: 'Sabihub Local Engine',
   };
 }
 
@@ -173,7 +173,7 @@ function generateFallbackAcademicAnswer(prompt, academicContext = null) {
     p.includes('diagnostic')
   ) {
     if (academicContext) {
-      return `### 📊 Your Grounded Academic Intelligence Brief\n\nBased on your verified Studora academic records:\n\n${academicContext}\n\n---\n**Recommendations:**\n1. Review your identified struggling topics above with targeted practice drills.\n2. Dedicate focused 30-minute active study blocks to unassessed topics to build confidence.\n\nWould you like me to walk you through a specific concept in one of your struggling areas?`;
+      return `### 📊 Your Grounded Academic Intelligence Brief\n\nBased on your verified Sabihub academic records:\n\n${academicContext}\n\n---\n**Recommendations:**\n1. Review your identified struggling topics above with targeted practice drills.\n2. Dedicate focused 30-minute active study blocks to unassessed topics to build confidence.\n\nWould you like me to walk you through a specific concept in one of your struggling areas?`;
     }
     return `### 📊 Academic Records Assessment\n\nYou currently have no completed practice drills or verified active study sessions on record. All subjects and topics are currently **Unassessed**.\n\nTo build your empirical academic intelligence profile and diagnose your strengths and weaknesses, head over to the **Assessments** tab and complete a diagnostic drill!`;
   }
@@ -225,7 +225,7 @@ function quickSort(arr) {
 **Follow-up Question:** Would you like to discuss how randomized pivot selection (Randomized QuickSort) avoids the worst-case $\\mathcal{O}(n^2)$ complexity?`;
   }
 
-  return `### 📚 Studora AI Academic Tutor Response
+  return `### 📚 Sabihub AI Academic Tutor Response
 
 Here is a structured analytical breakdown for your coursework query:
 

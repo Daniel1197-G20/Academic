@@ -226,6 +226,10 @@ export function PaymentsPage() {
 
   // Admin verifies tutor bank account (creates Paystack Transfer recipient)
   const handleVerifyPayoutProfile = async (tutorId) => {
+    const identityNameFromId = window.prompt(
+      'Enter the tutor’s full name exactly as shown on their verified government ID. The bank account name must match.'
+    );
+    if (!identityNameFromId?.trim()) return;
     setVerifyingTutorId(tutorId);
     setActionMessage(null);
     try {
@@ -238,6 +242,7 @@ export function PaymentsPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${jwt}`,
         },
+        body: JSON.stringify({ identityNameFromId: identityNameFromId.trim() }),
       });
 
       const data = await res.json();
@@ -365,7 +370,7 @@ export function PaymentsPage() {
         <div className="bg-surface border border-border shadow-subtle rounded-card p-5">
           <p className="text-xs font-semibold text-muted">Paystack Available Balance</p>
           <p className="text-2xl font-bold text-ink font-mono mt-1">{paystackNgnBalanceKobo == null ? 'Unavailable' : formatNaira(paystackNgnBalanceKobo)}</p>
-          <p className="text-[11px] text-muted mt-0.5">Live NGN balance in Studora’s Paystack integration</p>
+          <p className="text-[11px] text-muted mt-0.5">Live NGN balance in Sabihub’s Paystack integration</p>
         </div>
 
         <div className="bg-surface border border-border shadow-subtle rounded-card p-5">

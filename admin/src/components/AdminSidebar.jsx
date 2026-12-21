@@ -52,7 +52,7 @@ export function AdminSidebar() {
         </div>
         {!collapsed && (
           <div>
-            <p className="text-sm font-bold leading-none tracking-tight">Studora</p>
+            <p className="text-sm font-bold leading-none tracking-tight">Sabihub</p>
             <p className="text-[10px] text-white/50 font-mono mt-0.5 uppercase tracking-wider">Admin</p>
           </div>
         )}

@@ -575,6 +575,113 @@ export async function createPaystackRecipient({ accountName, accountNumber, bank
   return result.data.recipient_code;
 }
 
+const resolvedBankAccounts = new Map();
+const BANK_RESOLUTION_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const BANK_RESOLUTION_CACHE_MAX = 5000;
+
+/** Resolve a Nigerian account through Paystack and return the canonical bank and account names. */
+export async function resolveTutorBankAccount({ accountNumber, bankCode }) {
+  const normalizedAccountNumber = String(accountNumber || '').trim();
+  const normalizedBankCode = String(bankCode || '').trim();
+  if (!/^\d{10}$/.test(normalizedAccountNumber)) {
+    throw Object.assign(new Error('Enter a valid 10-digit Nigerian bank account number.'), { statusCode: 400 });
+  }
+  if (!/^[a-zA-Z0-9]{2,16}$/.test(normalizedBankCode)) {
+    throw Object.assign(new Error('Select a valid bank.'), { statusCode: 400 });
+  }
+
+  const banks = await getNigerianBanks();
+  const bank = banks.find((item) => String(item.code) === normalizedBankCode);
+  if (!bank) throw Object.assign(new Error('Selected bank is not supported for account verification.'), { statusCode: 400 });
+
+  // Paystack account names are stable for the same bank/account pair. Reuse a
+  // successful resolution so preview, save, and admin verification do not each
+  // consume a separate test-mode resolve quota.
+  const cacheKey = crypto.createHash('sha256')
+    .update(`${normalizedBankCode}:${normalizedAccountNumber}`)
+    .digest('hex');
+  const cached = resolvedBankAccounts.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.account;
+  if (cached) resolvedBankAccounts.delete(cacheKey);
+
+  try {
+    const query = new URLSearchParams({ account_number: normalizedAccountNumber, bank_code: normalizedBankCode });
+    const result = await paystackRequest(`/bank/resolve?${query.toString()}`, 'GET');
+    const resolvedAccountName = String(result.data?.account_name || '').trim();
+    const resolvedAccountNumber = String(result.data?.account_number || normalizedAccountNumber).trim();
+    if (result.status !== true || !resolvedAccountName || resolvedAccountNumber !== normalizedAccountNumber) {
+      throw Object.assign(new Error('Paystack could not verify that account. Check the bank and account number.'), { statusCode: 422 });
+    }
+    const account = {
+      bankCode: normalizedBankCode,
+      bankName: bank.name,
+      accountNumber: resolvedAccountNumber,
+      accountName: resolvedAccountName,
+    };
+    if (resolvedBankAccounts.size >= BANK_RESOLUTION_CACHE_MAX) {
+      const oldestKey = resolvedBankAccounts.keys().next().value;
+      if (oldestKey) resolvedBankAccounts.delete(oldestKey);
+    }
+    resolvedBankAccounts.set(cacheKey, {
+      account,
+      expiresAt: Date.now() + BANK_RESOLUTION_CACHE_TTL_MS,
+    });
+    return account;
+  } catch (error) {
+    if (error.statusCode === 503) throw error;
+    if (error.statusCode === 400 || error.statusCode === 422) throw error;
+    throw Object.assign(
+      new Error(error.message || 'Unable to verify this account right now. Try again shortly.'),
+      { statusCode: error.statusCode && error.statusCode < 500 ? 422 : 503 }
+    );
+  }
+}
+
+/** Save Paystack-resolved details through the tutor's own RLS-scoped session. */
+export async function saveTutorPayoutProfile(tutorId, { accountNumber, bankCode, supabaseJwt }) {
+  if (!supabaseJwt) {
+    throw Object.assign(new Error('A signed-in Supabase session is required to save payout details.'), { statusCode: 401 });
+  }
+  const resolved = await resolveTutorBankAccount({ accountNumber, bankCode });
+  const tutorClient = createStudentClient(supabaseJwt);
+  const { data: existing, error: lookupError } = await tutorClient
+    .from('tutor_payout_profiles')
+    .select('bank_code, account_number, is_verified')
+    .eq('tutor_id', tutorId)
+    .maybeSingle();
+  if (lookupError) {
+    throw Object.assign(new Error(lookupError.message || 'Could not load the existing payout account.'), {
+      statusCode: 400,
+    });
+  }
+
+  const accountChanged = existing && (
+    existing.bank_code !== resolved.bankCode ||
+    existing.account_number !== resolved.accountNumber
+  );
+  const profileUpdate = {
+    tutor_id: tutorId,
+    bank_code: resolved.bankCode,
+    bank_name: resolved.bankName,
+    account_number: resolved.accountNumber,
+    account_name: resolved.accountName,
+    updated_at: new Date().toISOString(),
+  };
+  // An unchanged account keeps its server verified status. The database trigger
+  // invalidates verification and its Paystack recipient if the destination changes.
+  if (accountChanged) {
+    profileUpdate.is_verified = false;
+    profileUpdate.verified_at = null;
+  }
+  const { error } = await tutorClient.from('tutor_payout_profiles').upsert(profileUpdate, { onConflict: 'tutor_id' });
+  if (error) {
+    throw Object.assign(new Error(error.message || 'Could not save the verified payout account.'), {
+      statusCode: error.code === '42501' ? 403 : 400,
+    });
+  }
+  return { success: true, ...resolved, isVerified: !accountChanged && Boolean(existing?.is_verified) };
+}
+
 async function initiateTutorTransfer(withdrawal, transferReference) {
   const result = await paystackRequest('/transfer', 'POST', {
     source: 'balance',
@@ -893,9 +1000,22 @@ export async function handleTutorPaystackWebhook(rawBody, signature, paystackSig
  * @param {string} adminJwt - Admin's Supabase JWT
  * @returns {object} { success, recipientCode }
  */
-export async function adminVerifyPayoutProfile(tutorId, adminJwt) {
-  const client = supabaseAdmin || supabaseAnon;
-  const headers = adminJwt ? { Authorization: `Bearer ${adminJwt}` } : {};
+function normalizeIdentityName(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+export async function adminVerifyPayoutProfile(tutorId, adminJwt, identityNameFromId) {
+  const normalizedIdName = normalizeIdentityName(identityNameFromId);
+  if (!normalizedIdName || normalizedIdName.length < 3) {
+    throw Object.assign(new Error('Enter the tutor’s full name from their verified government ID.'), { statusCode: 400 });
+  }
+  const client = supabaseAdmin || createStudentClient(adminJwt);
 
   // Fetch the payout profile
   const { data: profile, error } = await client
@@ -910,30 +1030,48 @@ export async function adminVerifyPayoutProfile(tutorId, adminJwt) {
     throw err;
   }
 
-  // If already has a recipient code, skip creation (idempotent)
-  let recipientCode = profile.paystack_recipient_code;
+  const resolvedAccount = await resolveTutorBankAccount({
+    accountNumber: profile.account_number,
+    bankCode: profile.bank_code,
+  });
 
-  if (!recipientCode) {
-    recipientCode = await createPaystackRecipient({
-      accountName:   profile.account_name,
-      accountNumber: profile.account_number,
-      bankCode:      profile.bank_code
-    });
+  if (normalizeIdentityName(resolvedAccount.accountName) !== normalizedIdName) {
+    throw Object.assign(new Error('The bank account name does not match the tutor name on their verified ID.'), { statusCode: 422 });
   }
 
+  // Resolve and submit the same canonical account data. Paystack returns an
+  // existing recipient for a duplicate account, making repeated admin checks safe.
+  const recipientCode = await createPaystackRecipient({
+    accountName:   resolvedAccount.accountName,
+    accountNumber: resolvedAccount.accountNumber,
+    bankCode:      resolvedAccount.bankCode
+  });
+
   // Update via service role (bypasses RLS write protection trigger — only server role can set these)
-  const updateClient = supabaseAdmin || supabaseAnon;
-  await updateClient
+  const updateClient = supabaseAdmin || createStudentClient(adminJwt);
+  const { data: verifiedProfile, error: updateError } = await updateClient
     .from('tutor_payout_profiles')
     .update({
+      bank_name:               resolvedAccount.bankName,
+      account_number:          resolvedAccount.accountNumber,
+      account_name:            resolvedAccount.accountName,
+      identity_verified_name: String(identityNameFromId).trim(),
       paystack_recipient_code: recipientCode,
       is_verified:             true,
       verified_at:             new Date().toISOString(),
       updated_at:              new Date().toISOString()
     })
-    .eq('tutor_id', tutorId);
+    .eq('tutor_id', tutorId)
+    .select('tutor_id, is_verified, paystack_recipient_code')
+    .maybeSingle();
 
-  return { success: true, tutorId, recipientCode };
+  if (updateError || !verifiedProfile?.is_verified || !verifiedProfile.paystack_recipient_code) {
+    throw Object.assign(new Error(updateError?.message || 'Payout account verification was not saved.'), {
+      statusCode: 503,
+    });
+  }
+
+  return { success: true, tutorId, recipientCode: verifiedProfile.paystack_recipient_code };
 }
 
 // ── 8. Get Tutor Earnings Summary (server proxy) ──────────────────────────────

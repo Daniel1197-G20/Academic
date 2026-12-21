@@ -303,7 +303,7 @@ export async function getAuthenticatedUser(req) {
 
         await db.query(`
           INSERT INTO profiles (user_id, full_name, institution, department, academic_level, bio, academic_interests, study_preferences, is_public)
-          VALUES ($1, $2, $3, $4, $5, 'Student on Studora', '[]', '[]', true)
+          VALUES ($1, $2, $3, $4, $5, 'Student on Sabihub', '[]', '[]', true)
           ON CONFLICT (user_id) DO NOTHING;
         `, [
           supabaseUserId, 
@@ -2688,12 +2688,12 @@ export async function handleApiRequest(req, res) {
         return res.end(`
           <!DOCTYPE html>
           <html>
-            <head><title>Unsubscribed from Studora</title></head>
+            <head><title>Unsubscribed from Sabihub</title></head>
             <body style="font-family: sans-serif; text-align: center; padding: 60px 20px; background-color: #F6F7F3; color: #111827;">
               <h1 style="color: #176B4D;">Preferences Updated</h1>
-              <p>You have successfully unsubscribed from Studora promotional emails.</p>
+              <p>You have successfully unsubscribed from Sabihub promotional emails.</p>
               <p style="font-size: 13px; color: #667085;">You will still receive critical account security and booking notifications.</p>
-              <a href="https://studora.online" style="color: #176B4D; font-weight: bold;">Return to Studora</a>
+              <a href="https://studora.online" style="color: #176B4D; font-weight: bold;">Return to Sabihub</a>
             </body>
           </html>
         `);
@@ -2885,7 +2885,7 @@ export async function handleApiRequest(req, res) {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) {
         return sendJson(res, 401, {
-          error: 'Authentication required. Please sign in with Firebase or Studora.',
+          error: 'Authentication required. Please sign in with Firebase or Sabihub.',
           code: 'AUTH_REQUIRED'
         });
       }

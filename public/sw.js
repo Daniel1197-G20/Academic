@@ -1,15 +1,15 @@
-const CACHE_PREFIX = 'studora-static-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_PREFIX = 'sabihub-static-';
+const CACHE_NAME = `${CACHE_PREFIX}v1`;
 const APP_SHELL = [
   '/offline.html',
   '/manifest.webmanifest',
-  '/icons/studora-192.png',
-  '/icons/studora-512.png',
-  '/icons/studora-maskable-512.png',
+  '/icons/sabihub-192.png',
+  '/icons/sabihub-512.png',
+  '/icons/sabihub-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/icons/favicon-32.png',
-  '/icons/studora-app.svg',
-  '/icons/studora-favicon.svg'
+  '/icons/sabihub-app.svg',
+  '/icons/sabihub-favicon.svg'
 ];
 
 self.addEventListener('install', (event) => {
@@ -42,7 +42,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter((key) => (key.startsWith(CACHE_PREFIX) || key.startsWith('studora-shell-')) && key !== CACHE_NAME)
+      .filter((key) => (key.startsWith(CACHE_PREFIX) || key.startsWith('studora-static-') || key.startsWith('studora-shell-')) && key !== CACHE_NAME)
       .map((key) => caches.delete(key)));
     await self.clients.claim();
   })());

@@ -118,9 +118,17 @@ function revealCompletedAnswer(text, signal, onReveal) {
   });
 }
 
+function TypingDots() {
+  return (
+    <span className="nexa-typing-dots" role="status" aria-label="NEXA response pending">
+      <i /><i /><i />
+    </span>
+  );
+}
+
 function AssistantMarkdown({ content, streaming = false }) {
   if (streaming && !content) {
-    return <div className="flex items-center gap-2 py-2 text-sm text-muted" role="status" aria-live="polite"><span className="inline-flex gap-1" aria-hidden="true"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic motion-reduce:animate-none" /><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic [animation-delay:150ms] motion-reduce:animate-none" /><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-academic [animation-delay:300ms] motion-reduce:animate-none" /></span>NEXA is thinking…</div>;
+    return <div className="py-2"><TypingDots /></div>;
   }
   return (
     <div className="nexa-markdown min-w-0 text-sm leading-7 text-ink dark:text-navy-100">
@@ -152,10 +160,38 @@ function AssistantMarkdown({ content, streaming = false }) {
       >
         {content || ''}
       </ReactMarkdown>
-      {streaming && <span aria-hidden="true" className="ml-1 inline-block h-4 w-1 animate-pulse rounded-full bg-academic align-middle motion-reduce:animate-none" />}
+      {streaming && <span aria-hidden="true" className="nexa-stream-cursor ml-1 inline-block h-4 w-1 rounded-full bg-academic align-middle" />}
     </div>
   );
 }
+
+const ChatMessage = React.memo(function ChatMessage({ message, streaming, copiedMsgId, onCopy }) {
+  const isUser = message.sender === 'user';
+  return (
+    <div className={`nexa-message-row mx-auto flex w-full max-w-3xl items-start gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
+      <div className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 shadow-tactile-surface ${isUser ? 'bg-navy text-white dark:bg-academic-active' : 'bg-academic text-white'}`}>
+        {isUser ? 'You' : <Sparkles className="w-4 h-4" />}
+      </div>
+      <div className={`nexa-message-content min-w-0 max-w-[92%] relative ${isUser
+        ? 'nexa-chat-user rounded-2xl rounded-tr-sm bg-navy dark:bg-academic-active px-4 py-3 text-sm leading-6 text-white shadow-tactile-surface'
+        : 'nexa-chat-assistant flex-1 py-1 text-ink dark:text-white'
+      }`}>
+        {!isUser && (
+          <button type="button" onClick={() => onCopy(message.content, message.id)} className="absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors hover:bg-academic/10 hover:text-ink dark:hover:bg-white/10 dark:hover:text-white" title="Copy text" aria-label="Copy NEXA response">
+            {copiedMsgId === message.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+          </button>
+        )}
+        {isUser
+          ? <div className="whitespace-pre-wrap break-words font-sans">{message.content}</div>
+          : <AssistantMarkdown content={message.content} streaming={streaming} />}
+        {message.incomplete && <span className="mt-2 block text-[10px] text-muted">Response interrupted</span>}
+        <span className={`block text-[10px] font-mono mt-2 ${isUser ? 'text-white/60 text-right' : 'text-muted'}`}>
+          {new Date(message.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </span>
+      </div>
+    </div>
+  );
+});
 
 export function AiTutorPage({ onNavigate, showToast }) {
   const { canAccess, getLimit, getUsage, getRemaining, entitlements, plans, refetchBilling, loading: billingLoading } = useBilling();
@@ -176,9 +212,40 @@ export function AiTutorPage({ onNavigate, showToast }) {
   const [inputFocused, setInputFocused] = useState(false);
 
   const messagesContainerRef = useRef(null);
+  const workspaceRef = useRef(null);
+  const promptRef = useRef(null);
   const isAutoScrollEnabledRef = useRef(true);
   const conversationsRequestIdRef = useRef(0);
   const streamAbortRef = useRef(null);
+  const isSendingRef = useRef(false);
+
+  useEffect(() => {
+    const textarea = promptRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 128)}px`;
+  }, [inputPrompt]);
+
+  // Let only the active NEXA mobile route follow the visual viewport when the
+  // software keyboard opens. The rest of the application keeps its own sizing.
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1280) return undefined;
+    const viewport = window.visualViewport;
+    const appShell = workspaceRef.current?.closest('.app-responsive-shell');
+    if (!appShell || !viewport) return undefined;
+
+    const updateViewportHeight = () => {
+      appShell.style.setProperty('--nexa-visual-height', `${Math.round(viewport.height)}px`);
+    };
+    updateViewportHeight();
+    viewport.addEventListener('resize', updateViewportHeight);
+    window.addEventListener('resize', updateViewportHeight);
+    return () => {
+      viewport.removeEventListener('resize', updateViewportHeight);
+      window.removeEventListener('resize', updateViewportHeight);
+      appShell.style.removeProperty('--nexa-visual-height');
+    };
+  }, []);
 
   // Scroll only the messages container, never the window or outer page
   const scrollToBottom = (behavior = 'smooth') => {
@@ -277,7 +344,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
   // Handle message submit
   const handleSendMessage = async (promptOverride) => {
     const text = (promptOverride || inputPrompt).trim();
-    if (!text || loading) return;
+    if (!text || loading || isSendingRef.current) return;
     const quotaFeature = nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR';
     if (!canAccess(quotaFeature) || getRemaining(quotaFeature) === 0) {
       setError(!canAccess(quotaFeature)
@@ -289,6 +356,7 @@ export function AiTutorPage({ onNavigate, showToast }) {
     setInputPrompt('');
     setError(null);
     setFailedPrompt('');
+    isSendingRef.current = true;
 
     // Optimistically add user message
     const tempUserMsg = {
@@ -303,10 +371,10 @@ export function AiTutorPage({ onNavigate, showToast }) {
     const controller = new AbortController();
     streamAbortRef.current = controller;
 
+    let streamAssistantId = `stream_${Date.now()}`;
+    let streamedContent = '';
     try {
       // Setup placeholder streaming assistant message
-      const streamAssistantId = 'stream_' + Date.now();
-      let streamedContent = '';
       let streamConversationId = activeConvId;
 
       setMessages((prev) => [
@@ -378,24 +446,30 @@ export function AiTutorPage({ onNavigate, showToast }) {
             } else if (event.type === 'complete') {
               // Dev/local fallback returns a full answer. Reveal it progressively
               // while preserving its complete server-side saved form.
-              if (paintFrame !== null) cancelAnimationFrame(paintFrame);
-              paintFrame = null;
-              await revealCompletedAnswer(event.fullContent || '', controller.signal, (visibleContent) => {
-                streamedContent = visibleContent;
-                setMessages((prev) => prev.map((message) => (
-                  message.id === streamAssistantId ? { ...message, content: visibleContent } : message
-                )));
-              });
+              const completeContent = event.fullContent || '';
+              if (!streamedContent && completeContent) {
+                if (paintFrame !== null) cancelAnimationFrame(paintFrame);
+                paintFrame = null;
+                await revealCompletedAnswer(completeContent, controller.signal, (visibleContent) => {
+                  streamedContent = visibleContent;
+                  setMessages((prev) => prev.map((message) => (
+                    message.id === streamAssistantId ? { ...message, content: visibleContent } : message
+                  )));
+                });
+              }
             } else if (event.type === 'done') {
               receivedFinal = true;
               if (paintFrame !== null) cancelAnimationFrame(paintFrame);
               paintFrame = null;
               if (!activeConvId && streamConversationId) setActiveConvId(streamConversationId);
-              setMessages((prev) => prev.map((message) => (
-                message.id === streamAssistantId
-                  ? { ...message, id: event.messageId || message.id, content: event.fullContent }
-                  : message
-              )));
+              const finalContent = streamedContent || event.fullContent || '';
+              setMessages((prev) => finalContent
+                ? prev.map((message) => (
+                  message.id === streamAssistantId
+                    ? { ...message, id: event.messageId || message.id, content: finalContent }
+                    : message
+                ))
+                : prev.filter((message) => message.id !== streamAssistantId));
               fetchConversations();
             } else if (event.type === 'error') {
               streamFailure = event.error || 'NEXA could not complete this response.';
@@ -408,16 +482,21 @@ export function AiTutorPage({ onNavigate, showToast }) {
       if (streamFailure) throw new Error(streamFailure);
       if (!receivedFinal) throw new Error('The NEXA connection ended before the response was saved. Please retry.');
     } catch (err) {
-      if (err.name === 'AbortError') {
-        setMessages((prev) => prev.filter((m) => !m.id.startsWith('stream_')));
-        return;
+      const wasCancelled = err.name === 'AbortError' || controller.signal.aborted;
+      if (!wasCancelled) {
+        setFailedPrompt(text);
+        setError(err.message || 'AI request failed');
+        showToast?.({ type: 'error', title: 'AI Limit or Error', message: err.message });
       }
-      setFailedPrompt(text);
-      setError(err.message || 'AI request failed');
-      showToast?.({ type: 'error', title: 'AI Limit or Error', message: err.message });
-      setMessages((prev) => prev.filter((m) => m.id !== tempUserMsg.id && !m.id.startsWith('stream_')));
+      setMessages((prev) => prev.flatMap((message) => {
+        if (message.id === tempUserMsg.id) return [];
+        if (message.id !== streamAssistantId) return [message];
+        if (!streamedContent) return [];
+        return [{ ...message, id: `partial_${Date.now()}`, content: streamedContent, incomplete: true }];
+      }));
     } finally {
       streamAbortRef.current = null;
+      isSendingRef.current = false;
       setLoading(false);
       refetchBilling();
     }
@@ -452,11 +531,11 @@ export function AiTutorPage({ onNavigate, showToast }) {
     }
   };
 
-  const handleCopyCode = (text, msgId) => {
+  const handleCopyCode = useCallback((text, msgId) => {
     navigator.clipboard.writeText(text);
     setCopiedMsgId(msgId);
     setTimeout(() => setCopiedMsgId(null), 2000);
-  };
+  }, []);
 
   const handleAskCoachFromAnalysis = (question) => {
     setInputPrompt(question);
@@ -474,37 +553,32 @@ export function AiTutorPage({ onNavigate, showToast }) {
   const quotaPercent = aiUnlimited || !aiLimit ? 0 : Math.min(100, Math.round((aiUsage / aiLimit) * 100));
 
   return (
-    <div className="nexa-workspace max-w-[1440px] space-y-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8">
+    <div ref={workspaceRef} className="nexa-workspace max-w-[1440px] space-y-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8">
       {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border dark:border-[#AAD2B9]/12 pb-5">
+      <div className="nexa-page-heading flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2">
         <div className="flex items-start gap-4">
           <div className="w-12 h-12 rounded-2xl bg-academic-100 dark:bg-academic/20 border border-academic-200 dark:border-academic/30 flex items-center justify-center text-academic dark:text-emerald-200 shrink-0 shadow-tactile-surface">
             <Sparkles className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2 mb-0.5">
-              <Badge variant="academic">NEXA by Studora</Badge>
+              <Badge variant="academic">NEXA by Sabihub</Badge>
             </div>
+            <span className="nexa-mobile-brand" aria-hidden="true">NEXA</span>
             <h1 className="text-xl sm:text-2xl font-bold text-ink dark:text-[#F1F7F3] tracking-tight">
-              Your academic thinking partner
+              NEXA — Your Academic Copilot
             </h1>
             <p className="text-xs sm:text-sm text-muted dark:text-[#A8B8AE] mt-0.5">
-              Explore concepts, work through problems, and make sense of your studies.
+              Ask, learn and achieve more with NEXA.
             </p>
           </div>
         </div>
 
-        <div className="shrink-0 flex items-center gap-2">
-          {activeTab === 'tutor' && (
-            <Button variant="academic" size="sm" onClick={handleNewChat} icon={Plus} className="shadow-tactile-btn min-h-11">
-              New Chat
-            </Button>
-          )}
-        </div>
+        <div className="shrink-0 flex items-center gap-2" />
       </div>
 
       {activeTab === 'tutor' && (
-        <section className="grid gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center dark:border-[#AAD2B9]/10 dark:bg-[#10271E]" aria-live="polite" aria-label="NEXA monthly usage">
+        <section className="nexa-usage grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center" aria-live="polite" aria-label="NEXA monthly usage">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold text-ink dark:text-white">{billingLoading ? 'Loading plan…' : `${planName} plan`}</span>
@@ -522,42 +596,42 @@ export function AiTutorPage({ onNavigate, showToast }) {
       )}
 
       {/* ── Tab Switcher ── */}
-      <div className="nexa-tabs -mx-1 flex items-center gap-1 overflow-x-auto border-b border-border px-1 pb-2 dark:border-[#AAD2B9]/12" role="tablist" aria-label="NEXA workspace">
+      <div className="nexa-tabs inline-flex max-w-full items-center gap-1 overflow-x-auto" role="tablist" aria-label="NEXA workspace">
         <button
           type="button"
           onClick={() => setActiveTab('tutor')}
           role="tab" aria-selected={activeTab === 'tutor'}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'tutor'
-              ? 'border-academic bg-academic/5 text-academic dark:bg-academic/10 dark:text-emerald-200'
-              : 'border-transparent text-muted hover:bg-academic/5 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
+          className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'tutor'
+              ? 'bg-academic text-white shadow-sm dark:bg-academic-active'
+              : 'text-muted hover:bg-academic/10 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
             }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
-          Ask NEXA
+          <span className="nexa-tab-full-label">Ask NEXA</span><span className="nexa-tab-mobile-label">Chat</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('analysis')}
           role="tab" aria-selected={activeTab === 'analysis'}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'analysis'
-              ? 'border-academic bg-academic/5 text-academic dark:bg-academic/10 dark:text-emerald-200'
-              : 'border-transparent text-muted hover:bg-academic/5 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
+          className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'analysis'
+              ? 'bg-academic text-white shadow-sm dark:bg-academic-active'
+              : 'text-muted hover:bg-academic/10 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
             }`}
         >
           <BarChart2 className="w-3.5 h-3.5" />
-          Academic Intelligence & Performance
+          <span className="nexa-tab-full-label">Academic Intelligence & Performance</span><span className="nexa-tab-mobile-label">Insights</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('documents')}
           role="tab" aria-selected={activeTab === 'documents'}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'documents'
-              ? 'border-academic bg-academic/5 text-academic dark:bg-academic/10 dark:text-emerald-200'
-              : 'border-transparent text-muted hover:bg-academic/5 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
+          className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic ${activeTab === 'documents'
+              ? 'bg-academic text-white shadow-sm dark:bg-academic-active'
+              : 'text-muted hover:bg-academic/10 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white'
             }`}
         >
           <FileText className="w-3.5 h-3.5" />
-          Course Materials & Documents
+          <span className="nexa-tab-full-label">Course Materials & Documents</span><span className="nexa-tab-mobile-label">Materials</span>
         </button>
       </div>
 
@@ -575,17 +649,92 @@ export function AiTutorPage({ onNavigate, showToast }) {
       ) : (
         /* ── Chat Container Grid ── */
         <div className="nexa-chat-shell flex min-h-[min(690px,72vh)] gap-3 md:h-[min(720px,calc(100vh-260px))] md:min-h-[540px]">
-          {/* Left Sidebar: Conversations List */}
-          <div className={`${historyOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} md:relative md:z-auto md:flex md:w-64 lg:w-72 md:shrink-0`}>
+          <div className="nexa-mobile-chat-nav" aria-label="Chat controls">
+            <button type="button" className="nexa-discussions-trigger" onClick={() => setHistoryOpen(true)} aria-controls="nexa-history" aria-expanded={historyOpen}>
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              <span>Discussions</span>
+              <span className="nexa-discussions-count">{conversations.length}</span>
+            </button>
+            <Button variant="academic" size="sm" onClick={handleNewChat} icon={Plus} className="nexa-mobile-new-chat min-h-9">New chat</Button>
+          </div>
+          <section className="nexa-chat-workspace flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="NEXA conversation">
+            {/* Messages Area */}
+            <div
+              ref={messagesContainerRef}
+              onScroll={handleScroll}
+              className="nexa-chat-messages min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-8"
+            >
+              {messages.length === 0 && !loading ? (
+                <div className="nexa-welcome mx-auto flex min-h-full max-w-2xl flex-col justify-center py-6 text-center">
+                  <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-academic/20 bg-academic/10 text-academic shadow-sm dark:border-academic/30 dark:bg-academic/20 dark:text-emerald-200">
+                    <Sparkles className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold tracking-tight text-ink dark:text-[#F1F7F3]">NEXA — Your Academic Copilot</h3>
+                    <p className="mx-auto mt-1.5 max-w-lg text-sm leading-6 text-muted dark:text-[#A8B8AE]">
+                      What are you working through today? Bring a question, a concept, or a course challenge.
+                    </p>
+                  </div>
+
+                  <div className="mt-6 grid grid-cols-1 gap-2 text-left sm:grid-cols-2">
+                    {STARTER_PROMPTS.slice(0, 4).map((sp) => (
+                      <button key={sp.label} type="button" onClick={() => handleSendMessage(sp.prompt)} className="nexa-chat-suggestion group flex min-h-[3.25rem] items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:bg-academic/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic dark:text-[#F1F7F3] dark:hover:bg-academic/10">
+                        <span>{sp.label}<span className="mt-1 block text-xs font-normal leading-5 text-muted dark:text-[#A8B8AE]">{sp.prompt}</span></span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted group-hover:text-academic dark:text-[#A8B8AE]" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                messages.map((message) => (
+                  <ChatMessage key={message.id} message={message} streaming={loading && message.id.startsWith('stream_')} copiedMsgId={copiedMsgId} onCopy={handleCopyCode} />
+                ))
+              )}
+
+              {loading && !messages.some((m) => m.id.startsWith('stream_')) && <TypingDots />}
+
+              {error && (
+                <div className="p-3 rounded-btn bg-danger-50 border border-danger-200 text-xs text-danger flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span className="flex-1">{error}</span>
+                  {failedPrompt && <button type="button" onClick={() => {
+                    setMessages((prev) => {
+                      const lastFailed = [...prev].reverse().find((message) => message.sender === 'user' && message.content === failedPrompt);
+                      return lastFailed ? prev.filter((message) => message.id !== lastFailed.id) : prev;
+                    });
+                    handleSendMessage(failedPrompt);
+                  }} className="shrink-0 font-semibold underline underline-offset-2">Retry</button>}
+                </div>
+              )}
+            </div>
+
+            <div className={`nexa-chat-composer shrink-0 ${inputFocused ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-4'}`}>
+              <form onSubmit={(e) => { e.preventDefault(); handleSendMessage(); }} className="nexa-composer-form mx-auto flex max-w-4xl items-end gap-2">
+                <label className="sr-only" htmlFor="nexa-mode">NEXA mode</label>
+                <select id="nexa-mode" value={nexaMode} onChange={(event) => setNexaMode(event.target.value)} className="min-h-11 max-w-28 shrink-0 rounded-xl border border-border bg-canvas px-2 text-xs text-ink focus:ring-2 focus:ring-academic/20 dark:border-[#AAD2B9]/15 dark:bg-[#10271E] dark:text-white sm:max-w-32">
+                  <option value="standard">Standard</option><option value="advanced">Advanced</option>
+                </select>
+                <textarea ref={promptRef} rows={1} placeholder="Ask NEXA anything about your studies…" value={inputPrompt} onChange={(e) => setInputPrompt(e.target.value)} onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleSendMessage(); } }} disabled={loading || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0} className="nexa-prompt max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-border bg-canvas px-3 py-3 text-base leading-5 text-ink placeholder:text-muted focus:border-academic focus:outline-none focus:ring-2 focus:ring-academic/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#AAD2B9]/12 dark:bg-[#10271E] dark:text-white sm:text-sm" aria-label="Write a message to NEXA" />
+                <Button variant="academic" size="md" type="submit" disabled={loading || !inputPrompt.trim() || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0} icon={loading ? Loader2 : Send} className="min-h-11 min-w-11 shrink-0 shadow-tactile-btn">Send</Button>
+                {loading && <button type="button" onClick={() => streamAbortRef.current?.abort()} className="min-h-11 rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted hover:text-ink dark:border-navy-700" aria-label="Stop generation">Stop</button>}
+              </form>
+              <p className="mx-auto mt-2 hidden max-w-4xl text-[10px] text-muted sm:block">Enter to send · Shift + Enter for a new line</p>
+            </div>
+          </section>
+
+          <div className={`${historyOpen ? 'absolute inset-0 z-50 flex' : 'hidden'} md:relative md:z-auto md:flex md:w-64 lg:w-72 md:shrink-0`}>
           {historyOpen && <button type="button" aria-label="Close conversation history" className="absolute inset-0 bg-black/40 md:hidden" onClick={() => setHistoryOpen(false)} />}
           <aside id="nexa-history" aria-label="Conversation history" className="nexa-chat-history relative z-10 flex w-[min(21rem,88vw)] flex-col gap-3 overflow-hidden p-4 md:w-full">
             <div className="flex flex-col min-h-0 flex-1">
               <div className="mb-3 flex items-center justify-between px-1">
                 <span className="text-xs font-bold text-ink dark:text-[#F1F7F3] flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5 text-academic" />
-                  History
+                  Conversations
                 </span>
                 <div className="flex items-center gap-1">
+                <button type="button" onClick={handleNewChat} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-academic transition-colors hover:bg-academic/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-academic" aria-label="Start a new chat">
+                  <Plus className="h-3.5 w-3.5" /> New chat
+                </button>
                 <button
                   type="button"
                   onClick={fetchConversations}
@@ -642,158 +791,6 @@ export function AiTutorPage({ onNavigate, showToast }) {
 
           </aside>
           </div>
-
-          {/* Right Chat Panel */}
-          <section className="nexa-chat-workspace flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="NEXA conversation">
-            {/* Messages Area */}
-            <div
-              ref={messagesContainerRef}
-              onScroll={handleScroll}
-              className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-8"
-            >
-              {messages.length === 0 && !loading ? (
-                <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center py-6 text-center">
-                  <div className="mx-auto mb-4 grid h-10 w-10 place-items-center text-academic dark:text-emerald-200">
-                    <Sparkles className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-ink dark:text-[#F1F7F3]">A good question can change how a subject feels.</h3>
-                    <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted dark:text-[#A8B8AE]">
-                      Ask for a clear explanation, a worked example, or help planning what to study next.
-                    </p>
-                  </div>
-
-                  {/* Starter Prompts */}
-                  <div className="mt-6 grid grid-cols-1 gap-2 text-left sm:grid-cols-2">
-                    {STARTER_PROMPTS.map((sp) => (
-                      <button
-                        key={sp.label}
-                        type="button"
-                        onClick={() => handleSendMessage(sp.prompt)}
-                      className="nexa-chat-suggestion group flex min-h-[4.25rem] items-start justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-academic/30 hover:bg-academic/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic dark:border-[#AAD2B9]/10 dark:bg-[#10271E] dark:text-[#F1F7F3] dark:hover:bg-academic/10"
-                      >
-                        <span>{sp.label}<span className="mt-1 block text-xs font-normal leading-5 text-muted dark:text-[#A8B8AE]">{sp.prompt}</span></span>
-                        <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted group-hover:text-academic dark:text-[#A8B8AE]" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                messages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`mx-auto flex w-full max-w-3xl items-start gap-3 ${m.sender === 'user' ? 'flex-row-reverse' : ''}`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 shadow-tactile-surface ${m.sender === 'user'
-                          ? 'bg-navy text-white dark:bg-academic-active'
-                          : 'bg-academic text-white'
-                        }`}
-                    >
-                      {m.sender === 'user' ? 'You' : <Sparkles className="w-4 h-4" />}
-                    </div>
-
-                    <div
-                      className={`min-w-0 max-w-[92%] relative ${m.sender === 'user'
-                          ? 'nexa-chat-user rounded-2xl rounded-tr-sm bg-navy dark:bg-academic-active px-4 py-3 text-sm leading-6 text-white shadow-tactile-surface'
-                          : 'nexa-chat-assistant flex-1 py-1 text-ink dark:text-white'
-                        }`}
-                    >
-                      {m.sender === 'assistant' && (
-                        <button
-                          type="button"
-                          onClick={() => handleCopyCode(m.content, m.id)}
-                          className="absolute -top-1 right-0 z-10 grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-canvas hover:text-ink dark:hover:bg-white/5 dark:hover:text-white"
-                          title="Copy text" aria-label="Copy NEXA response"
-                        >
-                          {copiedMsgId === m.id ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      )}
-
-                      {m.sender === 'assistant'
-                        ? <AssistantMarkdown content={m.content} streaming={loading && m.id.startsWith('stream_')} />
-                        : <div className="whitespace-pre-wrap break-words font-sans">{m.content}</div>}
-
-                      <span className={`block text-[10px] font-mono mt-2 ${m.sender === 'user' ? 'text-white/60 text-right' : 'text-muted'}`}>
-                        {new Date(m.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-
-              {loading && !messages.some((m) => m.id.startsWith('stream_')) && (
-                <div className="flex items-center gap-2 text-xs text-muted" role="status" aria-live="polite">
-                  <Loader2 className="h-4 w-4 animate-spin text-academic motion-reduce:animate-none" /> NEXA is thinking…
-                </div>
-              )}
-
-              {error && (
-                <div className="p-3 rounded-btn bg-danger-50 border border-danger-200 text-xs text-danger flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span className="flex-1">{error}</span>
-                  {failedPrompt && <button type="button" onClick={() => {
-                    setMessages((prev) => {
-                      const lastFailed = [...prev].reverse().find((message) => message.sender === 'user' && message.content === failedPrompt);
-                      return lastFailed ? prev.filter((message) => message.id !== lastFailed.id) : prev;
-                    });
-                    handleSendMessage(failedPrompt);
-                  }} className="shrink-0 font-semibold underline underline-offset-2">Retry</button>}
-                </div>
-              )}
-            </div>
-
-            {/* Input Box Area */}
-            <div className={`nexa-chat-composer shrink-0 border-t border-border bg-white p-3 sm:p-4 dark:border-[#AAD2B9]/10 dark:bg-[#0B1D16] ${inputFocused ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-4'}`}>
-              <button type="button" className="mb-2 flex min-h-10 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-canvas hover:text-ink md:hidden dark:hover:bg-white/5 dark:hover:text-white" onClick={() => setHistoryOpen(true)} aria-controls="nexa-history" aria-expanded={historyOpen}><MessageSquare className="h-4 w-4 text-academic" /> History <span className="rounded-full bg-academic/10 px-2 py-0.5 text-academic">{conversations.length}</span></button>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSendMessage();
-                }}
-                className="mx-auto flex max-w-4xl items-end gap-2"
-              >
-                <label className="sr-only" htmlFor="nexa-mode">NEXA mode</label>
-                <select
-                  id="nexa-mode"
-                  value={nexaMode}
-                  onChange={(event) => setNexaMode(event.target.value)}
-                  className="min-h-11 max-w-28 shrink-0 rounded-xl border border-border bg-canvas px-2 text-xs text-ink focus:ring-2 focus:ring-academic/20 dark:border-[#AAD2B9]/15 dark:bg-[#10271E] dark:text-white sm:max-w-32"
-                >
-                  <option value="standard">Standard</option>
-                  <option value="advanced">Advanced</option>
-                </select>
-                <textarea
-                  rows={1}
-                  placeholder="Ask NEXA anything about your studies…"
-                  value={inputPrompt}
-                  onChange={(e) => setInputPrompt(e.target.value)}
-                  onFocus={() => setInputFocused(true)}
-                  onBlur={() => setInputFocused(false)}
-                  onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleSendMessage(); } }}
-                  disabled={loading || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
-                  className="max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-border bg-canvas px-3 py-3 text-base leading-5 text-ink placeholder:text-muted focus:border-academic focus:outline-none focus:ring-2 focus:ring-academic/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#AAD2B9]/12 dark:bg-[#10271E] dark:text-white sm:text-sm"
-                  aria-label="Write a message to NEXA"
-                />
-                <Button
-                  variant="academic"
-                  size="md"
-                  type="submit"
-                  disabled={loading || !inputPrompt.trim() || !canAccess(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') || getRemaining(nexaMode === 'advanced' ? 'AI_TUTOR_ADVANCED' : 'AI_TUTOR') === 0}
-                  icon={loading ? Loader2 : Send}
-                  className="min-h-11 min-w-11 shrink-0 shadow-tactile-btn"
-                >
-                  Send
-                </Button>
-                {loading && <button type="button" onClick={() => streamAbortRef.current?.abort()} className="min-h-11 rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted hover:text-ink dark:border-navy-700" aria-label="Stop generation">Stop</button>}
-              </form>
-              <p className="mx-auto mt-2 hidden max-w-4xl text-[10px] text-muted sm:block">Enter to send · Shift + Enter for a new line</p>
-            </div>
-          </section>
         </div>
       )}
     </div>

@@ -23,10 +23,10 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const STUDORA_LOGO_URL = 'https://studora.online/icons/studora-192.png';
+const STUDORA_LOGO_URL = 'https://studora.online/icons/sabihub-192.png';
 
 /**
- * Base layout wrapper wrapping every Studora branded email
+ * Base layout wrapper wrapping every Sabihub branded email
  */
 export function renderEmailLayout({
   title,
@@ -147,10 +147,10 @@ export function renderEmailLayout({
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td width="48" height="48" align="center" valign="middle" bgcolor="#DDEFE5" style="width: 48px; height: 48px; background-color: #DDEFE5; border-radius: 10px;">
-                          <img src="${STUDORA_LOGO_URL}" width="38" height="38" border="0" alt="Studora logo" style="display: block; width: 38px; height: 38px; border: 0;" />
+                          <img src="${STUDORA_LOGO_URL}" width="38" height="38" border="0" alt="Sabihub logo" style="display: block; width: 38px; height: 38px; border: 0;" />
                         </td>
                         <td valign="middle" style="padding-left: 12px;">
-                          <span style="font-size: 22px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.02em; font-family: Arial, Helvetica, sans-serif;">Studora</span>
+                          <span style="font-size: 22px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.02em; font-family: Arial, Helvetica, sans-serif;">Sabihub</span>
                           <br />
                           <span style="font-size: 11px; line-height: 16px; color: #DDEFE5; font-weight: 500; font-family: Arial, Helvetica, sans-serif;">Study smarter. Go further.</span>
                         </td>
@@ -178,7 +178,7 @@ export function renderEmailLayout({
           <tr>
             <td style="background-color: #F6F7F3; padding: 24px 36px; border-top: 1px solid #E5E7EB; text-align: center;">
               <p style="margin: 0 0 8px 0; font-size: 11px; color: #667085; line-height: 16px;">
-                © ${currentYear} Studora Inc. Official Academic Intelligence &amp; Verified Tutoring Platform.
+                © ${currentYear} Sabihub Inc. Official Academic Intelligence &amp; Verified Tutoring Platform.
               </p>
               ${recipientEmail ? `<p style="margin: 0 0 8px 0; font-size: 11px; color: #9CA3AF;">This email was sent to <strong style="color: #4B5563;">${escapeHtml(recipientEmail)}</strong>.</p>` : ''}
               
@@ -190,7 +190,7 @@ export function renderEmailLayout({
               </p>
               ${isPromotional ? `
               <p style="margin: 12px 0 0 0; font-size: 10px; color: #9CA3AF; line-height: 14px;">
-                You are receiving this promotional communication because you opted in to Studora platform updates. You can adjust your preferences or opt out at any time using the link above.
+                You are receiving this promotional communication because you opted in to Sabihub platform updates. You can adjust your preferences or opt out at any time using the link above.
               </p>` : ''}
             </td>
           </tr>
@@ -212,13 +212,13 @@ export function templateWelcomeStudent({ firstName, destinationUrl = 'https://st
 
   const contentHtml = `
     <div style="margin-bottom: 20px;">
-      <span class="badge-pill">Welcome to Studora</span>
+      <span class="badge-pill">Welcome to Sabihub</span>
     </div>
     <h1 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 800; color: #111827; letter-spacing: -0.02em;">
       Welcome to your academic edge, ${name}! 🎓
     </h1>
     <p style="font-size: 15px; color: #374151; line-height: 24px; margin: 0 0 16px 0;">
-      We're thrilled to have you join Studora. Your dedicated student workspace is fully prepared to help you calculate your accurate CGPA, access verified subject tutors, and track your study progression with precision.
+      We're thrilled to have you join Sabihub. Your dedicated student workspace is fully prepared to help you calculate your accurate CGPA, access verified subject tutors, and track your study progression with precision.
     </p>
 
     <div style="background-color: #F2F8F5; border-left: 4px solid #176B4D; padding: 16px 20px; border-radius: 0 8px 8px 0; margin: 24px 0;">
@@ -244,13 +244,13 @@ export function templateWelcomeStudent({ firstName, destinationUrl = 'https://st
   `;
 
   return {
-    subject: `Welcome to Studora, ${name}! Your academic dashboard is ready`,
+    subject: `Welcome to Sabihub, ${name}! Your academic dashboard is ready`,
     html: renderEmailLayout({
-      title: 'Welcome to Studora',
+      title: 'Welcome to Sabihub',
       preheader: 'Your academic workspace is ready. Calculate CGPA, plan studies, and connect with tutors.',
       contentHtml
     }),
-    text: `Welcome to Studora, ${name}!\n\nYour dedicated student workspace is ready. You can now calculate your accurate CGPA, plan studies, and connect with verified tutors.\n\nOpen your dashboard: ${destinationUrl}\n\nStudy smarter. Go further.\nTeam Studora`
+    text: `Welcome to Sabihub, ${name}!\n\nYour dedicated student workspace is ready. You can now calculate your accurate CGPA, plan studies, and connect with verified tutors.\n\nOpen your dashboard: ${destinationUrl}\n\nStudy smarter. Go further.\nTeam Sabihub`
   };
 }
 
@@ -263,7 +263,7 @@ export function templateWelcomeTutor({ firstName, destinationUrl = 'https://stud
       <span class="badge-pill" style="background-color: #FAF0DB; color: #7E5B21;">Verified Tutor Network</span>
     </div>
     <h1 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 800; color: #111827; letter-spacing: -0.02em;">
-      Welcome to the Studora Tutor Faculty, ${name}! 🌟
+      Welcome to the Sabihub Tutor Faculty, ${name}! 🌟
     </h1>
     <p style="font-size: 15px; color: #374151; line-height: 24px; margin: 0 0 16px 0;">
       Congratulations on joining our verified educator community. Students rely on your expertise for personalized 1-on-1 instruction, exam preparation, and conceptual clarity.
@@ -288,13 +288,13 @@ export function templateWelcomeTutor({ firstName, destinationUrl = 'https://stud
   `;
 
   return {
-    subject: `Welcome to the Studora Tutor Faculty, ${name}!`,
+    subject: `Welcome to the Sabihub Tutor Faculty, ${name}!`,
     html: renderEmailLayout({
-      title: 'Welcome to Studora Tutoring',
+      title: 'Welcome to Sabihub Tutoring',
       preheader: 'Welcome to the verified educator community. Set up your profile and hourly pricing.',
       contentHtml
     }),
-    text: `Welcome to the Studora Tutor Faculty, ${name}!\n\nYour tutor authorization is active. Please complete your profile and set your session rates.\n\nOpen Tutor Dashboard: ${destinationUrl}\n\nTeam Studora`
+    text: `Welcome to the Sabihub Tutor Faculty, ${name}!\n\nYour tutor authorization is active. Please complete your profile and set your session rates.\n\nOpen Tutor Dashboard: ${destinationUrl}\n\nTeam Sabihub`
   };
 }
 
@@ -310,7 +310,7 @@ export function templateWelcomeAdmin({ firstName, destinationUrl = 'https://stud
       Administrator Access Granted, ${name}
     </h1>
     <p style="font-size: 15px; color: #374151; line-height: 24px; margin: 0 0 16px 0;">
-      Your account has been provisioned with administrator authorization on the Studora platform. You have privileged access to platform operations, tutor applications, user moderation, billing oversight, and communications.
+      Your account has been provisioned with administrator authorization on the Sabihub platform. You have privileged access to platform operations, tutor applications, user moderation, billing oversight, and communications.
     </p>
 
     <div style="background-color: #FEF2F2; border-left: 4px solid #C24141; padding: 16px 20px; border-radius: 0 8px 8px 0; margin: 24px 0;">
@@ -330,13 +330,13 @@ export function templateWelcomeAdmin({ firstName, destinationUrl = 'https://stud
   `;
 
   return {
-    subject: `[Studora Security] Administrator Onboarding & Privileged Access`,
+    subject: `[Sabihub Security] Administrator Onboarding & Privileged Access`,
     html: renderEmailLayout({
       title: 'Administrator Onboarding',
-      preheader: 'Your administrative access to Studora has been provisioned.',
+      preheader: 'Your administrative access to Sabihub has been provisioned.',
       contentHtml
     }),
-    text: `Administrator Access Granted, ${name}\n\nYour account has been provisioned with administrator authorization on Studora.\nAccess Console: ${destinationUrl}\n\nAll administrative actions are logged in the audit registry.`
+    text: `Administrator Access Granted, ${name}\n\nYour account has been provisioned with administrator authorization on Sabihub.\nAccess Console: ${destinationUrl}\n\nAll administrative actions are logged in the audit registry.`
   };
 }
 
@@ -355,7 +355,7 @@ export function templateTutorApplicationReceived({ applicantName }) {
       We've received your Tutor Application, ${name}
     </h1>
     <p style="font-size: 14px; color: #374151; line-height: 22px; margin: 0 0 16px 0;">
-      Thank you for applying to become an accredited tutor on Studora. Your submitted credentials, subject proficiencies, and diagnostic assessment scores are currently in queue for review by our academic administration team.
+      Thank you for applying to become an accredited tutor on Sabihub. Your submitted credentials, subject proficiencies, and diagnostic assessment scores are currently in queue for review by our academic administration team.
     </p>
     <div style="background-color: #F6F7F3; padding: 16px 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #E5E7EB;">
       <p style="margin: 0; font-size: 13px; color: #4B5563; line-height: 20px;">
@@ -365,13 +365,13 @@ export function templateTutorApplicationReceived({ applicantName }) {
   `;
 
   return {
-    subject: `We've received your Studora Tutor Application`,
+    subject: `We've received your Sabihub Tutor Application`,
     html: renderEmailLayout({
       title: 'Tutor Application Received',
       preheader: 'Your application has been received and is currently under academic review.',
       contentHtml
     }),
-    text: `We've received your Studora Tutor Application, ${name}.\n\nYour application is in queue for review by our academic administration team (usually within 24-48 business hours).\n\nTeam Studora`
+    text: `We've received your Sabihub Tutor Application, ${name}.\n\nYour application is in queue for review by our academic administration team (usually within 24-48 business hours).\n\nTeam Sabihub`
   };
 }
 
@@ -384,7 +384,7 @@ export function templateTutorApplicationApproved({ applicantName, dashboardUrl =
       <span class="badge-pill" style="background-color: #DDEFE5; color: #176B4D;">Application Approved</span>
     </div>
     <h1 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 800; color: #111827;">
-      Congratulations ${name}! You are approved as a Studora Tutor 🎉
+      Congratulations ${name}! You are approved as a Sabihub Tutor 🎉
     </h1>
     <p style="font-size: 15px; color: #374151; line-height: 24px; margin: 0 0 16px 0;">
       Our academic review board has verified your qualifications and approved your application. Your account has been upgraded with full tutor privileges.
@@ -400,13 +400,13 @@ export function templateTutorApplicationApproved({ applicantName, dashboardUrl =
   `;
 
   return {
-    subject: `Congratulations! Your Studora Tutor Application is Approved`,
+    subject: `Congratulations! Your Sabihub Tutor Application is Approved`,
     html: renderEmailLayout({
       title: 'Tutor Application Approved',
       preheader: 'Your application has been verified and approved. Start accepting student bookings.',
       contentHtml
     }),
-    text: `Congratulations ${name}! Your Studora Tutor Application has been approved.\n\nOpen your workspace: ${dashboardUrl}\n\nTeam Studora`
+    text: `Congratulations ${name}! Your Sabihub Tutor Application has been approved.\n\nOpen your workspace: ${dashboardUrl}\n\nTeam Sabihub`
   };
 }
 
@@ -422,7 +422,7 @@ export function templateTutorApplicationRejected({ applicantName, reason = null 
       Update regarding your Tutor Application
     </h1>
     <p style="font-size: 14px; color: #374151; line-height: 22px; margin: 0 0 16px 0;">
-      Dear ${name}, thank you for your interest in joining the Studora Tutor Faculty. After thorough evaluation of your submitted application and diagnostic metrics, our review board was unable to approve your application at this time.
+      Dear ${name}, thank you for your interest in joining the Sabihub Tutor Faculty. After thorough evaluation of your submitted application and diagnostic metrics, our review board was unable to approve your application at this time.
     </p>
     <div style="background-color: #FEF2F2; border-left: 4px solid #C24141; padding: 14px 18px; border-radius: 0 8px 8px 0; margin: 20px 0;">
       <p style="margin: 0; font-size: 13px; color: #8A2727; line-height: 18px;">
@@ -435,13 +435,13 @@ export function templateTutorApplicationRejected({ applicantName, reason = null 
   `;
 
   return {
-    subject: `Studora Tutor Application Status Update`,
+    subject: `Sabihub Tutor Application Status Update`,
     html: renderEmailLayout({
       title: 'Tutor Application Update',
       preheader: 'Update regarding your recent tutor application.',
       contentHtml
     }),
-    text: `Dear ${name},\n\nThank you for your interest. We were unable to approve your application at this time.\nNotes: ${reason || 'Application criteria could not be verified.'}\n\nYou remain active as a student and may re-apply after 30 days.\n\nTeam Studora`
+    text: `Dear ${name},\n\nThank you for your interest. We were unable to approve your application at this time.\nNotes: ${reason || 'Application criteria could not be verified.'}\n\nYou remain active as a student and may re-apply after 30 days.\n\nTeam Sabihub`
   };
 }
 
@@ -502,7 +502,7 @@ export function templateBookingConfirmedStudent({
       preheader: `Your session with ${tName} for ${subj} is verified and confirmed.`,
       contentHtml
     }),
-    text: `Your session with ${tName} for ${subj} is confirmed!\n\nOpen your session room: ${sessionUrl}\n\nTeam Studora`
+    text: `Your session with ${tName} for ${subj} is confirmed!\n\nOpen your session room: ${sessionUrl}\n\nTeam Sabihub`
   };
 }
 
@@ -559,7 +559,7 @@ export function templateBookingReceivedTutor({
       preheader: `You have a new paid tutoring booking for ${subj}.`,
       contentHtml
     }),
-    text: `Hello ${tName},\n\nYou have a new booking from ${sName} for ${subj}.\n\nView details: ${dashboardUrl}\n\nTeam Studora`
+    text: `Hello ${tName},\n\nYou have a new booking from ${sName} for ${subj}.\n\nView details: ${dashboardUrl}\n\nTeam Sabihub`
   };
 }
 

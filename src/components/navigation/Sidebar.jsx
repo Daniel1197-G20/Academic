@@ -157,7 +157,7 @@ export function Sidebar({
             <StudoraMark className="w-5 h-5" strokeWidth={2.4} />
           </div>
             <div className="flex flex-col min-w-0">
-              <span className="glass-sidebar-brand-name font-extrabold text-lg tracking-tight leading-tight font-sans">Studora</span>
+              <span className="glass-sidebar-brand-name font-extrabold text-lg tracking-tight leading-tight font-sans">Sabihub</span>
               <span className="glass-sidebar-muted text-[9px] leading-none tracking-[0.12em] uppercase">Learn · Connect · Excel</span>
             </div>
             </>

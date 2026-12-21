@@ -574,7 +574,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
       }
       setOutgoingSessionCall(call);
       if (!getTutorSessionCall()) setTutorSessionCall({ call, ownerId: tutorId, bookingId, student, subject: booking.subject, phase: 'ringing' });
-      showToast?.({ type: 'success', title: 'Calling student', message: 'The student is being notified in Studora.' });
+      showToast?.({ type: 'success', title: 'Calling student', message: 'The student is being notified in Sabihub.' });
       await fetchTutorData({ background: true });
     } catch (err) {
       const pendingCall = getTutorSessionCall();
@@ -681,7 +681,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
               Welcome back, {tutorFirstName}.
             </h1>
             <p className="text-xs sm:text-sm text-muted dark:text-gray-400 mt-0.5">
-              Your Studora tutor workspace — manage session pricing, student bookings, ratings, and genuine earnings.
+              Your Sabihub tutor workspace — manage session pricing, student bookings, ratings, and genuine earnings.
             </p>
           </div>
         </div>
@@ -1074,7 +1074,7 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
               {isProfileActive && (
                 <div
                   className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-academic border-2 border-white flex items-center justify-center"
-                  title="Verified Studora Tutor"
+                  title="Verified Sabihub Tutor"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-white" />
                 </div>
@@ -1084,10 +1084,10 @@ export function TutorDashboardPage({ userProfile, onNavigate, showToast }) {
             <div className="flex-1 min-w-0 space-y-3">
               <div>
                 <h3 className="text-lg font-bold text-ink dark:text-white">
-                  {userProfile?.full_name || 'Studora Tutor'}
+                  {userProfile?.full_name || 'Sabihub Tutor'}
                 </h3>
                 <p className="text-xs text-muted dark:text-gray-400 mt-0.5">
-                  {tutorProfile?.title || 'Verified Studora Tutor'}
+                  {tutorProfile?.title || 'Verified Sabihub Tutor'}
                 </p>
               </div>
 

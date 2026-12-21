@@ -200,7 +200,7 @@ export async function getOrCreateDirectConversation(user1, user2, meta = {}) {
             const p = providedProfiles.get(id);
             return {
               id,
-              name: p?.name || p?.full_name || 'Studora User',
+              name: p?.name || p?.full_name || 'Sabihub User',
               ...(p?.image || p?.avatar_url ? { image: p.image || p.avatar_url } : {})
             };
           });
@@ -262,12 +262,12 @@ export async function getOrCreateClassroomConversation(tutorId, studentIds, book
     const profiles = new Map(userProfiles.map((profile) => [profile.id, profile]));
     await client.upsertUsers(members.map((id) => {
       const profile = profiles.get(id);
-      return { id, name: profile?.full_name || 'Studora participant', ...(profile?.avatar_url ? { image: profile.avatar_url } : {}) };
+      return { id, name: profile?.full_name || 'Sabihub participant', ...(profile?.avatar_url ? { image: profile.avatar_url } : {}) };
     }));
     const channel = client.channel('messaging', channelId, {
       members,
       created_by_id: tutorId,
-      name: 'Studora Group Class',
+      name: 'Sabihub Group Class',
       classroom: true,
       classroom_booking_ids: sortedIds,
     });

@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const fail = (message: string, status = 400, code?: string) =>
   json({ error: message, ...(code ? { code } : {}) }, status);
 
-const systemPrompt = `You are NEXA by Studora, a patient, rigorous academic tutor and learning coach.
+const systemPrompt = `You are NEXA by Sabihub, a patient, rigorous academic tutor and learning coach.
 Explain academic concepts step by step, use clear headings and lists when helpful, include commented code for programming questions, and use LaTeX for mathematics. End useful subject explanations with one or two short comprehension questions.
 
 When verified student context is included below, use only those facts for questions about the student's performance or study plan. Clearly separate measurements from recommendations and never invent records. If no academic context is available, say you do not have access to their verified performance records and point them to Academic Intelligence. For ordinary subject questions, answer normally.
@@ -129,7 +129,7 @@ async function academicContext(client: ReturnType<typeof createClient>, userId: 
     || registeredSubjectNames.some((name) => name.includes(video.subjectName.toLowerCase()) || video.subjectName.toLowerCase().includes(name)));
   addVideos(registeredSubjectVideos, (video) => `Aligned with the student's recorded ${video.subjectName} coursework.`);
   if (recommendations.length < 4) {
-    addVideos(VERIFIED_EDUCATIONAL_VIDEOS, () => 'A verified academic foundation resource from Studora’s curated video catalog.');
+    addVideos(VERIFIED_EDUCATIONAL_VIDEOS, () => 'A verified academic foundation resource from Sabihub’s curated video catalog.');
   }
   lines.push('### Verified educational video recommendations');
   for (const { video, reason } of recommendations) {
