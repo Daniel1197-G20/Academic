@@ -19,6 +19,7 @@ import { Footer } from './components/common/Footer';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { NotFoundPage } from './components/common/NotFoundPage';
 import { PageLoader } from './components/common/PageLoader';
+import { applySeo } from './lib/seo';
 import { api } from './services/api/client';
 import { safeStorage, supabase } from './lib/supabase/client';
 import { syncEngine, SYNC_EVENTS } from './lib/sync/syncEngine';
@@ -205,6 +206,10 @@ function AppContent() {
     const stored = safeStorage.getItem('studora-theme');
     return stored === 'dark';
   });
+
+  useEffect(() => {
+    applySeo(activeTab);
+  }, [activeTab]);
 
   // Apply dark class to document root
   useEffect(() => {
