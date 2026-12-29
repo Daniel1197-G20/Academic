@@ -25,7 +25,8 @@ export function BottomNav({ activeTab, onSelectTab, unreadMessages = 0, isTutor 
               className={`studora-mobile-nav-link ${item.primary ? 'is-home' : ''} ${item.accent ? 'is-nexa' : ''} ${active ? 'is-active' : ''}`}
             >
               <span className="studora-mobile-nav-icon-wrap">
-                <Icon aria-hidden="true" className="studora-mobile-nav-icon" strokeWidth={item.primary ? 2.1 : 1.9} />
+                <Icon aria-hidden="true" className="studora-mobile-nav-icon studora-mobile-nav-icon-base" strokeWidth={item.primary ? 2.1 : 1.9} />
+                <Icon aria-hidden="true" className="studora-mobile-nav-icon studora-mobile-nav-icon-active" strokeWidth={item.primary ? 2.2 : 2.1} />
                 {item.badge ? (
                   <span className="studora-mobile-nav-badge" aria-hidden="true">
                     {item.badge > 99 ? '99+' : item.badge}

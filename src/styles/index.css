@@ -217,6 +217,21 @@
 
   .glass-nav-item:active .glass-nav-icon { transform: scale(.94); }
 
+  /* Reusable in-place disclosure used by study plan cards and future summaries. */
+  .study-plan-disclosure {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 240ms cubic-bezier(.2, .8, .2, 1), opacity 180ms ease;
+  }
+
+  .study-plan-disclosure.is-open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .study-plan-disclosure-inner { min-height: 0; overflow: hidden; }
+
   .glass-panel,
   .glass-stat {
     transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
@@ -243,6 +258,7 @@
     .dashboard-motion .glass-panel,
     .dashboard-motion .glass-stat { transition: none !important; }
     .study-progress-fill { animation: none !important; }
+    .study-plan-disclosure { transition: none !important; }
   }
 
   /* LEVEL 1 — SURFACE (content sections, tables, normal panels) */
@@ -595,6 +611,126 @@
     border: 1px solid rgba(255, 255, 255, 0.5);
     box-shadow: inset 2px 2px 5px #b8c5d6, inset -2px -2px 5px #ffffff;
     border-radius: 12px;
+  }
+
+  /* Warm, inset form controls for the authentication screens. */
+  .neu-auth-field {
+    min-height: 48px;
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    border-radius: 14px;
+    background: #F1F0E9;
+    box-shadow: inset 3px 3px 7px #D7D5CC, inset -3px -3px 7px #FFFFFF;
+    transition: border-color 180ms cubic-bezier(.16, 1, .3, 1), background-color 180ms cubic-bezier(.16, 1, .3, 1), box-shadow 180ms cubic-bezier(.16, 1, .3, 1);
+  }
+
+  .neu-auth-field:focus-within {
+    border-color: rgba(23, 107, 77, 0.48);
+    background: #F5F4EF;
+    box-shadow: inset 2px 2px 5px #D7D5CC, inset -2px -2px 5px #FFFFFF, 0 0 0 3px rgba(23, 107, 77, 0.11);
+  }
+
+  .dark .neu-auth-field {
+    border-color: rgba(170, 210, 185, 0.14);
+    background: #10271E;
+    box-shadow: inset 3px 3px 7px rgba(0, 0, 0, 0.32), inset -2px -2px 6px rgba(170, 210, 185, 0.035);
+  }
+
+  .dark .neu-auth-field:focus-within {
+    border-color: rgba(90, 171, 135, 0.65);
+    background: #132D22;
+    box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.3), inset -2px -2px 5px rgba(170, 210, 185, 0.04), 0 0 0 3px rgba(90, 171, 135, 0.15);
+  }
+
+  .auth-mode-switch {
+    padding: 4px;
+    border: 1px solid rgba(23, 107, 77, 0.08);
+    border-radius: 14px;
+    background: rgba(23, 107, 77, 0.035);
+  }
+
+  .auth-mode-option {
+    transition: color 180ms cubic-bezier(.16, 1, .3, 1), background-color 180ms cubic-bezier(.16, 1, .3, 1), box-shadow 180ms cubic-bezier(.16, 1, .3, 1), transform 180ms cubic-bezier(.16, 1, .3, 1);
+  }
+
+  .auth-mode-option:active { transform: scale(0.98); }
+
+  .auth-mode-option.is-active {
+    background: rgba(255, 255, 255, 0.66);
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+
+  .dark .auth-mode-switch {
+    border-color: rgba(170, 210, 185, 0.08);
+    background: rgba(170, 210, 185, 0.04);
+  }
+
+  .dark .auth-mode-option.is-active {
+    background: rgba(170, 210, 185, 0.08);
+    box-shadow: inset 0 1px 0 rgba(170, 210, 185, 0.07), 0 1px 3px rgba(0, 0, 0, 0.18);
+  }
+
+  .auth-form-pane {
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
+    min-width: 0;
+    border-radius: 36px 0 0 36px;
+    background-color: #F7F6F2;
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.35), transparent 58%);
+  }
+
+  .auth-pane-background {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .auth-pane-background-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    opacity: 0.22;
+    filter: saturate(0.55) blur(1px);
+    transform: scale(1.02);
+  }
+
+  .auth-pane-background-wash {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, rgba(247, 246, 242, 0.72), rgba(247, 246, 242, 0.94) 62%, #F7F6F2 100%);
+  }
+
+  .auth-form-pane > div:not(.auth-pane-background) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .dark .auth-form-pane {
+    border-radius: 36px 0 0 36px;
+    background-color: #071510;
+    background-image: linear-gradient(135deg, rgba(170, 210, 185, 0.035), transparent 58%);
+  }
+
+  .dark .auth-pane-background-image {
+    opacity: 0.13;
+    filter: saturate(0.38) brightness(0.55) blur(1px);
+  }
+
+  .dark .auth-pane-background-wash {
+    background: linear-gradient(110deg, rgba(7, 21, 16, 0.72), rgba(7, 21, 16, 0.93) 62%, #071510 100%);
+  }
+
+  @media (max-width: 1023px) {
+    .auth-form-pane,
+    .dark .auth-form-pane {
+      border-radius: 28px 28px 0 0;
+    }
   }
 
   .neu-btn {

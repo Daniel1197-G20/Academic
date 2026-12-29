@@ -28,6 +28,7 @@ import { SabihubMark } from '../../components/ui/StudoraLogo';
 import { useBilling } from '../../context/BillingContext';
 import { useTutorMarketplace } from '../../hooks/useTutorMarketplace';
 import { api } from '../../services/api/client';
+import '../../styles/landing-light.css';
 
 const FAQ_ITEMS = [
   {
@@ -336,7 +337,7 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
             aria-hidden="true"
             fetchPriority="high"
             decoding="async"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_30%] sm:object-[center_35%]"
+            className="landing-hero-image pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_30%] sm:object-[center_35%]"
           />
           <div className="pointer-events-none absolute inset-0 bg-[#050806]/65" aria-hidden="true" />
           <div

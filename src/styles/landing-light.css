@@ -1,0 +1,72 @@
+/* The public landing page stays light even when the signed-in workspace uses dark mode. */
+[data-landing-theme="light"] {
+  color-scheme: light;
+  background-color: #F6F7F3;
+  color: #111827;
+}
+
+[data-landing-theme="light"] [class*="bg-[#050806]"],
+[data-landing-theme="light"] [class*="bg-[#07150E]"] {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+}
+
+[data-landing-theme="light"] [class*="bg-white/5"],
+[data-landing-theme="light"] [class*="bg-white/6"],
+[data-landing-theme="light"] [class*="bg-white/8"],
+[data-landing-theme="light"] [class*="bg-white/10"] {
+  background-color: rgba(23, 107, 77, 0.045) !important;
+}
+
+[data-landing-theme="light"] [class*="text-[#F8FAF7]"] {
+  color: #111827 !important;
+}
+
+[data-landing-theme="light"] [class*="text-[#A6ADA7]"] {
+  color: #475569 !important;
+}
+
+[data-landing-theme="light"] [class*="text-[#B9D78A]"],
+[data-landing-theme="light"] [class*="text-[#D7F58A]"] {
+  color: #176B4D !important;
+}
+
+[data-landing-theme="light"] [class*="text-[#050806]"] {
+  color: #FFFFFF !important;
+}
+
+[data-landing-theme="light"] [class*="bg-[#176B4D]"],
+[data-landing-theme="light"] [class*="bg-[#D7F58A]"] {
+  background-color: #176B4D !important;
+  color: #FFFFFF !important;
+}
+
+[data-landing-theme="light"] [class*="border-white/"],
+[data-landing-theme="light"] [class*="border-[#D7F58A]"] {
+  border-color: rgba(23, 107, 77, 0.16) !important;
+}
+
+[data-landing-theme="light"] [class*="hover:bg-white/"]:hover {
+  background-color: rgba(23, 107, 77, 0.08) !important;
+}
+
+[data-landing-theme="light"] [class*="hover:text-[#F8FAF7]"]:hover {
+  color: #176B4D !important;
+}
+
+[data-landing-theme="light"] .landing-hero-image {
+  opacity: 0.13;
+  filter: saturate(0.72);
+}
+
+[data-landing-theme="light"] [class*="bg-gradient-to-b"][class*="from-[#050806]"] {
+  background-image: linear-gradient(to bottom, rgba(246, 247, 243, 0.75), rgba(246, 247, 243, 0.62) 55%, #F6F7F3) !important;
+}
+
+[data-landing-theme="light"] [class*="bg-gradient-to-t"][class*="from-[#050806]"] {
+  background-image: linear-gradient(to top, rgba(246, 247, 243, 0.88), rgba(246, 247, 243, 0.58) 55%, rgba(23, 107, 77, 0.12)) !important;
+}
+
+[data-landing-theme="light"] :where(button, a):focus-visible {
+  outline: 2px solid #176B4D;
+  outline-offset: 3px;
+}

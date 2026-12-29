@@ -14,7 +14,8 @@ import {
   Loader2,
   BookOpen,
   Award,
-  Shield
+  Shield,
+  TriangleAlert
 } from 'lucide-react';
 import { Footer } from '../../components/common/Footer';
 import { api } from '../../services/api/client';
@@ -47,7 +48,7 @@ function NeuInput({
           {label} {required && <span className="text-[#176B4D] dark:text-emerald-400">*</span>}
         </label>
       )}
-      <div className="relative flex items-center rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/90 dark:bg-slate-800/80 px-3.5 py-0.5 shadow-sm transition-all focus-within:border-[#176B4D] dark:focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-[#176B4D]/15 dark:focus-within:ring-emerald-500/20">
+      <div className="neu-auth-field relative flex items-center px-3.5">
         {Icon && (
           <div className="text-slate-400 dark:text-slate-500 shrink-0 pointer-events-none mr-2.5">
             <Icon className="w-4 h-4" />
@@ -579,9 +580,13 @@ export function AuthPage({
           </div>
         </div>
 
-        {/* RIGHT SIDE — AUTHENTICATION CARD */}
-        <div className="box-border w-full min-w-0 lg:w-[50%] xl:w-[48%] flex flex-col justify-center items-center px-4 py-6 sm:px-8 sm:py-10 lg:p-12 bg-[#F7F6F2] dark:bg-slate-950">
-          <div className="box-border w-full min-w-0 max-w-[440px] rounded-3xl bg-[#FCFBF8]/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/75 dark:border-slate-800/80 shadow-[0_12px_40px_-12px_rgba(14,57,43,0.12)] dark:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.45)] p-6 sm:p-8 space-y-5">
+        {/* RIGHT SIDE — AUTHENTICATION FORM */}
+        <div className="auth-form-pane box-border w-full min-w-0 lg:w-[50%] xl:w-[48%] flex flex-col justify-center items-center px-4 py-6 sm:px-8 sm:py-10 lg:p-12 bg-[#F7F6F2] dark:bg-slate-950">
+          <div className="auth-pane-background" aria-hidden="true">
+            <img src={authCampusImg} alt="" className="auth-pane-background-image" />
+            <div className="auth-pane-background-wash" />
+          </div>
+          <div className="box-border w-full min-w-0 max-w-[440px] space-y-5">
             {/* Top Navigation Row: Back Button */}
             {onBackToLanding && (
               <button
@@ -608,16 +613,16 @@ export function AuthPage({
             )}
 
             {/* Segmented Tab Switcher */}
-            <div className="bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl grid grid-cols-2 gap-1">
+            <div className="auth-mode-switch grid grid-cols-2 gap-1">
               <button
                 type="button"
                 onClick={() => {
                   setIsRegistering(false);
                   setError('');
                 }}
-                className={`min-h-10 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
                   !isRegistering
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    ? 'is-active text-slate-900 dark:text-white'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -629,9 +634,9 @@ export function AuthPage({
                   setIsRegistering(true);
                   setError('');
                 }}
-                className={`min-h-10 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
                   isRegistering
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    ? 'is-active text-slate-900 dark:text-white'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -662,7 +667,7 @@ export function AuthPage({
             {/* Error Message Box */}
             {error && (
               <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs font-semibold text-red-700 dark:text-red-300 flex items-start gap-2.5">
-                <span className="text-sm shrink-0">⚠️</span>
+                <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                 <span className="leading-snug">{error}</span>
               </div>
             )}

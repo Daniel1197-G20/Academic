@@ -500,7 +500,23 @@
   width: 1.3rem;
   height: 1.3rem;
   flex: 0 0 auto;
-  transition: color 200ms ease, transform 240ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  transition: color 200ms ease, opacity 180ms ease, transform 240ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.studora-mobile-nav-icon-active {
+  position: absolute;
+  opacity: 0;
+  transform: scale(0.82) rotate(-8deg);
+}
+
+.studora-mobile-nav-link.is-active .studora-mobile-nav-icon-base {
+  opacity: 0;
+  transform: scale(1.12) rotate(8deg);
+}
+
+.studora-mobile-nav-link.is-active .studora-mobile-nav-icon-active {
+  opacity: 1;
+  transform: scale(1) rotate(0);
 }
 
 .studora-mobile-nav-link.is-active:not(.is-home) .studora-mobile-nav-icon {

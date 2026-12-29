@@ -12,7 +12,8 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  CheckSquare
+  CheckSquare,
+  ChevronDown
 } from 'lucide-react';
 import { 
   Button, 
@@ -80,6 +81,9 @@ export function StudyPlannerPage({
   const [difficulty, setDifficulty] = useState('Medium');
   const [estimatedHours, setEstimatedHours] = useState('20');
   const [topicsInput, setTopicsInput] = useState('');
+  const [isCreatingPlan, setIsCreatingPlan] = useState(false);
+  const [isLoggingHours, setIsLoggingHours] = useState(false);
+  const [expandedPlanIds, setExpandedPlanIds] = useState(() => new Set());
 
   // Log Hours form states
   const [logMinutes, setLogMinutes] = useState('60');
@@ -169,8 +173,9 @@ export function StudyPlannerPage({
   // Handle Create Plan
   const handleCreatePlan = async (e) => {
     e.preventDefault();
-    if (!subject || !goal || !deadline) return;
+    if (isCreatingPlan || !subject || !goal || !deadline) return;
 
+    setIsCreatingPlan(true);
     try {
       const topicList = topicsInput
         .split('\\n')
@@ -197,6 +202,8 @@ export function StudyPlannerPage({
       onRefreshData();
     } catch (err) {
       showToast({ type: 'error', title: 'Failed to create plan', message: err.message });
+    } finally {
+      setIsCreatingPlan(false);
     }
   };
 
@@ -224,8 +231,9 @@ export function StudyPlannerPage({
   // Submit Logged Hours
   const handleSubmitLogHours = async (e) => {
     e.preventDefault();
-    if (!selectedPlanForLog) return;
+    if (isLoggingHours || !selectedPlanForLog) return;
 
+    setIsLoggingHours(true);
     try {
       await api.logStudySession(
         selectedPlanForLog.id,
@@ -242,7 +250,18 @@ export function StudyPlannerPage({
       onRefreshData();
     } catch (err) {
       showToast({ type: 'error', title: 'Failed to log hours', message: err.message });
+    } finally {
+      setIsLoggingHours(false);
     }
+  };
+
+  const togglePlanExpanded = (planId) => {
+    setExpandedPlanIds((current) => {
+      const next = new Set(current);
+      if (next.has(planId)) next.delete(planId);
+      else next.add(planId);
+      return next;
+    });
   };
 
   return (
@@ -438,15 +457,18 @@ export function StudyPlannerPage({
                       className="p-4 rounded-xl bg-white/70 dark:bg-white/5 border border-white/80 dark:border-white/10 shadow-sm space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
-                        <div>
+                        <button type="button" onClick={() => togglePlanExpanded(plan.id)} aria-expanded={expandedPlanIds.has(plan.id)} className="group flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg pr-2 text-left focus-visible:outline-none">
+                          <span className="min-w-0">
                           <p className="text-xs font-bold text-[#111827] dark:text-white">{plan.subject}</p>
                           <p className="text-[11px] text-[#667085] dark:text-white/60">Due: {plan.deadline || 'This Term'}</p>
-                        </div>
+                          </span>
+                          <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-[#667085] transition-transform duration-200 ${expandedPlanIds.has(plan.id) ? 'rotate-180' : ''}`} />
+                        </button>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => openLogHoursModal(plan)}
-                            className="px-2.5 py-1 rounded-lg bg-[#DDEFE5] text-[#176B4D] text-[11px] font-bold hover:bg-[#176B4D] hover:text-white transition-colors"
+                            className="min-h-11 min-w-11 rounded-lg bg-[#DDEFE5] px-3 text-[11px] font-bold text-[#176B4D] transition-colors hover:bg-[#176B4D] hover:text-white"
                           >
                             Log
                           </button>
@@ -460,6 +482,15 @@ export function StudyPlannerPage({
                           className="bg-[#176B4D] h-full rounded-full transition-all duration-300"
                           style={{ width: `${percent}%` }}
                         />
+                      </div>
+                      <div className={`study-plan-disclosure ${expandedPlanIds.has(plan.id) ? 'is-open' : ''}`} aria-hidden={!expandedPlanIds.has(plan.id)}>
+                        <div className="study-plan-disclosure-inner">
+                          <div className="grid gap-2 border-t border-ink/5 pt-3 text-[11px] dark:border-white/10 sm:grid-cols-3">
+                            <p className="text-muted dark:text-white/60"><span className="font-semibold text-ink dark:text-white">Goal:</span> {plan.goal || 'No goal added'}</p>
+                            <p className="text-muted dark:text-white/60"><span className="font-semibold text-ink dark:text-white">Schedule:</span> {plan.study_frequency || plan.studyFrequency || 'Flexible'}</p>
+                            <p className="text-muted dark:text-white/60"><span className="font-semibold text-ink dark:text-white">Topics:</span> {doneCount} of {topics.length} completed</p>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
@@ -604,9 +635,12 @@ export function StudyPlannerPage({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C]"
+                disabled={isCreatingPlan}
+                aria-busy={isCreatingPlan}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#176B4D] px-4 text-xs font-bold text-white hover:bg-[#12543C] disabled:cursor-wait disabled:opacity-65"
               >
-                Create Plan
+                {isCreatingPlan && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+                {isCreatingPlan ? 'Creating…' : 'Create Plan'}
               </button>
             </div>
           </form>
@@ -653,9 +687,12 @@ export function StudyPlannerPage({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C]"
+                disabled={isLoggingHours}
+                aria-busy={isLoggingHours}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#176B4D] px-4 text-xs font-bold text-white hover:bg-[#12543C] disabled:cursor-wait disabled:opacity-65"
               >
-                Save Session
+                {isLoggingHours && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+                {isLoggingHours ? 'Saving…' : 'Save Session'}
               </button>
             </div>
           </form>
