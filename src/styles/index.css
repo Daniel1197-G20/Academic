@@ -154,8 +154,36 @@
 }
 
 @layer components {
+  /* A shared interaction rhythm for the student workspace. Keep feedback quick,
+     tactile and layout-stable so actions feel immediate without shifting content. */
+  .app-responsive-shell button,
+  .app-responsive-shell [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .app-responsive-shell button:active:not(:disabled),
+  .app-responsive-shell [role="button"]:active {
+    transition-duration: 90ms;
+  }
+
+  .app-responsive-shell button:disabled {
+    cursor: not-allowed;
+  }
+
+  .app-responsive-shell input,
+  .app-responsive-shell select,
+  .app-responsive-shell textarea {
+    scroll-margin-block: 6rem;
+  }
+
+  .app-responsive-shell :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--studora-focus);
+    outline-offset: 3px;
+  }
+
   .route-transition {
     animation: route-enter 240ms cubic-bezier(.2, .8, .2, 1) both;
+    transform-origin: top center;
   }
 
   .dashboard-motion > section,
@@ -189,12 +217,32 @@
 
   .glass-nav-item:active .glass-nav-icon { transform: scale(.94); }
 
+  .glass-panel,
+  .glass-stat {
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+  }
+
+  .glass-panel:focus-within {
+    border-color: rgba(23, 107, 77, 0.3);
+  }
+
+  .study-progress-fill {
+    transform-origin: left center;
+    animation: progress-settle 520ms cubic-bezier(.2, .8, .2, 1) both;
+  }
+
+  @keyframes progress-settle {
+    from { transform: scaleX(.82); opacity: .72; }
+    to { transform: scaleX(1); opacity: 1; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .route-transition,
     .dashboard-motion > section,
     .dashboard-motion > section > article { animation: none !important; }
     .dashboard-motion .glass-panel,
     .dashboard-motion .glass-stat { transition: none !important; }
+    .study-progress-fill { animation: none !important; }
   }
 
   /* LEVEL 1 — SURFACE (content sections, tables, normal panels) */

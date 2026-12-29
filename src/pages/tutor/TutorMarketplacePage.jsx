@@ -252,7 +252,7 @@ export function TutorMarketplacePage({ currentUser, onNavigate, showToast }) {
             placeholder="Search by tutor name, subject, or keyword..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-11 pr-10 py-2.5 text-xs sm:text-sm bg-white/70 dark:bg-white/5 border border-gray-200 dark:border-gray-800 rounded-xl text-[#111827] dark:text-white placeholder:text-[#667085] dark:placeholder:text-white/50 focus:outline-none focus:border-[#176B4D] focus:ring-1 focus:ring-[#176B4D] transition-colors"
+            className="w-full min-h-11 pl-11 pr-10 py-2.5 text-sm bg-white/70 dark:bg-white/5 border border-gray-200 dark:border-gray-800 rounded-xl text-[#111827] dark:text-white placeholder:text-[#667085] dark:placeholder:text-white/50 focus:outline-none focus:border-[#176B4D] focus:ring-1 focus:ring-[#176B4D] transition-colors"
           />
           {searchQuery && (
             <button
@@ -276,7 +276,7 @@ export function TutorMarketplacePage({ currentUser, onNavigate, showToast }) {
                   key={subj}
                   type="button"
                   onClick={() => setSelectedSubject(subj)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all select-none ${
+                  className={`min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold transition-all select-none cursor-pointer ${
                     isSelected
                       ? 'bg-[#176B4D] text-white shadow-sm'
                       : 'bg-white/60 dark:bg-white/5 text-[#667085] dark:text-white/70 hover:bg-black/5 dark:hover:bg-white/10 border border-gray-200 dark:border-gray-800'

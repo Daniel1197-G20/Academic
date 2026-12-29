@@ -33,11 +33,14 @@ export function TopHeader({
           <input
             type="text"
             placeholder="Search for tutors, courses, or anything..."
+            aria-label="Search tutors, courses, or anything"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 bg-transparent text-xs sm:text-sm text-[#111827] dark:text-white placeholder-[#667085]/70 outline-none font-sans min-w-0"
+            className="flex-1 bg-transparent text-sm sm:text-sm text-[#111827] dark:text-white placeholder-[#667085]/70 outline-none font-sans min-w-0"
           />
-          <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#667085]/60 shrink-0 hover:text-[#111827] cursor-pointer transition-colors" />
+          <span aria-hidden="true" className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-full text-[#667085]/60 shrink-0">
+            <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </span>
         </div>
       </div>
 
@@ -48,7 +51,7 @@ export function TopHeader({
         <button
           type="button"
           onClick={() => setNotificationsOpen((open) => !open)}
-          className="relative w-10 h-10 rounded-full glass-icon-btn flex items-center justify-center text-[#111827] dark:text-white transition-all shadow-sm active:scale-[0.96]"
+          className="relative w-11 h-11 rounded-full glass-icon-btn flex items-center justify-center text-[#111827] dark:text-white transition-all shadow-sm active:scale-[0.96]"
           title="Notifications"
           aria-label="Notifications"
           aria-expanded={notificationsOpen}
@@ -68,7 +71,7 @@ export function TopHeader({
           <button
             type="button"
             onClick={onToggleDark}
-            className="w-10 h-10 rounded-full glass-icon-btn flex items-center justify-center text-[#111827] dark:text-white transition-all shadow-sm"
+            className="w-11 h-11 rounded-full glass-icon-btn flex items-center justify-center text-[#111827] dark:text-white transition-all shadow-sm"
             title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
           >
@@ -99,7 +102,7 @@ export function TopHeader({
         <button
           type="button"
           onClick={onOpenProfile}
-          className="md:hidden relative w-9 h-9 flex items-center justify-center shrink-0"
+          className="md:hidden relative w-11 h-11 flex items-center justify-center shrink-0 rounded-full transition-transform active:scale-[0.96]"
           title="Profile"
           aria-label="Open profile"
         >

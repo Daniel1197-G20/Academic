@@ -1089,7 +1089,8 @@ function AppContent() {
                           <button
                             type="button"
                             onClick={() => setAssessmentFilterTab('available')}
-                            className={`px-4 py-1.5 rounded-full text-xs font-bold shadow-sm transition-all ${
+                            aria-pressed={assessmentFilterTab === 'available'}
+                            className={`min-h-11 px-4 py-2 rounded-full text-xs font-bold shadow-sm transition-all ${
                               assessmentFilterTab === 'available'
                                 ? 'bg-[#DDEFE5] dark:bg-[#176B4D]/30 text-[#176B4D] dark:text-[#A7F3D0]'
                                 : 'text-[#667085] dark:text-white/60 hover:text-ink dark:hover:text-white'
@@ -1100,7 +1101,8 @@ function AppContent() {
                           <button
                             type="button"
                             onClick={() => setAssessmentFilterTab('completed')}
-                            className={`px-4 py-1.5 rounded-full text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 ${
+                            aria-pressed={assessmentFilterTab === 'completed'}
+                            className={`min-h-11 px-4 py-2 rounded-full text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 ${
                               assessmentFilterTab === 'completed'
                                 ? 'bg-[#DDEFE5] dark:bg-[#176B4D]/30 text-[#176B4D] dark:text-[#A7F3D0]'
                                 : 'text-[#667085] dark:text-white/60 hover:text-ink dark:hover:text-white'
@@ -1129,7 +1131,7 @@ function AppContent() {
                               >
                                 <div className="space-y-3.5">
                                   {/* Card 1: Mathematics Theory & Limits Drill */}
-                                  <div className="glass-panel rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 hover:shadow-md transition-all">
+                                  <div className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:shadow-md transition-all">
                                     <div className="flex items-center gap-3.5 min-w-0">
                                       <div className="w-12 h-12 rounded-2xl bg-[#DDEFE5] text-[#176B4D] flex items-center justify-center shrink-0">
                                         <FileCheck2 className="w-6 h-6" />
@@ -1145,7 +1147,7 @@ function AppContent() {
                                     </div>
                                     <button
                                       type="button"
-                                      className="px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] shadow-sm transition-all shrink-0 cursor-pointer"
+                                      className="min-h-11 w-full sm:w-auto px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] shadow-sm transition-all shrink-0 cursor-pointer active:scale-[0.98]"
                                       onClick={async () => {
                                         try {
                                           const res = await api.request('/api/practice/start', {
@@ -1166,7 +1168,7 @@ function AppContent() {
                                   </div>
 
                                   {/* Card 2: Algorithms & Sorting Drill */}
-                                  <div className="glass-panel rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 hover:shadow-md transition-all">
+                                  <div className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:shadow-md transition-all">
                                     <div className="flex items-center gap-3.5 min-w-0">
                                       <div className="w-12 h-12 rounded-2xl bg-[#E0F2FE] text-[#0284C7] flex items-center justify-center shrink-0">
                                         <FileCheck2 className="w-6 h-6" />
@@ -1182,7 +1184,7 @@ function AppContent() {
                                     </div>
                                     <button
                                       type="button"
-                                      className="px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] shadow-sm transition-all shrink-0 cursor-pointer"
+                                      className="min-h-11 w-full sm:w-auto px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] shadow-sm transition-all shrink-0 cursor-pointer active:scale-[0.98]"
                                       onClick={async () => {
                                         try {
                                           const res = await api.request('/api/practice/start', {

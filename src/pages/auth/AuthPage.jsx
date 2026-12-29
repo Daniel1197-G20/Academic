@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import authCampusImg from '../../images/Golden Campus Walkway at Dusk.png';
+import authCampusImg from '../../images/Screenshot From 2026-12-22 06-28-18.png';
 import { 
   GraduationCap, 
   ArrowRight, 
@@ -42,14 +42,14 @@ function NeuInput({
       {label && (
         <label 
           htmlFor={inputId} 
-          className="block text-xs font-bold text-slate-800 tracking-tight"
+          className="block text-xs font-semibold text-slate-700 dark:text-slate-300 tracking-tight"
         >
-          {label} {required && <span className="text-[#176B4D]">*</span>}
+          {label} {required && <span className="text-[#176B4D] dark:text-emerald-400">*</span>}
         </label>
       )}
-      <div className="relative flex items-center rounded-xl border border-slate-200 bg-white px-3.5 py-1 shadow-sm transition-all focus-within:border-[#176B4D] focus-within:ring-2 focus-within:ring-[#176B4D]/15">
+      <div className="relative flex items-center rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/90 dark:bg-slate-800/80 px-3.5 py-0.5 shadow-sm transition-all focus-within:border-[#176B4D] dark:focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-[#176B4D]/15 dark:focus-within:ring-emerald-500/20">
         {Icon && (
-          <div className="text-slate-500 shrink-0 pointer-events-none mr-2.5">
+          <div className="text-slate-400 dark:text-slate-500 shrink-0 pointer-events-none mr-2.5">
             <Icon className="w-4 h-4" />
           </div>
         )}
@@ -60,7 +60,7 @@ function NeuInput({
           onChange={onChange}
           placeholder={placeholder}
           required={required}
-          className="w-full min-h-11 bg-transparent text-slate-900 text-sm placeholder:text-slate-500 focus:outline-none"
+          className="w-full min-h-11 bg-transparent text-slate-900 dark:text-slate-100 text-sm placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
         />
       </div>
     </div>
@@ -465,144 +465,129 @@ export function AuthPage({
   };
 
   return (
-    <div className="box-border min-h-[100dvh] w-full min-w-0 bg-[#e9eef5] text-slate-800 flex flex-col justify-between relative overflow-x-clip selection:bg-academic/20 selection:text-academic font-sans">
-      {/* Full-page responsive campus background */}
-      <img
-        src={authCampusImg}
-        alt=""
-        aria-hidden="true"
-        fetchPriority="high"
-        decoding="async"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
-      />
-      <div
-        className="pointer-events-none absolute inset-0 bg-[#e9eef5]/78 backdrop-blur-[2px]"
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#e9eef5]/88 via-[#e9eef5]/68 to-[#176B4D]/22"
-        aria-hidden="true"
-      />
-      {/* Preserve the original soft neumorphic ambient lighting. */}
-      <div
-        className="absolute top-0 left-0 w-[500px] h-[500px] bg-white/40 rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2"
-        aria-hidden="true"
-      />
-      <div
-        className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-[#b8c5d6]/20 rounded-full blur-3xl pointer-events-none translate-y-1/3"
-        aria-hidden="true"
-      />
+    <div className="box-border min-h-[100dvh] w-full min-w-0 bg-[#F7F6F2] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col justify-between relative overflow-x-hidden selection:bg-[#176B4D]/20 selection:text-[#176B4D] font-sans pb-[env(safe-area-inset-bottom)]">
+      {/* Main Split-Screen Container */}
+      <div className="flex-1 flex flex-col lg:flex-row w-full min-w-0">
+        {/* LEFT SIDE — BRAND EXPERIENCE (Full-height on desktop, compact atmospheric header on mobile) */}
+        <div className="relative w-full lg:w-[50%] xl:w-[52%] shrink-0 overflow-hidden bg-[#0E392B]">
+          {/* Campus Photographic Background */}
+          <img
+            src={authCampusImg}
+            alt=""
+            aria-hidden="true"
+            fetchPriority="high"
+            decoding="async"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center brightness-[0.82] contrast-[1.06] scale-[1.01]"
+          />
+          {/* Deep Forest-Green Gradient Overlays */}
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0B2E21]/88 via-[#0E392B]/72 to-[#13583F]/58 dark:from-[#071F17]/92 dark:via-[#0B2E21]/80 dark:to-[#0E392B]/68"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071F17]/85 via-transparent to-[#071F17]/40"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(51,143,106,0.22),transparent_60%)]"
+            aria-hidden="true"
+          />
 
-      {/* Main Split Layout */}
-      <div className="relative box-border flex-1 flex flex-col lg:flex-row items-center justify-center max-w-7xl mx-auto w-full min-w-0 p-4 sm:p-10 lg:p-14 gap-8 lg:gap-16 my-auto z-10">
-        
-        {/* Left Side: Brand & Academic Mission Narrative (Desktop) */}
-        <div className="hidden lg:flex lg:w-1/2 flex-col justify-between space-y-8 max-w-xl">
-          {/* Top Brand Crest Lockup */}
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl neu-surface flex items-center justify-center text-academic p-3.5 shadow-[6px_6px_14px_#b8c5d6,-6px_-6px_14px_#ffffff]">
-              <StudoraMark className="w-7 h-7 text-academic" strokeWidth={2.4} />
+          {/* Mobile Compact Brand Header */}
+          <div className="relative z-10 lg:hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-7 flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/12 backdrop-blur-md border border-white/15 flex items-center justify-center text-white shrink-0">
+                <StudoraMark className="w-5 h-5 text-white" strokeWidth={2.4} />
+              </div>
+              <span className="font-bold text-xl tracking-tight text-white">
+                Sabihub
+              </span>
             </div>
             <div>
-              <div className="flex items-center gap-2.5">
-                <span className="font-extrabold text-2xl tracking-tight text-slate-900 font-sans">
-                  Sabihub
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold neu-inset-sm text-academic">
-                  STUDY OS
-                </span>
-              </div>
-              <p className="text-xs font-medium text-slate-500 mt-0.5">
-                Study smarter. Go further.
+              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight leading-snug">
+                Your academic life, organized.
+              </h1>
+              <p className="text-xs sm:text-sm text-emerald-50/85 mt-1 leading-relaxed max-w-md">
+                Bring your academics, learning, tutoring and AI assistance together in one place.
               </p>
             </div>
           </div>
 
-          {/* Editorial Narrative */}
-          <div className="space-y-6 py-2">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full neu-inset-sm text-[11px] font-semibold text-academic">
-              <Sparkles className="w-3.5 h-3.5 text-academic" />
-              <span>All-In-One Academic Platform</span>
-            </div>
-
-            <h1 className="font-serif text-3xl xl:text-4xl text-slate-900 leading-[1.25] tracking-tight">
-              Your academic life, organized.
-            </h1>
-
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Sabihub helps you plan your semester, track your academic progress, prepare for tests, learn with AI, and connect with tutors — all in one academic platform.
-            </p>
-
-            {/* Academic Value Pillars with Sculpted Surfaces */}
-            <div className="space-y-4 pt-2">
-              <div className="neu-surface neu-surface-hover p-4.5 rounded-2xl flex items-start gap-4">
-                <div className="w-9 h-9 rounded-xl neu-inset flex items-center justify-center text-academic shrink-0 mt-0.5">
-                  <Award className="w-4 h-4 stroke-[2.5]" />
-                </div>
-                <div>
-                  <h2 className="text-xs font-bold text-slate-900">Precision Grade Accounting</h2>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Configurable grading scales (4.0, 5.0, 7.0) with course-unit weights and honors classifications.
-                  </p>
-                </div>
+          {/* Desktop Brand Experience */}
+          <div className="relative z-10 hidden lg:flex flex-col justify-between h-full min-h-[640px] p-10 xl:p-14 max-w-2xl mx-auto">
+            {/* Top Brand Lockup */}
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/12 backdrop-blur-md border border-white/15 flex items-center justify-center text-white shadow-sm">
+                <StudoraMark className="w-6 h-6 text-white" strokeWidth={2.4} />
               </div>
-
-              <div className="neu-surface neu-surface-hover p-4.5 rounded-2xl flex items-start gap-4">
-                <div className="w-9 h-9 rounded-xl neu-inset flex items-center justify-center text-academic shrink-0 mt-0.5">
-                  <BookOpen className="w-4 h-4 stroke-[2.5]" />
-                </div>
-                <div>
-                  <h2 className="text-xs font-bold text-slate-900">Structured Study Habits</h2>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Targeted study objectives, streak metrics, and syllabus progress without distracting gamification.
-                  </p>
-                </div>
-              </div>
-
-              <div className="neu-surface neu-surface-hover p-4.5 rounded-2xl flex items-start gap-4">
-                <div className="w-9 h-9 rounded-xl neu-inset flex items-center justify-center text-academic shrink-0 mt-0.5">
-                  <Shield className="w-4 h-4 stroke-[2.5]" />
-                </div>
-                <div>
-                  <h2 className="text-xs font-bold text-slate-900">Data Privacy & Sovereignty</h2>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    No advertising trackers. Export or permanently delete your records at any time.
-                  </p>
-                </div>
+              <div>
+                <span className="font-bold text-2xl tracking-tight text-white">
+                  Sabihub
+                </span>
+                <p className="text-xs font-medium text-emerald-100/75">
+                  Academic Operating System
+                </p>
               </div>
             </div>
-          </div>
 
-          {/* Bottom Security Capsule */}
-          <div className="neu-inset-sm py-2.5 px-4 rounded-full flex items-center gap-3 text-xs text-slate-600 max-w-fit">
-            <ShieldCheck className="w-4 h-4 text-academic shrink-0" />
-            <span className="text-[11px] font-medium">Encrypted local session • Real-time database synchronisation</span>
+            {/* Center Editorial Narrative & 3 Compact Glass Panels */}
+            <div className="space-y-6 my-auto py-8">
+              <div className="space-y-3">
+                <h1 className="text-3xl xl:text-4xl font-bold text-white leading-[1.18] tracking-tight">
+                  Your academic life, organized.
+                </h1>
+                <p className="text-sm xl:text-base text-emerald-50/85 leading-relaxed max-w-md">
+                  Bring your academics, learning, tutoring and AI assistance together in one place.
+                </p>
+              </div>
+
+              {/* Three Compact Glass Information Panels */}
+              <div className="space-y-3 pt-2 max-w-md">
+                <div className="bg-white/[0.08] backdrop-blur-md border border-white/[0.12] rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
+                  <div className="w-8 h-8 rounded-xl bg-white/12 flex items-center justify-center text-emerald-200 shrink-0">
+                    <Award className="w-4 h-4 stroke-[2.2]" />
+                  </div>
+                  <span className="text-sm font-medium text-white tracking-tight">
+                    Precision Grade Accounting
+                  </span>
+                </div>
+
+                <div className="bg-white/[0.08] backdrop-blur-md border border-white/[0.12] rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
+                  <div className="w-8 h-8 rounded-xl bg-white/12 flex items-center justify-center text-emerald-200 shrink-0">
+                    <BookOpen className="w-4 h-4 stroke-[2.2]" />
+                  </div>
+                  <span className="text-sm font-medium text-white tracking-tight">
+                    Structured Study Habits
+                  </span>
+                </div>
+
+                <div className="bg-white/[0.08] backdrop-blur-md border border-white/[0.12] rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
+                  <div className="w-8 h-8 rounded-xl bg-white/12 flex items-center justify-center text-emerald-200 shrink-0">
+                    <Shield className="w-4 h-4 stroke-[2.2]" />
+                  </div>
+                  <span className="text-sm font-medium text-white tracking-tight">
+                    Data Privacy and Sovereignty
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Subtle Bottom Spacer */}
+            <div className="text-xs text-emerald-100/60 font-medium">
+              Sabihub Academic Platform
+            </div>
           </div>
         </div>
 
-        {/* Right Side: Authentication Form Card */}
-        <div className="box-border w-full min-w-0 lg:w-1/2 flex flex-col justify-center items-center">
-          {/* Mobile Brand Lockup */}
-          <div className="lg:hidden text-center mb-6">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl neu-surface text-academic mb-2 p-3.5 shadow-[6px_6px_14px_#b8c5d6,-6px_-6px_14px_#ffffff]">
-              <StudoraMark className="w-7 h-7 text-academic" strokeWidth={2.4} />
-            </div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900 font-sans">
-              Studora
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Study smarter. Go further.
-            </p>
-          </div>
-
-          {/* Neumorphic Form Slab */}
-          <div className="box-border w-full min-w-0 max-w-md neu-plate p-5 sm:p-8 space-y-6">
+        {/* RIGHT SIDE — AUTHENTICATION CARD */}
+        <div className="box-border w-full min-w-0 lg:w-[50%] xl:w-[48%] flex flex-col justify-center items-center px-4 py-6 sm:px-8 sm:py-10 lg:p-12 bg-[#F7F6F2] dark:bg-slate-950">
+          <div className="box-border w-full min-w-0 max-w-[440px] rounded-3xl bg-[#FCFBF8]/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/75 dark:border-slate-800/80 shadow-[0_12px_40px_-12px_rgba(14,57,43,0.12)] dark:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.45)] p-6 sm:p-8 space-y-5">
             {/* Top Navigation Row: Back Button */}
             {onBackToLanding && (
               <button
                 type="button"
                 onClick={onBackToLanding}
-                className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900 neu-btn px-3 py-1.5 transition-all"
+                className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to Sabihub</span>
@@ -611,29 +596,29 @@ export function AuthPage({
 
             {/* Selected Plan Banner */}
             {selectedPlanCode && selectedPlanCode !== 'basic' && (
-              <div className="p-3.5 rounded-2xl neu-inset-sm text-xs flex items-center justify-between gap-3 text-slate-700">
+              <div className="p-3.5 rounded-2xl bg-[#176B4D]/8 dark:bg-emerald-500/10 border border-[#176B4D]/15 text-xs flex items-center justify-between gap-3 text-slate-700 dark:text-slate-200">
                 <span className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-academic animate-pulse" />
-                  <span>Selected Plan: <strong className="capitalize text-academic font-bold">{selectedPlanCode}</strong></span>
+                  <span className="w-2 h-2 rounded-full bg-[#176B4D] animate-pulse" />
+                  <span>Selected Plan: <strong className="capitalize text-[#176B4D] dark:text-emerald-400 font-bold">{selectedPlanCode}</strong></span>
                 </span>
-                <span className="font-mono text-[11px] px-2 py-0.5 rounded-md neu-surface text-academic font-semibold">
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-[#176B4D] dark:text-emerald-400 font-semibold border border-slate-200/60 dark:border-slate-700">
                   Paystack Checkout Next
                 </span>
               </div>
             )}
 
-            {/* Neumorphic Segmented Tab Switcher */}
-            <div className="neu-tab-track grid grid-cols-2 p-1.5 gap-1.5">
+            {/* Segmented Tab Switcher */}
+            <div className="bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl grid grid-cols-2 gap-1">
               <button
                 type="button"
                 onClick={() => {
                   setIsRegistering(false);
                   setError('');
                 }}
-                className={`min-h-11 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
+                className={`min-h-10 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
                   !isRegistering
-                    ? 'neu-tab-active text-slate-900'
-                    : 'text-slate-500 hover:text-slate-800'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Sign In
@@ -644,10 +629,10 @@ export function AuthPage({
                   setIsRegistering(true);
                   setError('');
                 }}
-                className={`min-h-11 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
+                className={`min-h-10 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
                   isRegistering
-                    ? 'neu-tab-active text-slate-900'
-                    : 'text-slate-500 hover:text-slate-800'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 Create Account
@@ -656,27 +641,27 @@ export function AuthPage({
 
             {/* Form Header */}
             <div>
-              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-                {isRegistering ? 'Create Student Account' : 'Welcome to Sabihub'}
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                {isRegistering ? 'Create Account' : 'Sign In'}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                 {isRegistering 
                   ? 'Begin with the free plan. Plan your semester and track your CGPA.'
-                  : 'Your academic journey starts here.'}
+                  : 'Welcome back. Enter your credentials to continue.'}
               </p>
             </div>
 
             {/* Info Message Box (e.g. Email verification notice) */}
             {infoMessage && (
-              <div className="p-3.5 rounded-2xl bg-academic-50 border border-academic-200 text-xs font-semibold text-academic flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 shrink-0 text-academic mt-0.5" />
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-[#176B4D] dark:text-emerald-300 flex items-start gap-2.5">
+                <Sparkles className="w-4 h-4 shrink-0 text-[#176B4D] dark:text-emerald-400 mt-0.5" />
                 <span className="leading-snug">{infoMessage}</span>
               </div>
             )}
 
             {/* Error Message Box */}
             {error && (
-              <div className="neu-alert-danger p-3.5 rounded-2xl text-xs font-semibold flex items-start gap-2.5">
+              <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs font-semibold text-red-700 dark:text-red-300 flex items-start gap-2.5">
                 <span className="text-sm shrink-0">⚠️</span>
                 <span className="leading-snug">{error}</span>
               </div>
@@ -685,20 +670,20 @@ export function AuthPage({
             {showForgotPassword ? (
               /* Dedicated Supabase Password Reset View */
               <div className="space-y-4">
-                <div className="p-4 rounded-2xl neu-inset text-xs space-y-1.5 text-slate-700">
-                  <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-academic" />
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
+                  <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[#176B4D] dark:text-emerald-400" />
                     Reset Your Password
                   </p>
-                  <p className="text-slate-500 text-[11px] leading-relaxed">
+                  <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
                     Enter your registered email address and we'll send you a secure link to reset your account password.
                   </p>
                 </div>
 
                 {resetSuccess ? (
-                  <div className="p-4 rounded-2xl bg-academic-50 border border-academic-200 text-xs text-academic space-y-2">
+                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-xs text-[#176B4D] dark:text-emerald-300 space-y-2">
                     <p className="font-bold flex items-center gap-1.5">
-                      <Check className="w-4 h-4 text-academic" />
+                      <Check className="w-4 h-4 text-[#176B4D] dark:text-emerald-400" />
                       Check your email!
                     </p>
                     <p className="text-[11px] leading-relaxed">
@@ -711,7 +696,7 @@ export function AuthPage({
                         setResetSuccess(false);
                         setResetEmail('');
                       }}
-                      className="neu-btn px-3 py-1.5 text-xs text-academic font-bold mt-2 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-[#176B4D] dark:text-emerald-400 font-bold mt-2 cursor-pointer"
                     >
                       Return to Sign In
                     </button>
@@ -719,7 +704,7 @@ export function AuthPage({
                 ) : (
                   <form onSubmit={handlePasswordReset} className="space-y-4">
                     {resetError && (
-                      <div className="neu-alert-danger p-3 rounded-xl text-xs font-medium">
+                      <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs font-medium text-red-700 dark:text-red-300">
                         {resetError}
                       </div>
                     )}
@@ -735,21 +720,21 @@ export function AuthPage({
                       onChange={(e) => setResetEmail(e.target.value)}
                     />
 
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex items-center gap-2.5 pt-1">
                       <button
                         type="button"
                         onClick={() => {
                           setShowForgotPassword(false);
                           setResetError('');
                         }}
-                        className="neu-btn py-3 px-4 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                        className="py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
                         disabled={resetLoading}
-                        className="neu-btn-primary flex-1 py-3 px-4 flex items-center justify-center gap-2 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+                        className="flex-1 py-3 px-4 rounded-xl bg-[#176B4D] hover:bg-[#13583F] text-white flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer disabled:opacity-60 transition-colors"
                       >
                         {resetLoading ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -819,7 +804,7 @@ export function AuthPage({
                     onChange={(e) => setPassword(e.target.value)}
                   />
                   {!isRegistering && (
-                    <div className="flex justify-end pt-1">
+                    <div className="flex justify-end pt-0.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -828,7 +813,7 @@ export function AuthPage({
                           setResetError('');
                           setResetSuccess(false);
                         }}
-                        className="inline-flex min-h-11 items-center px-2 text-xs text-slate-500 hover:text-academic transition-colors font-medium cursor-pointer"
+                        className="inline-flex min-h-9 items-center px-1 text-xs text-slate-500 dark:text-slate-400 hover:text-[#176B4D] dark:hover:text-emerald-400 transition-colors font-medium cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -836,91 +821,91 @@ export function AuthPage({
                   )}
                 </div>
 
-              {/* Registration Consent & Disclosures */}
-              {isRegistering && (
-                <div className="space-y-3 pt-1 text-xs text-slate-600">
-                  <div className="flex items-start gap-3 select-none">
-                    <NeuCheckbox
-                      checked={termsAccepted}
-                      onChange={setTermsAccepted}
-                      ariaLabel="Agree to Terms and Privacy Policy"
-                    />
-                    <span className="leading-snug text-slate-700 text-xs">
-                      I agree to the{' '}
-                      <button
-                        type="button"
-                        onClick={() => onNavigateLegal?.('terms')}
-                        className="inline-flex min-h-11 items-center px-0.5 align-middle text-academic hover:underline font-bold"
-                      >
-                        Terms of Service
-                      </button>{' '}
-                      and acknowledge the{' '}
-                      <button
-                        type="button"
-                        onClick={() => onNavigateLegal?.('privacy')}
-                        className="inline-flex min-h-11 items-center px-0.5 align-middle text-academic hover:underline font-bold"
-                      >
-                        Privacy Policy
-                      </button>
-                      .
-                    </span>
-                  </div>
+                {/* Registration Consent & Disclosures */}
+                {isRegistering && (
+                  <div className="space-y-3 pt-1 text-xs text-slate-600 dark:text-slate-400">
+                    <div className="flex items-start gap-3 select-none">
+                      <NeuCheckbox
+                        checked={termsAccepted}
+                        onChange={setTermsAccepted}
+                        ariaLabel="Agree to Terms and Privacy Policy"
+                      />
+                      <span className="leading-snug text-slate-700 dark:text-slate-300 text-xs">
+                        I agree to the{' '}
+                        <button
+                          type="button"
+                          onClick={() => onNavigateLegal?.('terms')}
+                          className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#176B4D] dark:text-emerald-400 hover:underline font-semibold"
+                        >
+                          Terms of Service
+                        </button>{' '}
+                        and acknowledge the{' '}
+                        <button
+                          type="button"
+                          onClick={() => onNavigateLegal?.('privacy')}
+                          className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#176B4D] dark:text-emerald-400 hover:underline font-semibold"
+                        >
+                          Privacy Policy
+                        </button>
+                        .
+                      </span>
+                    </div>
 
-                  <div className="flex items-start gap-3 select-none">
-                    <NeuCheckbox
-                      checked={analyticsConsent}
-                      onChange={setAnalyticsConsent}
-                      ariaLabel="Allow anonymous diagnostic telemetry"
-                    />
-                    <span className="text-[11px] text-slate-500 leading-snug">
-                      Allow anonymous diagnostic telemetry to help improve platform reliability (Optional).
-                    </span>
+                    <div className="flex items-start gap-3 select-none">
+                      <NeuCheckbox
+                        checked={analyticsConsent}
+                        onChange={setAnalyticsConsent}
+                        ariaLabel="Allow anonymous diagnostic telemetry"
+                      />
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                        Allow anonymous diagnostic telemetry to help improve platform reliability (Optional).
+                      </span>
+                    </div>
                   </div>
-                </div>
-              )}
-
-              {/* Neumorphic Primary Submit Action */}
-              <button
-                type="submit"
-                disabled={loading}
-                className="neu-btn-primary w-full py-3.5 px-5 flex items-center justify-center gap-2.5 text-sm font-bold text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-3"
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                ) : (
-                  <>
-                    <span>{isRegistering ? 'Create Student Account' : 'Sign In'}</span>
-                    <ArrowRight className="w-4 h-4 stroke-[2.5]" />
-                  </>
                 )}
-              </button>
-            </form>
-          )}
 
-          {/* Toggle Register/Login Prompt */}
-            <div className="pt-2 text-center">
+                {/* Academic-Green Primary Submit Action */}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3.5 px-5 rounded-xl bg-[#176B4D] hover:bg-[#13583F] active:bg-[#104633] text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-all mt-2"
+                >
+                  {loading ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  ) : (
+                    <>
+                      <span>{isRegistering ? 'Create Account' : 'Sign In'}</span>
+                      <ArrowRight className="w-4 h-4 stroke-[2.2]" />
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {/* Toggle Register/Login Prompt */}
+            <div className="pt-1 text-center border-t border-slate-200/60 dark:border-slate-800/80">
               <button
                 type="button"
                 onClick={() => {
                   setIsRegistering(!isRegistering);
                   setError('');
                 }}
-                className="inline-flex min-h-11 items-center px-2 text-xs text-slate-500 hover:text-academic transition-colors font-medium cursor-pointer"
+                className="inline-flex min-h-10 items-center px-2 pt-2 text-xs text-slate-500 dark:text-slate-400 hover:text-[#176B4D] dark:hover:text-emerald-400 transition-colors font-medium cursor-pointer"
               >
                 {isRegistering 
-                  ? 'Already have an academic profile? Sign In' 
-                  : "Don't have an account yet? Register here"}
+                  ? 'Already have an account? Sign In' 
+                  : "Don't have an account? Register"}
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Footer seamlessly blended into the Neumorphic world */}
+      {/* Footer */}
       <Footer
         onNavigate={onNavigateLegal}
         onOpenCookieSettings={onOpenCookieSettings}
-        className="bg-[#e9eef5] border-t border-white/60 shadow-[0_-4px_16px_rgba(184,197,214,0.35)]"
+        className="bg-[#F7F6F2] dark:bg-slate-950 border-t border-slate-200/70 dark:border-slate-800/80"
       />
     </div>
   );

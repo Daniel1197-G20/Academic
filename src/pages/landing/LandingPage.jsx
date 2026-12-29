@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import heroCampusImg from '../../images/Screenshot From 2026-12-21 21-45-50.png';
-import nextChapterCampusImg from '../../images/Screenshot From 2026-12-21 21-46-11.png';
+import heroCampusImg from '../../images/Golden Campus Walkway at Dusk.png';
+import nextChapterCampusImg from '../../images/Modern University Campus in Daylight.png';
 import {
   ArrowRight,
   BarChart3,
@@ -194,38 +194,38 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
 
   return (
     <div
-      data-landing-theme="dark"
-      style={{ colorScheme: 'dark' }}
-      className="min-h-screen overflow-x-clip bg-[#050806] text-[#F8FAF7] font-sans selection:bg-[#D7F58A] selection:text-[#050806]"
+      data-landing-theme="light"
+      style={{ colorScheme: 'light' }}
+      className="min-h-screen overflow-x-clip bg-[#F8FAF7] text-[#0F172A] font-sans selection:bg-[#176B4D]/15 selection:text-[#176B4D]"
     >
-      {/* Atmospheric Forest-Green & Lime Glow Backdrop */}
+      {/* Subtle Academic-Green & Soft Neutral Backdrop */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-40 left-1/2 h-[640px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,_rgba(23,107,77,0.34)_0%,_rgba(7,21,14,0.18)_48%,_rgba(5,8,6,0)_75%)] blur-2xl" />
-        <div className="absolute top-[22%] right-[-10%] h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,_rgba(215,245,138,0.08)_0%,_rgba(5,8,6,0)_70%)] blur-3xl" />
-        <div className="absolute bottom-[-10%] left-[-8%] h-[480px] w-[480px] rounded-full bg-[radial-gradient(circle,_rgba(23,107,77,0.22)_0%,_rgba(5,8,6,0)_70%)] blur-3xl" />
+        <div className="absolute -top-40 left-1/2 h-[640px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,_rgba(23,107,77,0.10)_0%,_rgba(248,250,247,0.4)_50%,_rgba(248,250,247,0)_75%)] blur-2xl" />
+        <div className="absolute top-[22%] right-[-10%] h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,_rgba(23,107,77,0.06)_0%,_rgba(248,250,247,0)_70%)] blur-3xl" />
+        <div className="absolute bottom-[-10%] left-[-8%] h-[480px] w-[480px] rounded-full bg-[radial-gradient(circle,_rgba(23,107,77,0.08)_0%,_rgba(248,250,247,0)_70%)] blur-3xl" />
       </div>
 
       {/* Floating Glass Navigation Bar */}
       <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:top-4 sm:px-6">
-        <div className="flex items-center justify-between rounded-full border border-white/15 bg-[#07150E]/90 px-3.5 py-2 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:px-6 sm:py-2.5">
+        <div className="flex items-center justify-between rounded-full border border-slate-200/80 bg-white/85 px-3.5 py-2 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.12)] backdrop-blur-xl sm:px-6 sm:py-2.5">
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             className="flex items-center gap-2.5 text-left focus:outline-none"
             aria-label="Sabihub Home"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#D7F58A]/30 bg-[#176B4D]/40 text-[#D7F58A]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#176B4D]/25 bg-[#176B4D]/10 text-[#176B4D]">
               <SabihubMark className="h-4 w-4" />
             </div>
-            <span className="text-base font-extrabold tracking-tight text-[#F8FAF7]">Sabihub</span>
+            <span className="text-base font-extrabold tracking-tight text-[#0F172A]">Sabihub</span>
           </button>
 
-          <nav className="hidden items-center gap-6 text-xs font-semibold text-[#A6ADA7] lg:flex" aria-label="Landing navigation">
+          <nav className="hidden items-center gap-6 text-xs font-semibold text-slate-600 lg:flex" aria-label="Landing navigation">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setProductMenuOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1 transition-colors hover:text-[#F8FAF7]"
+                className="inline-flex items-center gap-1 transition-colors hover:text-[#176B4D]"
                 aria-expanded={productMenuOpen}
               >
                 <span>Product</span>

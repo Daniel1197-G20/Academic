@@ -262,7 +262,7 @@ export function StudyPlannerPage({
             <button
               type="button"
               onClick={() => openLogHoursModal(studyPlans[0])}
-              className="px-3.5 py-2 rounded-xl bg-white/70 dark:bg-white/10 border border-gray-200 dark:border-gray-800 text-[#111827] dark:text-white text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5 transition-all shadow-sm flex items-center gap-1.5"
+              className="min-h-11 px-3.5 py-2 rounded-xl bg-white/70 dark:bg-white/10 border border-gray-200 dark:border-gray-800 text-[#111827] dark:text-white text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5 transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
               <Timer className="w-4 h-4 text-[#176B4D]" />
               <span>Log Hours</span>
@@ -271,7 +271,7 @@ export function StudyPlannerPage({
           <button
             type="button"
             onClick={() => setIsNewPlanOpen(true)}
-            className="px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] transition-all shadow-sm flex items-center gap-1.5"
+            className="min-h-11 px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
           >
             <Plus className="w-4 h-4" />
             <span>Add Task</span>
