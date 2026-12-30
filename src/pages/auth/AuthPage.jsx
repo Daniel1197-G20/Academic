@@ -46,14 +46,14 @@ function NeuInput({
       {label && (
         <label
           htmlFor={inputId}
-          className="block text-[13px] font-semibold text-[#172033] dark:text-slate-200 tracking-tight"
+          className="block text-[13px] font-semibold text-white/90 tracking-tight"
         >
-          {label} {required && <span className="text-[#176B4D] dark:text-emerald-400">*</span>}
+          {label} {required && <span className="text-emerald-300">*</span>}
         </label>
       )}
-      <div className={`neu-auth-field group relative flex items-center px-2.5 ${error ? 'border-red-400 dark:border-red-500/70' : ''}`}>
+      <div className={`neu-auth-field group relative flex items-center px-2.5 ${error ? 'border-red-300/80' : ''}`}>
         {Icon && (
-          <div className="neu-auth-icon-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100/90 text-slate-500 transition-colors duration-180 group-focus-within:bg-[#176B4D]/12 group-focus-within:text-[#176B4D] dark:bg-white/5 dark:text-slate-400 dark:group-focus-within:bg-emerald-400/15 dark:group-focus-within:text-emerald-300 pointer-events-none mr-2.5">
+          <div className="neu-auth-icon-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/12 text-white/85 transition-colors duration-180 group-focus-within:bg-white/20 group-focus-within:text-white pointer-events-none mr-2.5">
             <Icon className="w-4 h-4" />
           </div>
         )}
@@ -66,7 +66,7 @@ function NeuInput({
           required={required}
           autoComplete={autoComplete}
           aria-invalid={Boolean(error)}
-          className="w-full min-h-[50px] bg-transparent text-[#172033] dark:text-slate-100 text-[15px] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+          className="w-full min-h-[50px] bg-transparent text-white text-[15px] placeholder:text-white/60 focus:outline-none"
         />
         {isPassword && (
           <button
@@ -74,7 +74,7 @@ function NeuInput({
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
             aria-pressed={showPassword}
-            className="ml-1 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:text-[#172033] dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#176B4D]/50"
+            className="ml-1 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white/75 hover:text-white transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
           >
             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
@@ -617,13 +617,13 @@ export function AuthPage({
 
         {/* RIGHT SIDE — Transparent Glassmorphism Form Container */}
         <div className="lg:col-span-6 flex flex-col items-center lg:items-end justify-center w-full">
-          <div className="w-full max-w-[490px] rounded-[28px] bg-white/62 dark:bg-[#0B1D16]/68 backdrop-blur-2xl backdrop-saturate-150 border border-white/75 dark:border-white/15 ring-1 ring-inset ring-white/40 dark:ring-white/5 shadow-[0_32px_64px_-20px_rgba(17,24,39,0.32)] p-7 sm:p-10 space-y-5">
+          <div className="w-full max-w-[490px] rounded-[28px] bg-white/10 dark:bg-black/30 backdrop-blur-2xl backdrop-saturate-150 border border-white/25 dark:border-white/15 ring-1 ring-inset ring-white/20 dark:ring-white/5 shadow-[0_32px_64px_-20px_rgba(0,0,0,0.45)] p-7 sm:p-10 space-y-5">
             {onBackToLanding && (
               <div className="hidden lg:flex items-center">
                 <button
                   type="button"
                   onClick={onBackToLanding}
-                  className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-[#172033]/80 dark:text-slate-300 hover:text-[#176B4D] dark:hover:text-white transition-colors cursor-pointer"
+                  className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-white/80 hover:text-white transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Back to Sabihub</span>
@@ -643,7 +643,7 @@ export function AuthPage({
                   className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer ${
                     !isRegistering
                       ? 'is-active text-[#172033] dark:text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-[#172033] dark:hover:text-white'
+                      : 'text-white/80 hover:text-white'
                   }`}
                 >
                   Sign In
@@ -657,7 +657,7 @@ export function AuthPage({
                   className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer ${
                     isRegistering
                       ? 'is-active text-[#172033] dark:text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-[#172033] dark:hover:text-white'
+                      : 'text-white/80 hover:text-white'
                   }`}
                 >
                   Create Account
@@ -666,7 +666,7 @@ export function AuthPage({
             )}
 
             <div className="space-y-1">
-              <h1 className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-[#172033] dark:text-white leading-tight">
+              <h1 className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-white leading-tight drop-shadow-sm">
                 {showForgotPassword
                   ? 'Reset password'
                   : isRegistering
@@ -679,7 +679,7 @@ export function AuthPage({
                     : "You're almost there!"
                   : 'Welcome back'}
               </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-sm text-white/80 leading-relaxed">
                 {showForgotPassword
                   ? "Enter your registered email and we'll send a secure reset link."
                   : isRegistering
