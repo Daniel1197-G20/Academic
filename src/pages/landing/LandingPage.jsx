@@ -207,7 +207,7 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
       </div>
 
       {/* Floating Glass Navigation Bar */}
-      <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:top-4 sm:px-6">
+      <header className="sticky top-3 z-50 mx-auto -mb-14 max-w-6xl px-3 sm:top-4 sm:-mb-16 sm:px-6">
         <div className="flex items-center justify-between rounded-full border border-slate-200/80 bg-white/85 px-3.5 py-2 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.12)] backdrop-blur-xl sm:px-6 sm:py-2.5">
           <button
             type="button"
@@ -348,13 +348,13 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(23,107,77,0.35)_0%,_transparent_70%)]"
             aria-hidden="true"
           />
-          <div className="relative z-10 mx-auto max-w-6xl px-4 text-center sm:px-6">
+          <div className="relative z-10 mx-auto max-w-6xl px-4 text-left sm:px-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#D7F58A]/25 bg-[#07150E]/85 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#D7F58A] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-[11px]">
               <Sparkles className="h-3.5 w-3.5" />
               <span>YOUR ACADEMIC ECOSYSTEM</span>
             </div>
 
-            <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-[#F8FAF7] sm:text-5xl lg:text-[68px] lg:leading-[1.04]">
+            <h1 className="mt-5 max-w-4xl text-3xl font-extrabold tracking-tight text-[#F8FAF7] sm:text-5xl lg:text-[68px] lg:leading-[1.04]">
               Take control of your academic future.
             </h1>
 
@@ -362,11 +362,11 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
               Learn smarter. Go further.
             </p>
 
-            <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#A6ADA7] sm:mt-5 sm:text-base">
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#A6ADA7] sm:mt-5 sm:text-base">
               Track your performance, plan your semester, learn difficult concepts, and prepare for exams — all in one place.
             </p>
 
-            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:mt-8 sm:flex-row sm:gap-4">
+            <div className="mt-7 flex flex-col items-stretch justify-start gap-3 sm:mt-8 sm:flex-row sm:items-center sm:gap-4">
               <button
                 type="button"
                 onClick={() => onNavigate('auth')}
@@ -741,7 +741,7 @@ export function LandingPage({ onNavigate, onSelectPlan, onOpenCookieSettings }) 
               aria-hidden="true"
               loading="lazy"
               decoding="async"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_35%] sm:object-[center_40%]"
+              className="landing-cta-image pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_35%] sm:object-[center_40%]"
             />
             <div className="pointer-events-none absolute inset-0 bg-[#07150E]/70" aria-hidden="true" />
             <div

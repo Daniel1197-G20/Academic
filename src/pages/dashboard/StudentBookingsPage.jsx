@@ -147,7 +147,8 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
               const isFuture = Number.isFinite(time.getTime()) && time.getTime() > now;
               const isCancellable = ['pending', 'confirmed'].includes(booking.status)
                 && !['paid', 'refunded', 'reversed'].includes(booking.payment_status);
-              const canPay = booking.status === 'confirmed' && ['unpaid', 'failed'].includes(booking.payment_status) && isFuture;
+              const canPay = booking.status === 'confirmed'
+                && !['paid', 'pending', 'refunded', 'reversed'].includes(booking.payment_status);
               const canJoin = booking.status === 'confirmed' && booking.payment_status === 'paid'
                 && !!booking.session_started_at && Number.isFinite(time.getTime()) && time.getTime() <= now;
               const displayStatus = booking.status === 'confirmed' && booking.session_started_at && time.getTime() <= now
