@@ -5,10 +5,11 @@ import { startTutorPayment } from '../../services/tutorPayments';
 import { api } from '../../services/api/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { SubscriptionQuotaPanel } from '../../components/billing/SubscriptionQuotaPanel';
+import { CardSkeleton } from '../../components/ui';
 import { useBilling } from '../../context/BillingContext';
 
 const statusText = {
-  pending: 'Waiting for tutor approval',
+  pending: 'Pending Confirmation',
   confirmed: 'Confirmed',
   cancelled: 'Cancelled',
   completed: 'Completed',
@@ -78,6 +79,14 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
       refetchBilling();
     });
     const unsubscribeRecovery = syncEngine.subscribe('recovery', () => loadBookings());
+    const channel = supabase
+      .channel('student-bookings-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tutor_bookings' },
+        () => loadBookings()
+      )
+      .subscribe();
     loadBookings(true);
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => {
@@ -85,6 +94,7 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
       window.clearInterval(clock);
       unsubscribeBooking();
       unsubscribeRecovery();
+      supabase.removeChannel(channel);
     };
   }, [refetchBilling]);
 
@@ -138,7 +148,13 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
 
       <SubscriptionQuotaPanel featureCode="TUTOR_BOOKING" title="Monthly tutor booking allowance" compact />
 
-      {loading ? <div className="rounded-2xl border border-border p-8 text-center text-sm text-muted dark:border-white/10">Loading your bookings…</div>
+      {loading ? (
+        <div className="space-y-3" aria-label="Loading bookings..." role="status">
+          <CardSkeleton />
+          <CardSkeleton />
+          <CardSkeleton />
+        </div>
+      )
         : error ? <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">{error}</div>
           : bookings.length === 0 ? <div className="rounded-2xl border border-dashed border-border p-10 text-center dark:border-white/15"><Calendar className="mx-auto h-8 w-8 text-academic" /><p className="mt-3 font-semibold text-ink dark:text-white">No tutor bookings yet</p><p className="mt-1 text-sm text-muted">Your booking requests and confirmed sessions will appear here.</p></div>
             : <div className="space-y-3">{bookings.map((booking) => {
@@ -152,7 +168,10 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
               const canJoin = booking.status === 'confirmed' && booking.payment_status === 'paid'
                 && !!booking.session_started_at && Number.isFinite(time.getTime()) && time.getTime() <= now;
               const displayStatus = booking.status === 'confirmed' && booking.session_started_at && time.getTime() <= now
-                ? 'Session starting' : statusText[booking.status] || booking.status;
+                ? 'Session starting'
+                : booking.status === 'confirmed' && canPay
+                  ? 'Confirmed / Awaiting Payment'
+                  : statusText[booking.status] || booking.status;
               const paymentLabel = booking.payment_status === 'paid' ? 'Paid'
                 : booking.payment_status === 'pending' ? 'Payment processing'
                   : booking.payment_status === 'failed' ? 'Payment failed'
@@ -174,9 +193,9 @@ export function StudentBookingsPage({ onNavigate, showToast }) {
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    {canPay && <button type="button" disabled={checkoutId === booking.id} onClick={() => payForBooking(booking.id)} className="inline-flex min-h-10 items-center justify-center rounded-xl bg-academic px-3 text-xs font-bold text-white hover:bg-academic-700 disabled:opacity-50">{checkoutId === booking.id ? 'Opening Paystack…' : 'Pay now'}</button>}
+                    {canPay && <button type="button" disabled={checkoutId === booking.id || cancellingId === booking.id} onClick={() => payForBooking(booking.id)} className="inline-flex min-h-10 items-center justify-center rounded-xl bg-academic px-3 text-xs font-bold text-white hover:bg-academic-700 disabled:opacity-50">{checkoutId === booking.id ? 'Opening Paystack…' : 'Pay Now'}</button>}
                     {canJoin && <button type="button" onClick={() => joinSession(booking)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-academic px-3 text-xs font-bold text-white hover:bg-academic-700"><Video className="h-4 w-4" />Join session</button>}
-                    {isCancellable && <button type="button" disabled={cancellingId === booking.id} onClick={() => cancelBooking(booking)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"><XCircle className="h-4 w-4" />{cancellingId === booking.id ? 'Cancelling…' : 'Cancel booking'}</button>}
+                    {isCancellable && <button type="button" disabled={cancellingId === booking.id || checkoutId === booking.id} onClick={() => cancelBooking(booking)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"><XCircle className="h-4 w-4" />{cancellingId === booking.id ? 'Cancelling…' : 'Cancel Booking'}</button>}
                   </div>
                 </div>
               </article>;
