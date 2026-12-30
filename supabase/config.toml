@@ -239,7 +239,7 @@ host = "smtp.resend.com"
 port = 465
 user = "resend"
 pass = "env(RESEND_API_KEY)"
-admin_email = "support@sabihub.online"
+admin_email = "no-reply@sabihub.online"
 sender_name = "Sabihub"
 
 [auth.email.template.confirmation]
