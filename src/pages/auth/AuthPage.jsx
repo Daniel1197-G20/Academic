@@ -51,9 +51,9 @@ function NeuInput({
           {label} {required && <span className="text-[#176B4D] dark:text-emerald-400">*</span>}
         </label>
       )}
-      <div className={`neu-auth-field relative flex items-center px-3.5 ${error ? 'border-red-400 dark:border-red-500/70' : ''}`}>
+      <div className={`neu-auth-field group relative flex items-center px-2.5 ${error ? 'border-red-400 dark:border-red-500/70' : ''}`}>
         {Icon && (
-          <div className="text-slate-400 dark:text-slate-400 shrink-0 pointer-events-none mr-2.5">
+          <div className="neu-auth-icon-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100/90 text-slate-500 transition-colors duration-180 group-focus-within:bg-[#176B4D]/12 group-focus-within:text-[#176B4D] dark:bg-white/5 dark:text-slate-400 dark:group-focus-within:bg-emerald-400/15 dark:group-focus-within:text-emerald-300 pointer-events-none mr-2.5">
             <Icon className="w-4 h-4" />
           </div>
         )}
@@ -544,48 +544,131 @@ export function AuthPage({
   };
 
   return (
-    <div className="auth-page auth-atmospheric-bg box-border min-h-[100dvh] w-full min-w-0 text-[#172033] dark:text-slate-100 flex flex-col justify-between relative overflow-x-hidden selection:bg-[#176B4D]/20 selection:text-[#176B4D] font-sans pb-[env(safe-area-inset-bottom)]">
-      {/* Subtle campus background image + atmospheric ambient orbs */}
+    <div className="auth-page box-border min-h-[100dvh] w-full min-w-0 text-[#111827] dark:text-slate-100 flex flex-col justify-between relative overflow-x-hidden selection:bg-[#176B4D]/20 selection:text-[#176B4D] font-sans pb-[env(safe-area-inset-bottom)]">
+      {/* Full-screen university campus background image */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <img
           src={authBrandBackground}
           alt=""
-          className="h-full w-full object-cover opacity-[0.14] dark:opacity-[0.18] scale-105"
+          className="h-full w-full object-cover"
         />
-        <div className="auth-orb auth-orb-blue" />
-        <div className="auth-orb auth-orb-lavender" />
-        <div className="auth-orb auth-orb-emerald" />
+        {/* Left-weighted forest-green gradient overlay (desktop) & darkened overlay (mobile) */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0E392B]/85 via-[#0E392B]/65 to-[#071510]/80 lg:bg-gradient-to-r lg:from-[#0E392B]/92 lg:via-[#176B4D]/70 lg:to-[#F6F7F3]/35 dark:lg:to-[#071510]/80" />
       </div>
 
-      {/* Top Navigation Bar */}
-      <div className="relative z-10 w-full max-w-5xl mx-auto px-5 pt-5 sm:px-8 sm:pt-7 flex items-center justify-between">
-        {onBackToLanding ? (
-          <button
-            type="button"
-            onClick={onBackToLanding}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 -ml-3 text-sm font-semibold text-[#172033]/80 dark:text-[#F1F7F3]/90 hover:text-[#176B4D] dark:hover:text-white hover:bg-white/50 dark:hover:bg-white/5 transition-all cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Sabihub</span>
-          </button>
-        ) : (
-          <div />
-        )}
-      </div>
-
-      {/* Centred Authentication Experience */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 py-6 sm:px-6 sm:py-10 w-full">
-        <div className="w-full max-w-[420px] mx-auto space-y-6">
-          {/* Floating Dimensional Brand Logo & Heading */}
-          <div className="flex flex-col items-center text-center space-y-4">
-            <div className="auth-floating-logo relative flex items-center justify-center w-16 h-16 rounded-[20px]">
-              <StudoraMark className="w-8 h-8 text-[#176B4D] dark:text-emerald-400" strokeWidth={2.3} />
+      {/* Main Full-Screen Desktop Split Layout */}
+      <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-center gap-8 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
+        {/* LEFT SIDE — Brand Experience */}
+        <div className="lg:col-span-6 flex flex-col justify-between text-white space-y-6 lg:space-y-10 lg:pr-8">
+          <div className="flex items-center justify-between">
+            <div className="inline-flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 shadow-sm">
+                <StudoraMark className="w-6 h-6 text-white" strokeWidth={2.4} />
+              </div>
+              <div>
+                <span className="font-bold text-xl tracking-tight text-white block leading-none">Sabihub</span>
+                <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-emerald-200/90 mt-1 block">
+                  Academic Operating System
+                </span>
+              </div>
             </div>
+            {onBackToLanding && (
+              <button
+                type="button"
+                onClick={onBackToLanding}
+                className="lg:hidden inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white/90 hover:text-white bg-white/10 backdrop-blur-md border border-white/15 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back</span>
+              </button>
+            )}
+          </div>
 
-            <div className="space-y-1.5">
-              <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#172033] dark:text-white leading-tight">
+          <div className="space-y-4 max-w-lg">
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.08] text-white">
+              Your academic life, organized.
+            </h2>
+            <p className="text-sm sm:text-base text-emerald-50/90 leading-relaxed max-w-md">
+              Study smarter, learn better, and achieve more with Sabihub — your all-in-one academic companion.
+            </p>
+
+            {/* Three compact feature highlights (desktop & tablet) */}
+            <div className="hidden sm:grid grid-cols-3 gap-3 pt-2">
+              {[
+                { label: 'Track Your Progress', icon: Sparkles },
+                { label: 'Find Expert Tutors', icon: GraduationCap },
+                { label: 'Get AI Assistance', icon: School },
+              ].map(({ label, icon: FeatureIcon }) => (
+                <div
+                  key={label}
+                  className="flex items-center gap-2 rounded-xl bg-white/10 backdrop-blur-md border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/95"
+                >
+                  <FeatureIcon className="w-4 h-4 shrink-0 text-emerald-300" />
+                  <span className="leading-tight">{label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="hidden lg:block text-xs font-medium tracking-wide text-emerald-100/70">
+            Sabihub Academic Platform
+          </p>
+        </div>
+
+        {/* RIGHT SIDE — Transparent Glassmorphism Form Container */}
+        <div className="lg:col-span-6 flex flex-col items-center lg:items-end justify-center w-full">
+          <div className="w-full max-w-[490px] rounded-[28px] bg-white/62 dark:bg-[#0B1D16]/68 backdrop-blur-2xl backdrop-saturate-150 border border-white/75 dark:border-white/15 ring-1 ring-inset ring-white/40 dark:ring-white/5 shadow-[0_32px_64px_-20px_rgba(17,24,39,0.32)] p-7 sm:p-10 space-y-5">
+            {onBackToLanding && (
+              <div className="hidden lg:flex items-center">
+                <button
+                  type="button"
+                  onClick={onBackToLanding}
+                  className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-[#172033]/80 dark:text-slate-300 hover:text-[#176B4D] dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Sabihub</span>
+                </button>
+              </div>
+            )}
+
+            {/* Segmented Tab Switcher */}
+            {!showForgotPassword && (
+              <div className="auth-mode-switch grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRegistering(false);
+                    setError('');
+                  }}
+                  className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    !isRegistering
+                      ? 'is-active text-[#172033] dark:text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[#172033] dark:hover:text-white'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRegistering(true);
+                    setError('');
+                  }}
+                  className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    isRegistering
+                      ? 'is-active text-[#172033] dark:text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[#172033] dark:hover:text-white'
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <h1 className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-[#172033] dark:text-white leading-tight">
                 {showForgotPassword
-                  ? 'Reset your password'
+                  ? 'Reset password'
                   : isRegistering
                   ? registerStep === 1
                     ? "Let's get to know you"
@@ -596,7 +679,7 @@ export function AuthPage({
                     : "You're almost there!"
                   : 'Welcome back'}
               </h1>
-              <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-xs mx-auto">
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                 {showForgotPassword
                   ? "Enter your registered email and we'll send a secure reset link."
                   : isRegistering
@@ -610,9 +693,8 @@ export function AuthPage({
                   : 'Continue your academic journey with Sabihub.'}
               </p>
             </div>
-          </div>
 
-          <div className="auth-form-wrap box-border w-full min-w-0 space-y-5">
+            <div className="auth-form-wrap box-border w-full min-w-0 space-y-5">
             {/* Selected Plan Banner */}
             {selectedPlanCode && selectedPlanCode !== 'basic' && (
               <div className="p-3.5 rounded-2xl bg-white/70 dark:bg-[#10271E]/80 backdrop-blur-md border border-[#176B4D]/20 text-xs flex items-center justify-between gap-3 text-slate-700 dark:text-slate-200 shadow-sm">
@@ -1208,6 +1290,7 @@ export function AuthPage({
                 </button>
               </div>
             )}
+            </div>
           </div>
         </div>
       </main>
