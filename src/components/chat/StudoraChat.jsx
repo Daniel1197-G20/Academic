@@ -381,8 +381,20 @@ export function StudoraChat({
   const [loadingDirectory, setLoadingDirectory] = useState(false);
   const [directoryError, setDirectoryError] = useState(null);
 
-  // New Chat modal
+  // New Chat modal & floating action menu
   const [showNewChatModal, setShowNewChatModal] = useState(false);
+  const [showNewActionMenu, setShowNewActionMenu] = useState(false);
+
+  useEffect(() => {
+    if (!showNewActionMenu) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setShowNewActionMenu(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showNewActionMenu]);
   const [modalSearchQuery, setModalSearchQuery] = useState('');
   const [modalUsers, setModalUsers] = useState([]);
   const [loadingModalUsers, setLoadingModalUsers] = useState(false);
@@ -1097,7 +1109,7 @@ export function StudoraChat({
       <div className="studora-communications">
         <header className="studora-communications-toolbar">
           <div className="studora-communications-title">
-            <p className="studora-eyebrow">STUDORA COMMUNICATIONS</p>
+            <p className="studora-eyebrow">SABIHUB CHAT</p>
             <h1>{activeView === 'calls' ? 'Calls' : 'Messages'}</h1>
           </div>
           <nav className="studora-communications-tabs" aria-label="Messages and calls">
@@ -1126,27 +1138,28 @@ export function StudoraChat({
           className={`studora-conversation-sidebar ${isMobileThreadOpen ? 'is-mobile-hidden' : ''}`}
         >
           {/* Sidebar Header */}
-          <div className="studora-conversation-sidebar-header">
+          <div className="studora-conversation-sidebar-header relative">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h2 className="text-lg font-bold text-ink dark:text-white tracking-tight">Inbox</h2>
+                <h2 className="text-lg font-bold text-ink dark:text-white tracking-tight">Sabihub Chat</h2>
                 <p className="mt-0.5 text-xs text-muted dark:text-navy-400">Your conversations</p>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 relative">
                 <button
-                  onClick={() => {
-                    setShowFindPeople(false);
-                    setShowNewChatModal(true);
-                  }}
+                  type="button"
+                  onClick={() => setShowNewActionMenu((prev) => !prev)}
                   className="studora-icon-button"
-                  title="New message"
-                  aria-label="Start a new chat"
+                  title="New conversation"
+                  aria-label="New conversation menu"
+                  aria-expanded={showNewActionMenu}
+                  aria-haspopup="menu"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
+                  <Plus className={`w-4 h-4 transition-transform duration-200 ${showNewActionMenu ? 'rotate-45' : ''}`} />
                 </button>
 
                 <button
+                  type="button"
                   onClick={initChat}
                   className="studora-icon-button"
                   title="Refresh conversations"
@@ -1156,6 +1169,83 @@ export function StudoraChat({
                 </button>
               </div>
             </div>
+
+            {showNewActionMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-30 bg-ink/15 dark:bg-black/40 backdrop-blur-[1px]"
+                  onClick={() => setShowNewActionMenu(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  role="menu"
+                  aria-label="New conversation options"
+                  className="studora-floating-action-menu absolute right-4 top-14 z-40 w-56 rounded-2xl border border-border-subtle dark:border-white/10 bg-surface dark:bg-[#10271E] p-1.5 shadow-xl"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowNewActionMenu(false);
+                      setShowFindPeople(false);
+                      setGroupSelectionMode(false);
+                      setShowNewChatModal(true);
+                    }}
+                    className="flex w-full min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-ink dark:text-white hover:bg-academic-50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-academic-100 dark:bg-academic-600/30 text-academic-600 dark:text-emerald-300">
+                      <Edit3 className="w-4 h-4" />
+                    </span>
+                    <span>
+                      <span className="block font-semibold leading-tight">New Chat</span>
+                      <span className="block text-[11px] text-muted dark:text-navy-300">Message a peer or tutor</span>
+                    </span>
+                  </button>
+
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowNewActionMenu(false);
+                        onNavigate('tutors');
+                      }}
+                      className="flex w-full min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-ink dark:text-white hover:bg-academic-50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-academic-100 dark:bg-academic-600/30 text-academic-600 dark:text-emerald-300">
+                        <User className="w-4 h-4" />
+                      </span>
+                      <span>
+                        <span className="block font-semibold leading-tight">Find Tutor</span>
+                        <span className="block text-[11px] text-muted dark:text-navy-300">Browse verified tutors</span>
+                      </span>
+                    </button>
+                  )}
+
+                  {userRole === 'tutor' && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowNewActionMenu(false);
+                        setShowFindPeople(false);
+                        setGroupSelectionMode(true);
+                        setShowNewChatModal(true);
+                      }}
+                      className="flex w-full min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-ink dark:text-white hover:bg-academic-50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-academic-100 dark:bg-academic-600/30 text-academic-600 dark:text-emerald-300">
+                        <Users className="w-4 h-4" />
+                      </span>
+                      <span>
+                        <span className="block font-semibold leading-tight">New Group</span>
+                        <span className="block text-[11px] text-muted dark:text-navy-300">Create a study group</span>
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* Search Field */}
             <div className="relative">

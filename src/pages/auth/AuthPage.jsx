@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import authCampusImg from '../../images/Screenshot From 2026-12-22 06-28-18.png';
+import authBrandBackground from '../../images/Screenshot From 2026-12-21 21-46-11.png';
 import { 
   GraduationCap, 
   ArrowRight, 
-  ShieldCheck, 
   Mail, 
   Lock, 
   User, 
@@ -12,10 +11,9 @@ import {
   Sparkles, 
   ArrowLeft,
   Loader2,
-  BookOpen,
-  Award,
-  Shield,
-  TriangleAlert
+  TriangleAlert,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { Footer } from '../../components/common/Footer';
 import { api } from '../../services/api/client';
@@ -26,44 +24,67 @@ import { StudoraMark } from '../../components/ui';
  * Dedicated Neumorphic Input Component
  * Sunken debossed well with soft dual shadow and focus indicator
  */
-function NeuInput({ 
-  label, 
-  id, 
-  icon: Icon, 
-  type = 'text', 
-  value, 
-  onChange, 
-  placeholder, 
-  required = false 
+function NeuInput({
+  label,
+  id,
+  icon: Icon,
+  type = 'text',
+  value,
+  onChange,
+  placeholder,
+  required = false,
+  autoComplete,
+  error
 }) {
   const inputId = id || (label ? label.toLowerCase().replace(/[^a-z0-9]/g, '-') : undefined);
+  const [showPassword, setShowPassword] = useState(false);
+  const isPassword = type === 'password';
+  const effectiveType = isPassword && showPassword ? 'text' : type;
 
   return (
     <div className="w-full space-y-1.5">
       {label && (
-        <label 
-          htmlFor={inputId} 
-          className="block text-xs font-semibold text-slate-700 dark:text-slate-300 tracking-tight"
+        <label
+          htmlFor={inputId}
+          className="block text-[13px] font-semibold text-[#172033] dark:text-slate-200 tracking-tight"
         >
           {label} {required && <span className="text-[#176B4D] dark:text-emerald-400">*</span>}
         </label>
       )}
-      <div className="neu-auth-field relative flex items-center px-3.5">
+      <div className={`neu-auth-field relative flex items-center px-3.5 ${error ? 'border-red-400 dark:border-red-500/70' : ''}`}>
         {Icon && (
-          <div className="text-slate-400 dark:text-slate-500 shrink-0 pointer-events-none mr-2.5">
+          <div className="text-slate-400 dark:text-slate-400 shrink-0 pointer-events-none mr-2.5">
             <Icon className="w-4 h-4" />
           </div>
         )}
         <input
           id={inputId}
-          type={type}
+          type={effectiveType}
           value={value}
           onChange={onChange}
           placeholder={placeholder}
           required={required}
-          className="w-full min-h-11 bg-transparent text-slate-900 dark:text-slate-100 text-sm placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+          autoComplete={autoComplete}
+          aria-invalid={Boolean(error)}
+          className="w-full min-h-[50px] bg-transparent text-[#172033] dark:text-slate-100 text-[15px] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
         />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-pressed={showPassword}
+            className="ml-1 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:text-[#172033] dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#176B4D]/50"
+          >
+            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+        )}
       </div>
+      {error && (
+        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400 pl-0.5">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -178,12 +199,68 @@ export function AuthPage({
   const [resetError, setResetError] = useState('');
 
   // Form states
+  const [registerStep, setRegisterStep] = useState(1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [institution, setInstitution] = useState('');
   const [department, setDepartment] = useState('');
   const [academicLevel, setAcademicLevel] = useState('Year 1');
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const REGISTRATION_STEPS = [
+    { id: 1, label: 'Personal' },
+    { id: 2, label: 'Academics' },
+    { id: 3, label: 'Security' },
+    { id: 4, label: 'Review' },
+  ];
+
+  const ACADEMIC_LEVELS = [
+    'Year 1',
+    'Year 2',
+    'Year 3',
+    'Year 4',
+    'Year 5',
+    'Postgraduate',
+  ];
+
+  const validateStep = (step) => {
+    const nextErrors = {};
+    if (step === 1) {
+      if (!fullName.trim()) {
+        nextErrors.fullName = 'Please enter your full name.';
+      }
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail) {
+        nextErrors.email = 'Please enter your academic email.';
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        nextErrors.email = 'Please enter a valid email address.';
+      }
+    } else if (step === 3) {
+      if (!password || password.length < 6) {
+        nextErrors.password = 'Password must be at least 6 characters.';
+      }
+      if (confirmPassword !== password) {
+        nextErrors.confirmPassword = 'Passwords do not match.';
+      }
+    }
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleNextStep = () => {
+    setError('');
+    if (validateStep(registerStep)) {
+      setRegisterStep((prev) => Math.min(4, prev + 1));
+    }
+  };
+
+  const handlePrevStep = () => {
+    setError('');
+    setFieldErrors({});
+    setRegisterStep((prev) => Math.max(1, prev - 1));
+  };
 
   // Consent states
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -226,16 +303,17 @@ export function AuthPage({
     const trimmedEmail = email.toLowerCase().trim();
 
     if (isRegistering) {
+      if (loading) return;
+      if (registerStep < 4) {
+        handleNextStep();
+        return;
+      }
+      if (!validateStep(1) || !validateStep(3)) {
+        setError('Please complete all required fields before creating your account.');
+        return;
+      }
       if (!termsAccepted) {
         setError('You must agree to the Terms & Conditions and acknowledge the Privacy Policy to create an account.');
-        return;
-      }
-      if (!fullName.trim()) {
-        setError('Please enter your full name.');
-        return;
-      }
-      if (!password || password.length < 6) {
-        setError('Password must be at least 6 characters.');
         return;
       }
 
@@ -466,142 +544,78 @@ export function AuthPage({
   };
 
   return (
-    <div className="box-border min-h-[100dvh] w-full min-w-0 bg-[#F7F6F2] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col justify-between relative overflow-x-hidden selection:bg-[#176B4D]/20 selection:text-[#176B4D] font-sans pb-[env(safe-area-inset-bottom)]">
-      {/* Main Split-Screen Container */}
-      <div className="flex-1 flex flex-col lg:flex-row w-full min-w-0">
-        {/* LEFT SIDE — BRAND EXPERIENCE (Full-height on desktop, compact atmospheric header on mobile) */}
-        <div className="relative w-full lg:w-[50%] xl:w-[52%] shrink-0 overflow-hidden bg-[#0E392B]">
-          {/* Campus Photographic Background */}
-          <img
-            src={authCampusImg}
-            alt=""
-            aria-hidden="true"
-            fetchPriority="high"
-            decoding="async"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center brightness-[0.82] contrast-[1.06] scale-[1.01]"
-          />
-          {/* Deep Forest-Green Gradient Overlays */}
-          <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0B2E21]/88 via-[#0E392B]/72 to-[#13583F]/58 dark:from-[#071F17]/92 dark:via-[#0B2E21]/80 dark:to-[#0E392B]/68"
-            aria-hidden="true"
-          />
-          <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071F17]/85 via-transparent to-[#071F17]/40"
-            aria-hidden="true"
-          />
-          <div
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(51,143,106,0.22),transparent_60%)]"
-            aria-hidden="true"
-          />
+    <div className="auth-page auth-atmospheric-bg box-border min-h-[100dvh] w-full min-w-0 text-[#172033] dark:text-slate-100 flex flex-col justify-between relative overflow-x-hidden selection:bg-[#176B4D]/20 selection:text-[#176B4D] font-sans pb-[env(safe-area-inset-bottom)]">
+      {/* Subtle campus background image + atmospheric ambient orbs */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+        <img
+          src={authBrandBackground}
+          alt=""
+          className="h-full w-full object-cover opacity-[0.14] dark:opacity-[0.18] scale-105"
+        />
+        <div className="auth-orb auth-orb-blue" />
+        <div className="auth-orb auth-orb-lavender" />
+        <div className="auth-orb auth-orb-emerald" />
+      </div>
 
-          {/* Mobile Compact Brand Header */}
-          <div className="relative z-10 lg:hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-7 flex flex-col gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/12 backdrop-blur-md border border-white/15 flex items-center justify-center text-white shrink-0">
-                <StudoraMark className="w-5 h-5 text-white" strokeWidth={2.4} />
-              </div>
-              <span className="font-bold text-xl tracking-tight text-white">
-                Sabihub
-              </span>
+      {/* Top Navigation Bar */}
+      <div className="relative z-10 w-full max-w-5xl mx-auto px-5 pt-5 sm:px-8 sm:pt-7 flex items-center justify-between">
+        {onBackToLanding ? (
+          <button
+            type="button"
+            onClick={onBackToLanding}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 -ml-3 text-sm font-semibold text-[#172033]/80 dark:text-[#F1F7F3]/90 hover:text-[#176B4D] dark:hover:text-white hover:bg-white/50 dark:hover:bg-white/5 transition-all cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Sabihub</span>
+          </button>
+        ) : (
+          <div />
+        )}
+      </div>
+
+      {/* Centred Authentication Experience */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 py-6 sm:px-6 sm:py-10 w-full">
+        <div className="w-full max-w-[420px] mx-auto space-y-6">
+          {/* Floating Dimensional Brand Logo & Heading */}
+          <div className="flex flex-col items-center text-center space-y-4">
+            <div className="auth-floating-logo relative flex items-center justify-center w-16 h-16 rounded-[20px]">
+              <StudoraMark className="w-8 h-8 text-[#176B4D] dark:text-emerald-400" strokeWidth={2.3} />
             </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight leading-snug">
-                Your academic life, organized.
+
+            <div className="space-y-1.5">
+              <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#172033] dark:text-white leading-tight">
+                {showForgotPassword
+                  ? 'Reset your password'
+                  : isRegistering
+                  ? registerStep === 1
+                    ? "Let's get to know you"
+                    : registerStep === 2
+                    ? 'Your academic journey'
+                    : registerStep === 3
+                    ? 'Secure your account'
+                    : "You're almost there!"
+                  : 'Welcome back'}
               </h1>
-              <p className="text-xs sm:text-sm text-emerald-50/85 mt-1 leading-relaxed max-w-md">
-                Bring your academics, learning, tutoring and AI assistance together in one place.
+              <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-xs mx-auto">
+                {showForgotPassword
+                  ? "Enter your registered email and we'll send a secure reset link."
+                  : isRegistering
+                  ? registerStep === 1
+                    ? 'Tell us a little about yourself to get started.'
+                    : registerStep === 2
+                    ? 'Help us personalize your Sabihub experience.'
+                    : registerStep === 3
+                    ? 'Create a secure password for your Sabihub account.'
+                    : 'Review your information before creating your account.'
+                  : 'Continue your academic journey with Sabihub.'}
               </p>
             </div>
           </div>
 
-          {/* Desktop Brand Experience */}
-          <div className="relative z-10 hidden lg:flex flex-col justify-between h-full min-h-[640px] p-10 xl:p-14 max-w-2xl mx-auto">
-            {/* Top Brand Lockup */}
-            <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-white/12 backdrop-blur-md border border-white/15 flex items-center justify-center text-white shadow-sm">
-                <StudoraMark className="w-6 h-6 text-white" strokeWidth={2.4} />
-              </div>
-              <div>
-                <span className="font-bold text-2xl tracking-tight text-white">
-                  Sabihub
-                </span>
-                <p className="text-xs font-medium text-emerald-100/75">
-                  Academic Operating System
-                </p>
-              </div>
-            </div>
-
-            {/* Center Editorial Narrative & 3 Compact Glass Panels */}
-            <div className="space-y-6 my-auto py-8">
-              <div className="space-y-3">
-                <h1 className="text-3xl xl:text-4xl font-bold text-white leading-[1.18] tracking-tight">
-                  Your academic life, organized.
-                </h1>
-                <p className="text-sm xl:text-base text-emerald-50/85 leading-relaxed max-w-md">
-                  Bring your academics, learning, tutoring and AI assistance together in one place.
-                </p>
-              </div>
-
-              {/* Three Compact Glass Information Panels */}
-              <div className="space-y-3 pt-2 max-w-md">
-                <div className="bg-white/[0.08] backdrop-blur-md border border-white/[0.12] rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
-                  <div className="w-8 h-8 rounded-xl bg-white/12 flex items-center justify-center text-emerald-200 shrink-0">
-                    <Award className="w-4 h-4 stroke-[2.2]" />
-                  </div>
-                  <span className="text-sm font-medium text-white tracking-tight">
-                    Precision Grade Accounting
-                  </span>
-                </div>
-
-                <div className="bg-white/[0.08] backdrop-blur-md border border-white/[0.12] rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
-                  <div className="w-8 h-8 rounded-xl bg-white/12 flex items-center justify-center text-emerald-200 shrink-0">
-                    <BookOpen className="w-4 h-4 stroke-[2.2]" />
-                  </div>
-                  <span className="text-sm font-medium text-white tracking-tight">
-                    Structured Study Habits
-                  </span>
-                </div>
-
-                <div className="bg-white/[0.08] backdrop-blur-md border border-white/[0.12] rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
-                  <div className="w-8 h-8 rounded-xl bg-white/12 flex items-center justify-center text-emerald-200 shrink-0">
-                    <Shield className="w-4 h-4 stroke-[2.2]" />
-                  </div>
-                  <span className="text-sm font-medium text-white tracking-tight">
-                    Data Privacy and Sovereignty
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Subtle Bottom Spacer */}
-            <div className="text-xs text-emerald-100/60 font-medium">
-              Sabihub Academic Platform
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT SIDE — AUTHENTICATION FORM */}
-        <div className="auth-form-pane box-border w-full min-w-0 lg:w-[50%] xl:w-[48%] flex flex-col justify-center items-center px-4 py-6 sm:px-8 sm:py-10 lg:p-12 bg-[#F7F6F2] dark:bg-slate-950">
-          <div className="auth-pane-background" aria-hidden="true">
-            <img src={authCampusImg} alt="" className="auth-pane-background-image" />
-            <div className="auth-pane-background-wash" />
-          </div>
-          <div className="box-border w-full min-w-0 max-w-[440px] space-y-5">
-            {/* Top Navigation Row: Back Button */}
-            {onBackToLanding && (
-              <button
-                type="button"
-                onClick={onBackToLanding}
-                className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Sabihub</span>
-              </button>
-            )}
-
+          <div className="auth-form-wrap box-border w-full min-w-0 space-y-5">
             {/* Selected Plan Banner */}
             {selectedPlanCode && selectedPlanCode !== 'basic' && (
-              <div className="p-3.5 rounded-2xl bg-[#176B4D]/8 dark:bg-emerald-500/10 border border-[#176B4D]/15 text-xs flex items-center justify-between gap-3 text-slate-700 dark:text-slate-200">
+              <div className="p-3.5 rounded-2xl bg-white/70 dark:bg-[#10271E]/80 backdrop-blur-md border border-[#176B4D]/20 text-xs flex items-center justify-between gap-3 text-slate-700 dark:text-slate-200 shadow-sm">
                 <span className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#176B4D] animate-pulse" />
                   <span>Selected Plan: <strong className="capitalize text-[#176B4D] dark:text-emerald-400 font-bold">{selectedPlanCode}</strong></span>
@@ -612,53 +626,86 @@ export function AuthPage({
               </div>
             )}
 
-            {/* Segmented Tab Switcher */}
-            <div className="auth-mode-switch grid grid-cols-2 gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsRegistering(false);
-                  setError('');
-                }}
-                className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                  !isRegistering
-                    ? 'is-active text-slate-900 dark:text-white'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsRegistering(true);
-                  setError('');
-                }}
-                className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                  isRegistering
-                    ? 'is-active text-slate-900 dark:text-white'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
-
-            {/* Form Header */}
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {isRegistering ? 'Create Account' : 'Sign In'}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                {isRegistering 
-                  ? 'Begin with the free plan. Plan your semester and track your CGPA.'
-                  : 'Welcome back. Enter your credentials to continue.'}
-              </p>
-            </div>
+            {/* 4-Step Registration Progress Indicator */}
+            {isRegistering && !showForgotPassword && (
+              <nav aria-label="Registration progress" className="space-y-2">
+                <div className="relative flex items-center justify-between">
+                  <div className="absolute left-4 right-4 top-3.5 h-0.5 bg-slate-200/80 dark:bg-white/10 -z-0" aria-hidden="true">
+                    <div
+                      className="h-full bg-[#176B4D] dark:bg-emerald-400 transition-all duration-300 ease-out"
+                      style={{ width: `${((registerStep - 1) / (REGISTRATION_STEPS.length - 1)) * 100}%` }}
+                    />
+                  </div>
+                  {REGISTRATION_STEPS.map((step) => {
+                    const isCompleted = registerStep > step.id;
+                    const isCurrent = registerStep === step.id;
+                    return (
+                      <div key={step.id} className="relative z-10 flex flex-col items-center gap-1">
+                        <span
+                          aria-current={isCurrent ? 'step' : undefined}
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all duration-200 ${
+                            isCompleted
+                              ? 'bg-[#176B4D] text-white dark:bg-emerald-500 dark:text-[#071510]'
+                              : isCurrent
+                              ? 'bg-[#176B4D] text-white ring-4 ring-[#176B4D]/20 dark:bg-emerald-500 dark:text-[#071510] dark:ring-emerald-400/25'
+                              : 'bg-white/85 text-slate-500 border border-slate-200 dark:bg-[#10271E] dark:text-slate-400 dark:border-white/15'
+                          }`}
+                        >
+                          {isCompleted ? <Check className="w-3.5 h-3.5 stroke-[2.6]" /> : step.id}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold tracking-tight ${
+                            isCurrent
+                              ? 'text-[#176B4D] dark:text-emerald-300'
+                              : isCompleted
+                              ? 'text-[#172033] dark:text-slate-200'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </nav>
+            )}
+            {!showForgotPassword && (
+              <div className="auth-mode-switch grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRegistering(false);
+                    setError('');
+                  }}
+                  className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    !isRegistering
+                      ? 'is-active text-[#172033] dark:text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[#172033] dark:hover:text-white'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRegistering(true);
+                    setError('');
+                  }}
+                  className={`auth-mode-option min-h-11 rounded-[10px] px-3 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    isRegistering
+                      ? 'is-active text-[#172033] dark:text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[#172033] dark:hover:text-white'
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+            )}
 
             {/* Info Message Box (e.g. Email verification notice) */}
             {infoMessage && (
-              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-[#176B4D] dark:text-emerald-300 flex items-start gap-2.5">
+              <div className="p-3.5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/60 backdrop-blur-sm border border-emerald-200/80 dark:border-emerald-800/60 text-xs font-semibold text-[#176B4D] dark:text-emerald-300 flex items-start gap-2.5">
                 <Sparkles className="w-4 h-4 shrink-0 text-[#176B4D] dark:text-emerald-400 mt-0.5" />
                 <span className="leading-snug">{infoMessage}</span>
               </div>
@@ -666,7 +713,7 @@ export function AuthPage({
 
             {/* Error Message Box */}
             {error && (
-              <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs font-semibold text-red-700 dark:text-red-300 flex items-start gap-2.5">
+              <div role="alert" className="p-3.5 rounded-2xl bg-red-50/90 dark:bg-red-950/50 backdrop-blur-sm border border-red-200/80 dark:border-red-800/60 text-xs font-semibold text-red-700 dark:text-red-300 flex items-start gap-2.5">
                 <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                 <span className="leading-snug">{error}</span>
               </div>
@@ -677,7 +724,7 @@ export function AuthPage({
               <div className="space-y-4">
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
                   <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-[#176B4D] dark:text-emerald-400" />
+                    <Lock className="w-3.5 h-3.5 text-[#16694a] dark:text-emerald-400" />
                     Reset Your Password
                   </p>
                   <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
@@ -686,9 +733,9 @@ export function AuthPage({
                 </div>
 
                 {resetSuccess ? (
-                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-xs text-[#176B4D] dark:text-emerald-300 space-y-2">
+                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-xs text-[#16694a] dark:text-emerald-300 space-y-2">
                     <p className="font-bold flex items-center gap-1.5">
-                      <Check className="w-4 h-4 text-[#176B4D] dark:text-emerald-400" />
+                      <Check className="w-4 h-4 text-[#16694a] dark:text-emerald-400" />
                       Check your email!
                     </p>
                     <p className="text-[11px] leading-relaxed">
@@ -701,7 +748,7 @@ export function AuthPage({
                         setResetSuccess(false);
                         setResetEmail('');
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-[#176B4D] dark:text-emerald-400 font-bold mt-2 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-[#16694a] dark:text-emerald-400 font-bold mt-2 cursor-pointer"
                     >
                       Return to Sign In
                     </button>
@@ -739,7 +786,7 @@ export function AuthPage({
                       <button
                         type="submit"
                         disabled={resetLoading}
-                        className="flex-1 py-3 px-4 rounded-xl bg-[#176B4D] hover:bg-[#13583F] text-white flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer disabled:opacity-60 transition-colors"
+                        className="auth-primary-action flex-1 py-3 px-4 rounded-xl text-white flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer disabled:opacity-60 transition-colors"
                       >
                         {resetLoading ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -751,40 +798,297 @@ export function AuthPage({
                   </form>
                 )}
               </div>
-            ) : (
-              /* Standard Auth Form */
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {isRegistering && (
-                  <>
+            ) : isRegistering ? (
+              /* 4-Step Registration Wizard */
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                {registerStep === 1 && (
+                  <div className="space-y-4 auth-step-enter">
                     <NeuInput
                       label="Full Name"
                       id="fullName"
                       placeholder="e.g. Maya Lin"
                       icon={User}
                       required
+                      autoComplete="name"
                       value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
+                      error={fieldErrors.fullName}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: '' }));
+                      }}
                     />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <NeuInput
-                        label="Institution / University"
-                        id="institution"
-                        placeholder="e.g. Apex Tech"
-                        icon={School}
-                        value={institution}
-                        onChange={(e) => setInstitution(e.target.value)}
-                      />
-                      <NeuInput
-                        label="Department / Major"
-                        id="department"
-                        placeholder="e.g. Computer Science"
-                        icon={GraduationCap}
-                        value={department}
-                        onChange={(e) => setDepartment(e.target.value)}
-                      />
-                    </div>
-                  </>
+
+                    <NeuInput
+                      label="Academic Email"
+                      id="email"
+                      type="email"
+                      placeholder="student@university.edu"
+                      icon={Mail}
+                      required
+                      autoComplete="email"
+                      value={email}
+                      error={fieldErrors.email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={handleNextStep}
+                      className="auth-primary-action w-full py-3.5 px-5 rounded-xl text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer transition-all mt-2"
+                    >
+                      <span>Continue</span>
+                      <ArrowRight className="w-4 h-4 stroke-[2.2]" />
+                    </button>
+                  </div>
                 )}
+
+                {registerStep === 2 && (
+                  <div className="space-y-4 auth-step-enter">
+                    <NeuInput
+                      label="University / Institution (Optional)"
+                      id="institution"
+                      placeholder="e.g. Apex Tech"
+                      icon={School}
+                      value={institution}
+                      onChange={(e) => setInstitution(e.target.value)}
+                    />
+
+                    <NeuInput
+                      label="Department (Optional)"
+                      id="department"
+                      placeholder="e.g. Computer Science"
+                      icon={GraduationCap}
+                      value={department}
+                      onChange={(e) => setDepartment(e.target.value)}
+                    />
+
+                    <div className="w-full space-y-1.5">
+                      <label
+                        htmlFor="academicLevel"
+                        className="block text-[13px] font-semibold text-[#172033] dark:text-slate-200 tracking-tight"
+                      >
+                        Academic Level
+                      </label>
+                      <div className="neu-auth-field relative flex items-center px-3.5">
+                        <select
+                          id="academicLevel"
+                          value={academicLevel}
+                          onChange={(e) => setAcademicLevel(e.target.value)}
+                          className="w-full min-h-[50px] bg-transparent text-[#172033] dark:text-slate-100 text-[15px] focus:outline-none cursor-pointer"
+                        >
+                          {ACADEMIC_LEVELS.map((lvl) => (
+                            <option key={lvl} value={lvl} className="bg-white dark:bg-[#10271E] text-[#172033] dark:text-slate-100">
+                              {lvl}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={handlePrevStep}
+                        className="min-h-[48px] py-3 px-4 rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/75 dark:bg-[#10271E]/80 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132D22] cursor-pointer transition-colors flex items-center gap-1.5"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleNextStep}
+                        className="auth-primary-action flex-1 min-h-[48px] py-3 px-5 rounded-xl text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer transition-all"
+                      >
+                        <span>Continue</span>
+                        <ArrowRight className="w-4 h-4 stroke-[2.2]" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {registerStep === 3 && (
+                  <div className="space-y-4 auth-step-enter">
+                    <NeuInput
+                      label="Password"
+                      id="password"
+                      type="password"
+                      placeholder="••••••••••••"
+                      icon={Lock}
+                      required
+                      autoComplete="new-password"
+                      value={password}
+                      error={fieldErrors.password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
+                      }}
+                    />
+
+                    <NeuInput
+                      label="Confirm Password"
+                      id="confirmPassword"
+                      type="password"
+                      placeholder="••••••••••••"
+                      icon={Lock}
+                      required
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      error={fieldErrors.confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (fieldErrors.confirmPassword) setFieldErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                      }}
+                    />
+
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pl-0.5">
+                      Use at least 6 characters. A mix of letters and numbers is recommended.
+                    </p>
+
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={handlePrevStep}
+                        className="min-h-[48px] py-3 px-4 rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/75 dark:bg-[#10271E]/80 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132D22] cursor-pointer transition-colors flex items-center gap-1.5"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleNextStep}
+                        className="auth-primary-action flex-1 min-h-[48px] py-3 px-5 rounded-xl text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer transition-all"
+                      >
+                        <span>Continue</span>
+                        <ArrowRight className="w-4 h-4 stroke-[2.2]" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {registerStep === 4 && (
+                  <div className="space-y-4 auth-step-enter">
+                    <div className="rounded-2xl bg-white/75 dark:bg-[#10271E]/80 backdrop-blur-md border border-white/85 dark:border-white/10 p-4 space-y-3 text-xs shadow-sm">
+                      <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-white/10 pb-2">
+                        <span className="font-bold text-[#172033] dark:text-white">Personal</span>
+                        <button
+                          type="button"
+                          onClick={() => setRegisterStep(1)}
+                          className="text-[#176B4D] dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
+                        <div>
+                          <span className="block text-[11px] text-slate-400 dark:text-slate-400">Full Name</span>
+                          <span className="font-semibold text-[#172033] dark:text-white">{fullName.trim()}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[11px] text-slate-400 dark:text-slate-400">Email</span>
+                          <span className="font-semibold text-[#172033] dark:text-white break-all">{email.trim()}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-white/10 pb-2 pt-1">
+                        <span className="font-bold text-[#172033] dark:text-white">Academics</span>
+                        <button
+                          type="button"
+                          onClick={() => setRegisterStep(2)}
+                          className="text-[#176B4D] dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
+                        <div>
+                          <span className="block text-[11px] text-slate-400 dark:text-slate-400">University</span>
+                          <span className="font-semibold text-[#172033] dark:text-white">{institution.trim() || 'General Academy'}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[11px] text-slate-400 dark:text-slate-400">Department</span>
+                          <span className="font-semibold text-[#172033] dark:text-white">{department.trim() || 'General Studies'}</span>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="block text-[11px] text-slate-400 dark:text-slate-400">Academic Level</span>
+                          <span className="font-semibold text-[#172033] dark:text-white">{academicLevel || 'Year 1'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 pt-1 text-xs text-slate-600 dark:text-slate-400">
+                      <div className="flex items-start gap-3 select-none">
+                        <NeuCheckbox
+                          checked={termsAccepted}
+                          onChange={setTermsAccepted}
+                          ariaLabel="Agree to Terms and Privacy Policy"
+                        />
+                        <span className="leading-snug text-slate-700 dark:text-slate-300 text-xs">
+                          I agree to the{' '}
+                          <button
+                            type="button"
+                            onClick={() => onNavigateLegal?.('terms')}
+                            className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#176B4D] dark:text-emerald-400 hover:underline font-semibold"
+                          >
+                            Terms of Service
+                          </button>{' '}
+                          and acknowledge the{' '}
+                          <button
+                            type="button"
+                            onClick={() => onNavigateLegal?.('privacy')}
+                            className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#176B4D] dark:text-emerald-400 hover:underline font-semibold"
+                          >
+                            Privacy Policy
+                          </button>
+                          .
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-3 select-none">
+                        <NeuCheckbox
+                          checked={analyticsConsent}
+                          onChange={setAnalyticsConsent}
+                          ariaLabel="Allow anonymous diagnostic telemetry"
+                        />
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                          Allow anonymous diagnostic telemetry to help improve platform reliability (Optional).
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={handlePrevStep}
+                        disabled={loading}
+                        className="min-h-[48px] py-3 px-4 rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/75 dark:bg-[#10271E]/80 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132D22] cursor-pointer transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={loading}
+                        className="auth-primary-action flex-1 min-h-[48px] py-3 px-5 rounded-xl text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                      >
+                        {loading ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        ) : (
+                          <>
+                            <span>Create Account</span>
+                            <ArrowRight className="w-4 h-4 stroke-[2.2]" />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </form>
+            ) : (
+              /* Sign In Form */
+              <form onSubmit={handleSubmit} className="space-y-4">
 
                 <NeuInput
                   label="Academic Email"
@@ -818,7 +1122,7 @@ export function AuthPage({
                           setResetError('');
                           setResetSuccess(false);
                         }}
-                        className="inline-flex min-h-9 items-center px-1 text-xs text-slate-500 dark:text-slate-400 hover:text-[#176B4D] dark:hover:text-emerald-400 transition-colors font-medium cursor-pointer"
+                        className="inline-flex min-h-9 items-center px-1 text-sm text-slate-500 dark:text-slate-400 hover:text-[#16694a] dark:hover:text-emerald-400 transition-colors font-semibold cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -840,7 +1144,7 @@ export function AuthPage({
                         <button
                           type="button"
                           onClick={() => onNavigateLegal?.('terms')}
-                          className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#176B4D] dark:text-emerald-400 hover:underline font-semibold"
+                          className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#16694a] dark:text-emerald-400 hover:underline font-semibold"
                         >
                           Terms of Service
                         </button>{' '}
@@ -848,7 +1152,7 @@ export function AuthPage({
                         <button
                           type="button"
                           onClick={() => onNavigateLegal?.('privacy')}
-                          className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#176B4D] dark:text-emerald-400 hover:underline font-semibold"
+                          className="inline-flex min-h-9 items-center px-0.5 align-middle text-[#16694a] dark:text-emerald-400 hover:underline font-semibold"
                         >
                           Privacy Policy
                         </button>
@@ -873,7 +1177,7 @@ export function AuthPage({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3.5 px-5 rounded-xl bg-[#176B4D] hover:bg-[#13583F] active:bg-[#104633] text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-all mt-2"
+                  className="auth-primary-action w-full py-3.5 px-5 rounded-xl text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-all mt-2"
                 >
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -888,29 +1192,31 @@ export function AuthPage({
             )}
 
             {/* Toggle Register/Login Prompt */}
-            <div className="pt-1 text-center border-t border-slate-200/60 dark:border-slate-800/80">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsRegistering(!isRegistering);
-                  setError('');
-                }}
-                className="inline-flex min-h-10 items-center px-2 pt-2 text-xs text-slate-500 dark:text-slate-400 hover:text-[#176B4D] dark:hover:text-emerald-400 transition-colors font-medium cursor-pointer"
-              >
-                {isRegistering 
-                  ? 'Already have an account? Sign In' 
-                  : "Don't have an account? Register"}
-              </button>
-            </div>
+            {!showForgotPassword && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRegistering(!isRegistering);
+                    setError('');
+                  }}
+                  className="inline-flex min-h-11 items-center px-3 text-sm text-slate-600 dark:text-slate-300 hover:text-[#176B4D] dark:hover:text-emerald-400 transition-colors font-medium cursor-pointer"
+                >
+                  {isRegistering
+                    ? 'Already have an account? Sign In'
+                    : "Don't have an account? Create Account"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      </main>
 
       {/* Footer */}
       <Footer
         onNavigate={onNavigateLegal}
         onOpenCookieSettings={onOpenCookieSettings}
-        className="bg-[#F7F6F2] dark:bg-slate-950 border-t border-slate-200/70 dark:border-slate-800/80"
+        className="auth-footer relative z-10 border-0 bg-transparent"
       />
     </div>
   );
