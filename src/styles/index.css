@@ -251,7 +251,30 @@
     to { transform: scaleX(1); opacity: 1; }
   }
 
+  @keyframes sabihubShimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .sabihub-skeleton {
+    background: linear-gradient(90deg, #E8EAE4 25%, #F3F4F0 50%, #E8EAE4 75%);
+    background-size: 200% 100%;
+    animation: sabihubShimmer 1.6s ease-in-out infinite;
+  }
+
+  .dark .sabihub-skeleton {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 25%, rgba(255, 255, 255, 0.12) 50%, rgba(255, 255, 255, 0.06) 75%);
+    background-size: 200% 100%;
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    .sabihub-skeleton {
+      animation: none !important;
+    }
     .route-transition,
     .dashboard-motion > section,
     .dashboard-motion > section > article { animation: none !important; }
@@ -920,7 +943,30 @@
     animation: authStepEnter 200ms cubic-bezier(.16, 1, .3, 1) both;
   }
 
+  @keyframes sabihubShimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .sabihub-skeleton {
+    background: linear-gradient(90deg, #E8EAE4 25%, #F3F4F0 50%, #E8EAE4 75%);
+    background-size: 200% 100%;
+    animation: sabihubShimmer 1.6s ease-in-out infinite;
+  }
+
+  .dark .sabihub-skeleton {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 25%, rgba(255, 255, 255, 0.12) 50%, rgba(255, 255, 255, 0.06) 75%);
+    background-size: 200% 100%;
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    .sabihub-skeleton {
+      animation: none !important;
+    }
     .auth-floating-logo,
     .auth-primary-action,
     .neu-auth-field,
