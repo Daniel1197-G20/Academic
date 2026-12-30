@@ -31,10 +31,10 @@ import {
 
 // Configuration from verified environment
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || '';
-const REPLY_TO_EMAIL = process.env.RESEND_REPLY_TO || 'support@studora.online';
+const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'Sabihub <no-reply@sabihub.online>';
+const REPLY_TO_EMAIL = process.env.RESEND_REPLY_TO || 'support@sabihub.online';
 const RESEND_WEBHOOK_SECRET = process.env.RESEND_WEBHOOK_SECRET || '';
-const APP_URL = process.env.APP_URL || 'https://studora.online';
+const APP_URL = process.env.APP_URL || 'https://sabihub.online';
 
 // Lazy-initialized Resend client
 let resendClient = null;
@@ -260,6 +260,7 @@ export async function sendEmail({
   let resendMessageId = null;
   let status = 'pending';
   let errorMsg = null;
+  let providerStatusCode = null;
   let log = durableLog ? null : retryLog || await recordEmailLog({ campaignId, recipientEmail, recipientUserId, templateType, subject, status, idempotencyKey });
   if (!log && !durableLog) return { success: false, error: 'Could not reserve email audit record.' };
 
@@ -282,11 +283,12 @@ export async function sendEmail({
         break;
       } catch (apiErr) {
         const statusCode = Number(apiErr?.statusCode || apiErr?.status || 0);
+        providerStatusCode = statusCode || null;
         const transient = !statusCode || statusCode === 429 || statusCode >= 500;
         errorMsg = apiErr?.message || 'Resend API returned an error.';
         if (!transient || attempt === 2) {
           status = 'failed';
-          console.error(`[EmailService] Resend dispatch error to ${recipientEmail}:`, errorMsg);
+          console.error('[EmailService] Resend dispatch failed:', { statusCode: providerStatusCode, error: errorMsg });
           break;
         }
         await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
@@ -321,7 +323,11 @@ export async function sendEmail({
     success: status === 'sent',
     messageId: resendMessageId,
     logId: durableLog?.id || log?.id,
-    error: errorMsg
+    error: errorMsg,
+    code: status !== 'sent'
+      ? (!RESEND_API_KEY ? 'RESEND_API_KEY_MISSING' : !FROM_EMAIL.trim() ? 'RESEND_SENDER_MISSING' : providerStatusCode === 401 ? 'RESEND_AUTH_FAILED' : [403, 422].includes(providerStatusCode) ? 'RESEND_SENDER_REJECTED' : 'RESEND_DELIVERY_FAILED')
+      : undefined,
+    retryable: status !== 'sent' && Boolean(RESEND_API_KEY && FROM_EMAIL.trim()) && (!providerStatusCode || providerStatusCode === 429 || providerStatusCode >= 500)
   };
 }
 

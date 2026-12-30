@@ -23,7 +23,7 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const STUDORA_LOGO_URL = 'https://studora.online/icons/sabihub-192.png';
+const STUDORA_LOGO_URL = 'https://sabihub.online/icons/sabihub-192.png';
 
 /**
  * Base layout wrapper wrapping every Sabihub branded email
@@ -183,9 +183,9 @@ export function renderEmailLayout({
               ${recipientEmail ? `<p style="margin: 0 0 8px 0; font-size: 11px; color: #9CA3AF;">This email was sent to <strong style="color: #4B5563;">${escapeHtml(recipientEmail)}</strong>.</p>` : ''}
               
               <p style="margin: 0; font-size: 11px; color: #667085; line-height: 18px;">
-                <a href="https://studora.online/terms" style="color: #667085; text-decoration: underline; font-weight: 500;">Terms</a> •
-                <a href="https://studora.online/privacy" style="color: #667085; text-decoration: underline; font-weight: 500;">Privacy Policy</a> •
-                <a href="https://studora.online/support" style="color: #667085; text-decoration: underline; font-weight: 500;">Support</a>
+                <a href="https://sabihub.online/terms" style="color: #667085; text-decoration: underline; font-weight: 500;">Terms</a> •
+                <a href="https://sabihub.online/privacy" style="color: #667085; text-decoration: underline; font-weight: 500;">Privacy Policy</a> •
+                <a href="https://sabihub.online/support" style="color: #667085; text-decoration: underline; font-weight: 500;">Support</a>
                 ${unsubscribeUrl ? ` • <a href="${escapeHtml(unsubscribeUrl)}" style="color: #C24141; text-decoration: underline; font-weight: 600;">Unsubscribe from promotional emails</a>` : ''}
               </p>
               ${isPromotional ? `
@@ -206,7 +206,7 @@ export function renderEmailLayout({
 // 1. WELCOME TEMPLATES
 // -----------------------------------------------------------------------------
 
-export function templateWelcomeStudent({ firstName, destinationUrl = 'https://studora.online/dashboard' }) {
+export function templateWelcomeStudent({ firstName, destinationUrl = 'https://sabihub.online/dashboard' }) {
   const name = firstName ? escapeHtml(firstName) : 'Student';
   const url = escapeHtml(destinationUrl);
 
@@ -215,10 +215,10 @@ export function templateWelcomeStudent({ firstName, destinationUrl = 'https://st
       <span class="badge-pill">Welcome to Sabihub</span>
     </div>
     <h1 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 800; color: #111827; letter-spacing: -0.02em;">
-      Welcome to your academic edge, ${name}! 🎓
+      Welcome to Sabihub, ${name}! 🎓
     </h1>
     <p style="font-size: 15px; color: #374151; line-height: 24px; margin: 0 0 16px 0;">
-      We're thrilled to have you join Sabihub. Your dedicated student workspace is fully prepared to help you calculate your accurate CGPA, access verified subject tutors, and track your study progression with precision.
+      Your academic journey starts here. Use NEXA AI for course support, discover and book verified tutors, track your CGPA, and build a study plan that fits your goals.
     </p>
 
     <div style="background-color: #F2F8F5; border-left: 4px solid #176B4D; padding: 16px 20px; border-radius: 0 8px 8px 0; margin: 24px 0;">
@@ -227,8 +227,9 @@ export function templateWelcomeStudent({ firstName, destinationUrl = 'https://st
       </h3>
       <ul style="margin: 0; padding-left: 18px; font-size: 13px; color: #1F2937; line-height: 20px;">
         <li style="margin-bottom: 6px;"><strong>Compute your CGPA</strong> using your institution's official 4.0 or 5.0 grading scale.</li>
-        <li style="margin-bottom: 6px;"><strong>Generate personalized study plans</strong> and practice diagnostics tailored to your courses.</li>
-        <li><strong>Connect with verified tutors</strong> for 1-on-1 scheduled academic sessions.</li>
+        <li style="margin-bottom: 6px;"><strong>Ask NEXA AI</strong> for help understanding your courses and study materials.</li>
+        <li style="margin-bottom: 6px;"><strong>Find and book tutors</strong> for scheduled one-on-one academic sessions.</li>
+        <li><strong>Track your CGPA and plan studies</strong> with personalised academic tools.</li>
       </ul>
     </div>
 
@@ -244,17 +245,17 @@ export function templateWelcomeStudent({ firstName, destinationUrl = 'https://st
   `;
 
   return {
-    subject: `Welcome to Sabihub, ${name}! Your academic dashboard is ready`,
+    subject: 'Welcome to Sabihub! Your academic journey starts here.',
     html: renderEmailLayout({
       title: 'Welcome to Sabihub',
       preheader: 'Your academic workspace is ready. Calculate CGPA, plan studies, and connect with tutors.',
       contentHtml
     }),
-    text: `Welcome to Sabihub, ${name}!\n\nYour dedicated student workspace is ready. You can now calculate your accurate CGPA, plan studies, and connect with verified tutors.\n\nOpen your dashboard: ${destinationUrl}\n\nStudy smarter. Go further.\nTeam Sabihub`
+    text: `Welcome to Sabihub, ${name}!\n\nYour academic journey starts here. Ask NEXA AI for course support, discover and book verified tutors, track your CGPA, and build a study plan that fits your goals.\n\nOpen your dashboard: ${destinationUrl}\n\nNeed help? Reply to this email or contact support@sabihub.online.\n\nStudy smarter. Go further.\nTeam Sabihub`
   };
 }
 
-export function templateWelcomeTutor({ firstName, destinationUrl = 'https://studora.online/tutor-dashboard' }) {
+export function templateWelcomeTutor({ firstName, destinationUrl = 'https://sabihub.online/tutor-dashboard' }) {
   const name = firstName ? escapeHtml(firstName) : 'Tutor';
   const url = escapeHtml(destinationUrl);
 
@@ -298,7 +299,7 @@ export function templateWelcomeTutor({ firstName, destinationUrl = 'https://stud
   };
 }
 
-export function templateWelcomeAdmin({ firstName, destinationUrl = 'https://studora.online/admin' }) {
+export function templateWelcomeAdmin({ firstName, destinationUrl = 'https://sabihub.online/admin' }) {
   const name = firstName ? escapeHtml(firstName) : 'Administrator';
   const url = escapeHtml(destinationUrl);
 
@@ -375,7 +376,7 @@ export function templateTutorApplicationReceived({ applicantName }) {
   };
 }
 
-export function templateTutorApplicationApproved({ applicantName, dashboardUrl = 'https://studora.online/tutor-dashboard' }) {
+export function templateTutorApplicationApproved({ applicantName, dashboardUrl = 'https://sabihub.online/tutor-dashboard' }) {
   const name = applicantName ? escapeHtml(applicantName) : 'Tutor';
   const url = escapeHtml(dashboardUrl);
 
@@ -454,7 +455,7 @@ export function templateBookingConfirmedStudent({
   tutorName,
   subject,
   bookingTime = null,
-  sessionUrl = 'https://studora.online/messages'
+  sessionUrl = 'https://sabihub.online/messages'
 }) {
   const sName = studentName ? escapeHtml(studentName) : 'Student';
   const tName = tutorName ? escapeHtml(tutorName) : 'your tutor';
@@ -511,7 +512,7 @@ export function templateBookingReceivedTutor({
   studentName,
   subject,
   bookingTime = null,
-  dashboardUrl = 'https://studora.online/tutor-dashboard'
+  dashboardUrl = 'https://sabihub.online/tutor-dashboard'
 }) {
   const tName = tutorName ? escapeHtml(tutorName) : 'Tutor';
   const sName = studentName ? escapeHtml(studentName) : 'a student';

@@ -2592,11 +2592,26 @@ export async function handleApiRequest(req, res) {
         const result = await sendWelcome({ email: recipientEmail, firstName, userId: authUser.userId });
         if (result?.success) return sendJson(res, 200, { success: true, duplicate: Boolean(result.duplicate) });
         if (result?.pending) return sendJson(res, 202, { success: false, pending: true, error: 'Welcome email delivery is already being processed.' });
-        console.error('[Email] Welcome dispatch failed:', result?.error || 'Email service returned an unsuccessful result.');
-        return sendJson(res, 503, { success: false, error: 'Welcome email delivery is temporarily unavailable.' });
+        console.error('[Email] Welcome dispatch failed:', {
+          userId: authUser.userId,
+          code: result?.code || 'EMAIL_DELIVERY_FAILED',
+          retryable: Boolean(result?.retryable),
+          error: result?.error || 'Email service returned an unsuccessful result.'
+        });
+        return sendJson(res, 503, {
+          success: false,
+          code: result?.code || 'EMAIL_DELIVERY_FAILED',
+          retryable: Boolean(result?.retryable),
+          error: 'Welcome email delivery is temporarily unavailable.'
+        });
       } catch (err) {
-        console.error('[Email] Welcome dispatch failed:', err?.message || 'Unknown dispatch error');
-        return sendJson(res, 503, { success: false, error: 'Welcome email delivery is temporarily unavailable.' });
+        console.error('[Email] Welcome dispatch failed:', { error: err?.message || 'Unknown dispatch error' });
+        return sendJson(res, 503, {
+          success: false,
+          code: 'EMAIL_DELIVERY_FAILED',
+          retryable: true,
+          error: 'Welcome email delivery is temporarily unavailable.'
+        });
       }
     }
 

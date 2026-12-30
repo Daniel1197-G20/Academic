@@ -9,6 +9,7 @@ import { Building2, DollarSign, ShieldCheck, AlertCircle, Loader2, CheckCircle2,
 import { Button } from '../../components/ui';
 import { supabase } from '../../lib/supabase/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
+import { uniqueBanksByCode } from '../../lib/payments/bankOptions';
 
 export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onProfileUpdated }) {
   const [pricesNaira, setPricesNaira] = useState({
@@ -48,7 +49,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
       // 1. Fetch Nigerian banks
       const res = await fetch('/api/tutors/banks');
       const data = await res.json();
-      setBanks(data.banks || []);
+      setBanks(uniqueBanksByCode(data.banks));
 
       // 2. Fetch tutor's existing payout profile from Supabase
       if (userProfile?.id) {
@@ -300,7 +301,7 @@ export function PayoutSetupSection({ tutorProfile, userProfile, showToast, onPro
               value={bankCode}
               onChange={(e) => {
                 setBankCode(e.target.value);
-                const b = banks.find((item) => item.code === e.target.value);
+                const b = banks.find((item) => String(item.code) === e.target.value);
                 setBankName(b?.name || '');
                 setAccountName('');
                 setAccountResolution(null);
