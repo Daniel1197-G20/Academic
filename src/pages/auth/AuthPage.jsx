@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import authBrandBackground from '../../images/Screenshot From 2026-12-21 21-46-11.png';
+import authBrandBackground from '../../images/Modern University Campus in Daylight.png';
 import { 
   GraduationCap, 
   ArrowRight, 
