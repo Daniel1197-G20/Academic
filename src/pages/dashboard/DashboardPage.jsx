@@ -28,6 +28,7 @@ import {
 import { AnimatedNumber, Skeleton, LoadingSpinner, Avatar } from '../../components/ui';
 import { calculateCumulativeMetrics, DEFAULT_GRADING_SCALES } from '../../services/academic/cgpaEngine';
 import { useTutorMarketplace } from '../../hooks/useTutorMarketplace';
+import { LearningStreakCard } from '../../components/study/LearningStreakCard';
 import { supabase } from '../../lib/supabase/client';
 import { useBilling } from '../../context/BillingContext';
 import { startTutorPayment } from '../../services/tutorPayments';
@@ -468,6 +469,8 @@ export function DashboardPage({
           Plan your study
         </button>
       </section>
+
+      <LearningStreakCard streakData={streakData} onAction={() => onNavigateTab('study')} />
 
       <section aria-label="Academic overview" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[

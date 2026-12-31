@@ -599,6 +599,7 @@ class ApiClient {
         p_notes: notes || null
       });
       if (error) throw error;
+      this.recordStreakActivity('study_log', data?.id || planId || '').catch(() => {});
       return data;
     }
     return this.request('/api/study/logs', {
@@ -607,9 +608,39 @@ class ApiClient {
     });
   }
 
+  async recordStreakActivity(activityType, sourceId = '') {
+    const session = await this.getSupabaseSession();
+    if (!session?.user?.id) return null;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const { data, error } = await supabase.rpc('record_learning_streak_activity', {
+      p_activity_type: activityType,
+      p_source_id: String(sourceId || ''),
+      p_timezone: timezone
+    });
+    if (error) return null;
+    return data;
+  }
+
   async getStreak() {
     const session = await this.getSupabaseSession();
     if (session?.user?.id) {
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      const { data: rpcData, error: rpcError } = await supabase.rpc('get_student_learning_streak', {
+        p_timezone: timezone
+      });
+      if (!rpcError && rpcData) {
+        return {
+          streak: Number(rpcData.current_streak || 0),
+          bestStreak: Number(rpcData.best_streak || 0),
+          todayCompleted: Boolean(rpcData.today_completed),
+          atRisk: Boolean(rpcData.at_risk),
+          weeklyDays: Array.isArray(rpcData.weekly_days) ? rpcData.weekly_days : [],
+          lastActivityDate: rpcData.last_activity_date || null,
+          totalHours: 0,
+          activeDays: Number(rpcData.current_streak || 0)
+        };
+      }
+
       const { data, error } = await supabase
         .from('study_logs')
         .select('logged_at, duration_minutes')
@@ -617,23 +648,43 @@ class ApiClient {
         .order('logged_at', { ascending: false });
       if (error) throw error;
 
-      const dates = [...new Set((data || []).map(row => String(row.logged_at).split('T')[0]))];
+      const toLocalDateStr = (d) => new Date(d).toLocaleDateString('en-CA');
+      const dates = [...new Set((data || []).map(row => toLocalDateStr(row.logged_at)))];
       let streak = 0;
-      if (dates.length) {
-        const today = new Date().toISOString().slice(0, 10);
-        const yesterdayDate = new Date();
-        yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-        const yesterday = yesterdayDate.toISOString().slice(0, 10);
-        if (dates.includes(today) || dates.includes(yesterday)) {
-          const current = new Date(dates.includes(today) ? today : yesterday);
-          while (dates.includes(current.toISOString().slice(0, 10))) {
-            streak += 1;
-            current.setUTCDate(current.getUTCDate() - 1);
-          }
+      const now = new Date();
+      const today = toLocalDateStr(now);
+      const yesterdayDate = new Date(now);
+      yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+      const yesterday = toLocalDateStr(yesterdayDate);
+
+      if (dates.length && (dates.includes(today) || dates.includes(yesterday))) {
+        const current = new Date(dates.includes(today) ? today : yesterday);
+        while (dates.includes(current.toISOString().slice(0, 10))) {
+          streak += 1;
+          current.setUTCDate(current.getUTCDate() - 1);
         }
       }
+      const weeklyDays = Array.from({ length: 7 }, (_, idx) => {
+        const d = new Date(now);
+        d.setDate(now.getDate() - (6 - idx));
+        const iso = toLocalDateStr(d);
+        return {
+          date: iso,
+          label: d.toLocaleDateString(undefined, { weekday: 'short' }),
+          completed: dates.includes(iso),
+          is_today: iso === today
+        };
+      });
       const totalMinutes = (data || []).reduce((sum, row) => sum + Number(row.duration_minutes || 0), 0);
-      return { streak, totalHours: Number((totalMinutes / 60).toFixed(1)), activeDays: dates.length };
+      return {
+        streak,
+        bestStreak: streak,
+        todayCompleted: dates.includes(today),
+        atRisk: streak > 0 && !dates.includes(today) && dates.includes(yesterday),
+        weeklyDays,
+        totalHours: Number((totalMinutes / 60).toFixed(1)),
+        activeDays: dates.length
+      };
     }
     return this.request('/api/study/streak');
   }

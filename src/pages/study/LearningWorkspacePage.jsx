@@ -14,6 +14,8 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   Sparkles,
   BookOpen,
@@ -249,7 +251,8 @@ export function LearningWorkspacePage({
       </div>
 
       {/* ── 2. WORKSPACE NAVIGATION TABS ── */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar border-b border-border/70 dark:border-border/15">
+      <div className="relative min-w-0 max-w-full">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pr-8 no-scrollbar border-b border-border/70 dark:border-border/15">
         {[
           { id: 'overview', label: 'Overview', icon: BookOpen },
           { id: 'nexa', label: 'NEXA Tutor', icon: BrainCircuit },
@@ -276,7 +279,21 @@ export function LearningWorkspacePage({
             </button>
           );
         })}
+        </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#F6F7F3] to-transparent dark:from-[#0a1510]" />
       </div>
+
+      {questionsError && activeSection === 'practice' && (
+        <div role="alert" className="flex items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <p className="min-w-0 truncate">Unable to load daily practice.</p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={fetchDailyQuestions} icon={RotateCcw} className="shrink-0 min-h-8 px-2.5 text-xs">
+            Retry
+          </Button>
+        </div>
+      )}
 
       {(analysisLoading || questionsLoading) && (
         <div role="status" aria-live="polite" className="rounded-xl border border-[#DDEFE5] bg-[#F6F7F3] px-4 py-3 text-xs text-[#667085]">
@@ -284,24 +301,13 @@ export function LearningWorkspacePage({
         </div>
       )}
       {analysisError && (
-        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>Unable to load academic analysis. Check your connection and retry.</p>
+        <div role="alert" className="flex items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <p className="min-w-0 truncate">Unable to load academic analysis.</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={fetchAnalysis} icon={RotateCcw} className="shrink-0">
-            Retry analysis
-          </Button>
-        </div>
-      )}
-      {questionsError && (
-        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>Unable to load daily practice. Check your connection and retry.</p>
-          </div>
-          <Button variant="secondary" size="sm" onClick={fetchDailyQuestions} icon={RotateCcw} className="shrink-0">
-            Retry practice
+          <Button variant="secondary" size="sm" onClick={fetchAnalysis} icon={RotateCcw} className="shrink-0 min-h-8 px-2.5 text-xs">
+            Retry
           </Button>
         </div>
       )}
@@ -805,6 +811,7 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                   type="button"
                   onClick={() => { setActiveConvId(c.id); setHistoryOpen(false); }}
                   aria-current={activeConvId === c.id ? 'true' : undefined}
+                  title={c.title || 'Untitled'}
                   className={`nexa-chat-history-item min-h-11 w-full rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     activeConvId === c.id
                       ? 'border-academic/20 bg-academic/5 text-academic dark:bg-academic/15 dark:text-emerald-200'
@@ -833,10 +840,10 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
               <div className="mx-auto mb-4 grid h-10 w-10 place-items-center text-academic dark:text-emerald-200">
                 <Sparkles className="h-6 w-6" />
               </div>
-              <h4 className="text-lg font-bold text-ink dark:text-white">
+              <h4 className="min-w-0 max-w-full break-words text-lg font-bold text-ink dark:text-white">
                 How can NEXA help with your coursework today?
               </h4>
-              <p className="mx-auto max-w-md text-sm leading-6 text-muted">
+              <p className="mx-auto min-w-0 max-w-md break-words text-sm leading-6 text-muted">
                 Ask questions about your enrolled subjects, request step-by-step concept explanations, or discuss recommended educational videos.
               </p>
             </div>
@@ -854,13 +861,31 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
                     </div>
                   )}
                   <div
-                    className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap ${isUser ? 'nexa-chat-user' : 'nexa-chat-assistant'} ${
+                    className={`min-w-0 max-w-[88%] md:max-w-[75%] break-words rounded-2xl px-4 py-3 text-sm leading-7 ${isUser ? 'nexa-chat-user whitespace-pre-wrap' : 'nexa-chat-assistant'} ${
                       isUser
                         ? 'bg-[#172033] text-white rounded-tr-sm dark:bg-academic-active'
                         : 'text-ink dark:text-white font-sans'
                     }`}
                   >
-                    {m.content}
+                    {isUser ? (
+                      m.content
+                    ) : (
+                      <div className="nexa-markdown min-w-0 text-sm leading-7 text-ink dark:text-white">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            p: ({ children }) => <p className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
+                            ul: ({ children }) => <ul className="my-2.5 list-disc space-y-1 pl-5">{children}</ul>,
+                            ol: ({ children }) => <ol className="my-2.5 list-decimal space-y-1 pl-5">{children}</ol>,
+                            li: ({ children }) => <li className="pl-1">{children}</li>,
+                            code: ({ children }) => <code className="rounded bg-black/5 px-1.5 py-0.5 text-xs dark:bg-white/10">{children}</code>,
+                            pre: ({ children }) => <pre className="my-3 max-w-full overflow-x-auto rounded-xl bg-[#172033] p-3 text-xs text-white">{children}</pre>,
+                          }}
+                        >
+                          {m.content}
+                        </ReactMarkdown>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -871,10 +896,16 @@ function NexaChatContainer({ initialPrompt = '', userProfile, showToast }) {
               {error}
             </div>
           )}
-          {loading && (
-            <div className="flex gap-2 items-center text-xs text-muted">
-              <Sparkles className="w-4 h-4 animate-spin text-[#176B4D]" />
-              NEXA is formulating grounded response…
+          {loading && !messages.some((m) => String(m.id || '').startsWith('stream_') && m.content) && (
+            <div className="nexa-message-row mx-auto flex w-full max-w-3xl justify-start gap-3" role="status" aria-label="NEXA is typing">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#176B4D] text-xs font-bold text-white shadow-sm">
+                N
+              </div>
+              <div className="nexa-chat-assistant rounded-2xl px-4 py-3">
+                <span className="nexa-typing-dots" aria-hidden="true">
+                  <i /><i /><i />
+                </span>
+              </div>
             </div>
           )}
           <div ref={messagesEndRef} />

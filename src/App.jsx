@@ -493,7 +493,15 @@ function AppContent() {
       if (profileRes && Array.isArray(profileRes.recentAttempts)) {
         setCompletedAttempts(profileRes.recentAttempts);
       }
-      const { data: supabaseAttempts, error: historyError } = await supabase.rpc('get_student_assessment_history').catch((error) => ({ data: null, error }));
+      let supabaseAttempts = null;
+      let historyError = null;
+      try {
+        const res = await supabase.rpc('get_student_assessment_history');
+        supabaseAttempts = res.data;
+        historyError = res.error;
+      } catch (error) {
+        historyError = error;
+      }
       if (!historyError && Array.isArray(supabaseAttempts)) setCompletedAttempts(supabaseAttempts);
     } catch (err) {
       addToast({ type: 'error', title: 'Data Sync Error', message: err.message });

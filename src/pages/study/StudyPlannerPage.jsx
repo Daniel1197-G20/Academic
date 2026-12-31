@@ -30,6 +30,7 @@ import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { useStudySessionTracker } from '../../hooks/useStudySessionTracker';
 import { StudySessionTimerWidget } from '../../components/study/StudySessionTimerWidget';
 import { DailyStudyCoachSection } from '../../components/study/DailyStudyCoachSection';
+import { LearningStreakCard } from '../../components/study/LearningStreakCard';
 
 export function StudyPlannerPage({
   studyPlans = [],
@@ -98,28 +99,23 @@ export function StudyPlannerPage({
     return activeStudyPlans.reduce((sum, p) => sum + (p.topics ? p.topics.filter(t => t.is_completed).length : 0), 0);
   }, [activeStudyPlans]);
 
-  // Today schedule generated from plans
-  const todaySchedule = useMemo(() => {
-    const times = ['09:00 AM', '11:30 AM', '02:00 PM', '04:30 PM', '07:00 PM'];
-    const schedule = [];
-    let idx = 0;
+  // Focus objectives from active study plans (no artificial times/durations)
+  const todayObjectives = useMemo(() => {
+    const objectives = [];
     for (const plan of activeStudyPlans) {
       if (plan.topics) {
         for (const topic of plan.topics) {
-          schedule.push({
+          objectives.push({
             id: topic.id,
-            time: times[idx % times.length],
-            duration: idx % 2 === 0 ? '90 min' : '60 min',
             subject: plan.subject,
             topicTitle: topic.title,
             isCompleted: !!topic.is_completed,
             planId: plan.id
           });
-          idx++;
         }
       }
     }
-    return schedule;
+    return objectives;
   }, [activeStudyPlans]);
 
   // Calendar calculations
@@ -298,14 +294,46 @@ export function StudyPlannerPage({
         </div>
       </div>
 
-      {/* ── 1B. ACTIVE STUDY SESSION TRACKER WIDGET ─────────────────────── */}
-      <StudySessionTimerWidget
-        tracker={studyTracker}
-        studyPlans={studyPlans}
-        onFinish={onRefreshData}
+      {/* ── 1. STUDY OVERVIEW & STREAK ──────────────────────────────────── */}
+      <LearningStreakCard
+        streakData={streakData}
+        onAction={() => {
+          if (studyPlans.length > 0) {
+            studyTracker.startSession({ studyPlanId: studyPlans[0].id });
+          } else {
+            setIsNewPlanOpen(true);
+          }
+        }}
       />
 
-      {/* ── 1C. PHASE 3: PERSONAL DAILY AI STUDY COACH & ADAPTIVE PLANNER ─── */}
+      <section aria-label="Study overview" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
+          <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Total Study Hours</span>
+          <p className="mt-1 font-mono text-xl font-bold text-[#111827] dark:text-white">
+            {Number(streakData?.totalHours || 0).toFixed(1)}h
+          </p>
+        </div>
+        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
+          <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Completed Topics</span>
+          <p className="mt-1 font-mono text-xl font-bold text-[#176B4D] dark:text-[#8AC9A2]">
+            {completedTopics}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
+          <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Total Objectives</span>
+          <p className="mt-1 font-mono text-xl font-bold text-[#111827] dark:text-white">
+            {totalTopics}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
+          <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Completion</span>
+          <p className="mt-1 font-mono text-xl font-bold text-[#176B4D] dark:text-[#8AC9A2]">
+            {totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0}%
+          </p>
+        </div>
+      </section>
+
+      {/* ── 2. DAILY AI STUDY COACH ─────────────────────────────────────── */}
       <DailyStudyCoachSection
         onStartTaskSession={(task) => {
           studyTracker.startSession({
@@ -328,6 +356,13 @@ export function StudyPlannerPage({
           });
         }}
         showToast={showToast}
+      />
+
+      {/* ── 3. STUDY SESSION TIMER ──────────────────────────────────────── */}
+      <StudySessionTimerWidget
+        tracker={studyTracker}
+        studyPlans={studyPlans}
+        onFinish={onRefreshData}
       />
 
       {/* ── 2. METRIC STRIP (Matching Section 2_1) ────────────────────── */}
@@ -510,7 +545,7 @@ export function StudyPlannerPage({
                     Today's Tasks
                   </h2>
                   <p className="text-xs text-[#667085] dark:text-white/60">
-                    {todaySchedule.filter(s => !s.isCompleted).length} pending focus objectives
+                    {todayObjectives.filter(s => !s.isCompleted).length} pending focus objectives
                   </p>
                 </div>
                 <button
@@ -523,13 +558,13 @@ export function StudyPlannerPage({
                 </button>
               </div>
 
-              {todaySchedule.length === 0 ? (
+              {todayObjectives.length === 0 ? (
                 <div className="py-16 text-center text-xs text-[#667085] dark:text-white/50">
                   All tasks cleared for today! Create a new plan to add objectives.
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {todaySchedule.slice(0, 7).map((item) => (
+                  {todayObjectives.slice(0, 7).map((item) => (
                     <div
                       key={item.id}
                       onClick={() => handleToggleTopic(item.id, item.subject)}
@@ -550,13 +585,10 @@ export function StudyPlannerPage({
                         <div className="min-w-0">
                           <p className="text-xs font-bold truncate">{item.topicTitle}</p>
                           <p className="text-[10px] text-[#667085] dark:text-white/50 font-mono truncate">
-                            {item.subject} • {item.duration}
+                            {item.subject}
                           </p>
                         </div>
                       </div>
-                      <span className="text-[10px] font-mono text-[#667085] dark:text-white/50 shrink-0">
-                        {item.time}
-                      </span>
                     </div>
                   ))}
                 </div>

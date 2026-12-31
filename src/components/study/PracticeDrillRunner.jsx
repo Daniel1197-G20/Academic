@@ -45,8 +45,16 @@ export function PracticeDrillRunner({
     const merged = { ...remote, ...cached };
     setSelectedAnswers(merged);
     if (drillData?.backend === 'supabase') {
-      Object.entries(cached).forEach(([questionId, selectedOption]) => {
-        supabase.rpc('save_student_assessment_answer', { p_attempt_id: drillData.attemptId, p_question_id: questionId, p_selected_option: selectedOption }).catch(() => {});
+      Object.entries(cached).forEach(async ([questionId, selectedOption]) => {
+        try {
+          await supabase.rpc('save_student_assessment_answer', {
+            p_attempt_id: drillData.attemptId,
+            p_question_id: questionId,
+            p_selected_option: selectedOption
+          });
+        } catch {
+          // Best-effort sync of locally cached answers
+        }
       });
     }
   }, [drillData?.attemptId]);
@@ -122,6 +130,7 @@ export function PracticeDrillRunner({
         message: `Score: ${res.score}% (${res.correctCount}/${res.totalQuestions} correct)`
       });
       onComplete?.(res);
+      api.recordStreakActivity('learning_drill', drillData.attemptId || '').catch(() => {});
     } catch (err) {
       showToast?.({ type: 'error', title: 'Submission Error', message: err.message });
     } finally {

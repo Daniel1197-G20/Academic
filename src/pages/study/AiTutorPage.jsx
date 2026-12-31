@@ -471,6 +471,9 @@ export function AiTutorPage({ onNavigate, showToast }) {
                 ))
                 : prev.filter((message) => message.id !== streamAssistantId));
               fetchConversations();
+              if (finalContent) {
+                api.recordStreakActivity('nexa_session', event.conversationId || activeConvId || 'nexa').catch(() => {});
+              }
             } else if (event.type === 'error') {
               streamFailure = event.error || 'NEXA could not complete this response.';
             }
