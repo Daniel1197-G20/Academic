@@ -94,7 +94,7 @@ export function EducationalVideoRecommendationsSection({ onDiscussVideoWithNexa,
     setLoading(true);
     setError('');
     try {
-      const res = await api.request('/api/study/videos?limit=4');
+      const res = await api.request('/api/study/videos?limit=12');
       if (!res?.success) throw new Error(res?.message || 'Video recommendations could not be loaded.');
       setVideoData(res);
     } catch (err) {
@@ -173,6 +173,7 @@ export function EducationalVideoRecommendationsSection({ onDiscussVideoWithNexa,
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold tracking-tight text-ink dark:text-white sm:text-lg">Recommended for you</h2>
             <Badge variant="academic" className="dark:bg-[#176B4D]/20 dark:text-[#B8E5C8] dark:border-[#8FC9AE]/20 dark:shadow-none">Verified sources</Badge>
+            {videoData?.recommendationDate && <Badge variant="neutral">Daily picks · {videoData.recommendationDate}</Badge>}
           </div>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted dark:text-white/65 sm:text-sm">
             {videoData?.rationale || 'Expert lectures and tutorials selected around your studies.'}

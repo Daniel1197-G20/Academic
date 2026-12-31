@@ -157,6 +157,28 @@ async function runTestSuite() {
   );
   console.log('  ✓ [PASS] Personalization confirmed: Different students receive distinct recommendations based on their courses');
 
+  // 2b. Stable daily rotation, expanded sets, and per-student history.
+  console.log('\n--- 2b. Daily Rotation & Recommendation History ---');
+  const dailySet = await getPersonalizedEducationalVideos(studentAId, { limit: 12 });
+  const refreshedDailySet = await getPersonalizedEducationalVideos(studentAId, { limit: 12 });
+  assert(dailySet.videos.length > 4, 'Daily recommendation set contains more than four videos');
+  assert(dailySet.videos.length <= 12, 'Daily recommendation set does not exceed twelve videos');
+  assert(new Set(dailySet.videos.map(video => video.id)).size === dailySet.videos.length, 'Daily recommendation set has no duplicate videos');
+  assert(dailySet.recommendationDate === refreshedDailySet.recommendationDate, 'Refresh remains on the same recommendation date');
+  assert.deepStrictEqual(refreshedDailySet.videos.map(video => video.id), dailySet.videos.map(video => video.id), 'Refresh returns the exact same daily video order');
+  const tomorrow = new Date(`${dailySet.recommendationDate}T00:00:00.000Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const nextDaySet = await getPersonalizedEducationalVideos(studentAId, { limit: 12, recommendationDate: tomorrow.toISOString().slice(0, 10) });
+  const previousIds = new Set(dailySet.videos.map(video => video.id));
+  const neverRecommended = VERIFIED_EDUCATIONAL_VIDEOS.filter(video => !previousIds.has(video.id)).map(video => video.id);
+  assert(neverRecommended.every(videoId => nextDaySet.videos.some(video => video.id === videoId)), 'Next day prioritizes all available never-recommended videos');
+  assert(new Set(nextDaySet.videos.map(video => video.id)).size === nextDaySet.videos.length, 'Next-day set has no duplicates');
+  const mayaDailySet = await getPersonalizedEducationalVideos(studentBId, { limit: 12 });
+  assert(mayaDailySet.videos.length > 4, 'Second student receives an independent expanded set');
+  const historyCounts = await db.query(`SELECT user_id, COUNT(*)::INT AS count FROM student_video_recommendations WHERE user_id IN ($1, $2) AND recommendation_date = $3::date GROUP BY user_id;`, [studentAId, studentBId, dailySet.recommendationDate]);
+  assert(historyCounts.rows.length === 2, 'Recommendation history is recorded separately for both students');
+  console.log('  ✓ [PASS] Daily set is stable, refreshed next day, de-duplicated, and isolated per student');
+
   // 3. Weak-Topic Prioritization
   console.log('\n--- 3. Empirical Weak-Topic Prioritization ---');
   const weakStudentId = 'usr_phase_c_weak_tester';

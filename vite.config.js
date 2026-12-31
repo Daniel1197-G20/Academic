@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { sentryVitePlugin } from '@sentry/vite-plugin';
 
 // Load all .env variables (including non-VITE_ ones) into process.env
 // so that server-side plugin code (server/api.js, etc.) can read them.
@@ -28,8 +29,26 @@ function academicApiPlugin() {
   };
 }
 
+const sentryRelease = process.env.SENTRY_RELEASE || process.env.VERCEL_GIT_COMMIT_SHA;
+const sentryUploadConfigured = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT);
+
 export default defineConfig({
-  plugins: [react(), academicApiPlugin()],
+  define: {
+    'import.meta.env.VITE_SENTRY_RELEASE': JSON.stringify(sentryRelease || ''),
+    'import.meta.env.VITE_SENTRY_ENVIRONMENT': JSON.stringify(process.env.VERCEL_ENV || process.env.NODE_ENV || 'development'),
+  },
+  plugins: [
+    react(),
+    academicApiPlugin(),
+    ...(sentryUploadConfigured ? [sentryVitePlugin({
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      release: { name: sentryRelease || undefined },
+      sourcemaps: { delete: true },
+      telemetry: false,
+    })] : []),
+  ],
   server: {
     port: 3000,
     host: true

@@ -39,6 +39,7 @@ const AuthPage = React.lazy(() => import('./pages/auth/AuthPage').then(m => ({ d
 const DashboardPage = React.lazy(() => import('./pages/dashboard/DashboardPage').then(m => ({ default: m.DashboardPage })));
 const StudentBookingsPage = React.lazy(() => import('./pages/dashboard/StudentBookingsPage').then(m => ({ default: m.StudentBookingsPage })));
 const MyCoursesPage = React.lazy(() => import('./pages/courses/MyCoursesPage').then(m => ({ default: m.MyCoursesPage })));
+const AssessmentCoursePicker = React.lazy(() => import('./components/study/AssessmentCoursePicker').then(m => ({ default: m.AssessmentCoursePicker })));
 const CgpaPage = React.lazy(() => import('./pages/cgpa/CgpaPage').then(m => ({ default: m.CgpaPage })));
 const StudyPlannerPage = React.lazy(() => import('./pages/study/StudyPlannerPage').then(m => ({ default: m.StudyPlannerPage })));
 const ProfilePage = React.lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -492,6 +493,8 @@ function AppContent() {
       if (profileRes && Array.isArray(profileRes.recentAttempts)) {
         setCompletedAttempts(profileRes.recentAttempts);
       }
+      const { data: supabaseAttempts, error: historyError } = await supabase.rpc('get_student_assessment_history').catch((error) => ({ data: null, error }));
+      if (!historyError && Array.isArray(supabaseAttempts)) setCompletedAttempts(supabaseAttempts);
     } catch (err) {
       addToast({ type: 'error', title: 'Data Sync Error', message: err.message });
     } finally {
@@ -553,6 +556,16 @@ function AppContent() {
       };
     }
   }, [currentUser, fetchAllData]);
+
+  useEffect(() => {
+    if (!currentUser || activeTab !== 'test-prep' || activePracticeDrill) return;
+    supabase.rpc('get_active_student_assessment').then(async ({ data, error }) => {
+      if (error) throw error;
+      if (!data) return;
+      const { data: course } = await supabase.from('subjects').select('code, name').eq('id', data.subjectId).maybeSingle();
+      setActivePracticeDrill({ ...data, backend: 'supabase', courseCode: course?.code, courseTitle: course?.name });
+    }).catch((error) => console.warn('Could not restore active assessment:', error.message));
+  }, [currentUser, activeTab, activePracticeDrill]);
 
   // Handle Login Success
   const handleLoginSuccess = (authData) => {
@@ -1123,108 +1136,9 @@ function AppContent() {
                         </div>
 
                         {assessmentFilterTab === 'available' ? (
-                          /* Assessments Content Grid */
-                          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                            {/* Left: Test Cards (span 8 on lg) */}
-                            <div className="lg:col-span-8 space-y-4">
-                              <FeatureGate
-                                feature="TEST_PREP_BASIC"
-                                featureTitle="Practice Test Drills"
-                                description="Simulate exam scenarios with timed test drills and diagnostic topic breakdowns."
-                                showRemaining={true}
-                                onUpgrade={() => navigateRoute('pricing')}
-                              >
-                                <div className="space-y-3.5">
-                                  {/* Card 1: Mathematics Theory & Limits Drill */}
-                                  <div className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:shadow-md transition-all">
-                                    <div className="flex items-center gap-3.5 min-w-0">
-                                      <div className="w-12 h-12 rounded-2xl bg-[#DDEFE5] text-[#176B4D] flex items-center justify-center shrink-0">
-                                        <FileCheck2 className="w-6 h-6" />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <h3 className="text-sm sm:text-base font-bold text-[#111827] dark:text-white truncate">
-                                          Mathematics: Limits & Calculus Diagnostic
-                                        </h3>
-                                        <p className="text-xs text-[#667085] dark:text-white/60 mt-0.5">
-                                          5 Verified Standardized Questions • Topic: Limits & Calculus
-                                        </p>
-                                      </div>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      className="min-h-11 w-full sm:w-auto px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] shadow-sm transition-all shrink-0 cursor-pointer active:scale-[0.98]"
-                                      onClick={async () => {
-                                        try {
-                                          const res = await api.request('/api/practice/start', {
-                                            method: 'POST',
-                                            body: JSON.stringify({ subjectId: 'subj_math', topicId: 'top_calc_limits', limit: 5 })
-                                          });
-                                          if (res && res.drill) {
-                                            setActivePracticeDrill(res.drill);
-                                            addToast({ type: 'success', title: 'Drill Started', message: 'Diagnostic questions loaded.' });
-                                          }
-                                        } catch (err) {
-                                          addToast({ type: 'error', title: 'Notice', message: err.message });
-                                        }
-                                      }}
-                                    >
-                                      Start Assessment
-                                    </button>
-                                  </div>
-
-                                  {/* Card 2: Algorithms & Sorting Drill */}
-                                  <div className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:shadow-md transition-all">
-                                    <div className="flex items-center gap-3.5 min-w-0">
-                                      <div className="w-12 h-12 rounded-2xl bg-[#E0F2FE] text-[#0284C7] flex items-center justify-center shrink-0">
-                                        <FileCheck2 className="w-6 h-6" />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <h3 className="text-sm sm:text-base font-bold text-[#111827] dark:text-white truncate">
-                                          Computer Science: Sorting & Complexity Drill
-                                        </h3>
-                                        <p className="text-xs text-[#667085] dark:text-white/60 mt-0.5">
-                                          5 Verified Standardized Questions • Topic: Sorting Algorithms
-                                        </p>
-                                      </div>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      className="min-h-11 w-full sm:w-auto px-4 py-2 rounded-xl bg-[#176B4D] text-white text-xs font-bold hover:bg-[#12543C] shadow-sm transition-all shrink-0 cursor-pointer active:scale-[0.98]"
-                                      onClick={async () => {
-                                        try {
-                                          const res = await api.request('/api/practice/start', {
-                                            method: 'POST',
-                                            body: JSON.stringify({ subjectId: 'subj_cs', topicId: 'top_algo_sort', limit: 5 })
-                                          });
-                                          if (res && res.drill) {
-                                            setActivePracticeDrill(res.drill);
-                                            addToast({ type: 'success', title: 'Drill Started', message: 'Diagnostic questions loaded.' });
-                                          }
-                                        } catch (err) {
-                                          addToast({ type: 'error', title: 'Notice', message: err.message });
-                                        }
-                                      }}
-                                    >
-                                      Start Assessment
-                                    </button>
-                                  </div>
-                                </div>
-                              </FeatureGate>
-                            </div>
-
-                            {/* Right: Decorative Academic Artwork Card (span 4 on lg) */}
-                            <div className="lg:col-span-4 glass-panel rounded-2xl p-5 flex flex-col items-center justify-center text-center">
-                              <div className="w-20 h-20 rounded-2xl bg-[#DDEFE5] text-[#176B4D] flex items-center justify-center mb-3 shadow-inner">
-                                <CheckCircle2 className="w-10 h-10" />
-                              </div>
-                              <h4 className="text-sm font-bold text-[#111827] dark:text-white">
-                                Verified Diagnostics
-                              </h4>
-                              <p className="text-xs text-[#667085] dark:text-white/60 mt-1 max-w-xs leading-relaxed">
-                                Assessments are timed and automatically evaluated against our question bank standards.
-                              </p>
-                            </div>
-                          </div>
+                          <FeatureGate feature="TEST_PREP_BASIC" featureTitle="Practice Test Drills" description="Build a timed assessment from your registered courses." showRemaining onUpgrade={() => navigateRoute('pricing')}>
+                            <AssessmentCoursePicker onStart={setActivePracticeDrill} showToast={addToast} />
+                          </FeatureGate>
                         ) : (
                           /* Completed Assessments History View */
                           <div className="glass-panel rounded-2xl p-5 space-y-4">
@@ -1273,17 +1187,14 @@ function AppContent() {
                                       </div>
                                       <div>
                                         <p className="text-xs font-bold text-[#111827] dark:text-white">
-                                          {att.topic_id === 'top_calc_limits'
-                                            ? 'Mathematics: Limits & Calculus Diagnostic'
-                                            : att.topic_id === 'top_algo_sort'
-                                            ? 'Computer Science: Sorting & Complexity Drill'
-                                            : `Diagnostic Assessment (${att.topic_id || att.subject_id || 'Core'})`}
+                                          {att.subject_name ? `${att.subject_code ? `${att.subject_code} · ` : ''}${att.subject_name}` : `Diagnostic Assessment (${att.topic_id || att.subject_id || 'Core'})`}
                                         </p>
                                         <p className="text-[11px] text-[#667085] dark:text-white/60 mt-0.5">
                                           {att.correct_answers_count != null && att.total_questions
                                             ? `${att.correct_answers_count} of ${att.total_questions} correct`
-                                            : 'Completed'}
+                                            : `${att.total_questions || 0} questions`}
                                           {att.completed_at && ` • ${new Date(att.completed_at).toLocaleDateString()}`}
+                                          {Number(att.time_spent_seconds) > 0 && ` • ${Math.ceil(att.time_spent_seconds / 60)} min`}
                                         </p>
                                       </div>
                                     </div>

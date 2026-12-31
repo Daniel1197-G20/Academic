@@ -1,5 +1,6 @@
 import ImageKit from '@imagekit/nodejs';
 import { createClient } from '@supabase/supabase-js';
+import { withSentry } from '../_shared/sentry.ts';
 
 const MAX_PROFILE_AVATAR_BYTES = 5 * 1024 * 1024;
 const corsHeaders = {
@@ -41,7 +42,7 @@ function getAnonKey() {
   }
 }
 
-Deno.serve(async (request) => {
+Deno.serve(withSentry('profile-avatar', async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
 
@@ -123,4 +124,4 @@ Deno.serve(async (request) => {
   }
 
   return json({ profile });
-});
+}));

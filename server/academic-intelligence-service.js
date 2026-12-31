@@ -11,6 +11,7 @@
  */
 
 import { db } from './db.js';
+import { randomInt } from 'crypto';
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -330,58 +331,89 @@ export async function startStudentPracticeAttempt(studentId, {
   subjectId = null,
   topicId = null,
   sessionId = null,
-  limit = 5
+  limit = 5,
+  durationMinutes = 15
 } = {}) {
   if (!studentId) throw new Error('studentId is required');
+  limit = Number(limit);
+  durationMinutes = Number(durationMinutes);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Object.assign(new Error('Choose between 1 and 100 questions.'), { statusCode: 400 });
+  if (![15, 30, 45, 60, 90].includes(durationMinutes)) throw Object.assign(new Error('Choose a supported duration.'), { statusCode: 400 });
+  if (!subjectId) throw Object.assign(new Error('Choose a course to start an assessment.'), { statusCode: 400 });
 
-  let query = `
-    SELECT id, subject_id, topic_id, question, question_type, difficulty, options
-    FROM question_bank
-    WHERE status = 'active'
-  `;
-  const params = [];
-
-  if (topicId) {
-    params.push(topicId);
-    query += ` AND topic_id = $${params.length}`;
-  } else if (subjectId) {
-    params.push(subjectId);
-    query += ` AND subject_id = $${params.length}`;
-  }
-
-  query += ` ORDER BY RANDOM() LIMIT $${params.length + 1};`;
-  params.push(limit);
-
-  const qRes = await db.query(query, params);
-  if (qRes.rows.length === 0) {
-    const err = new Error('No practice questions available for this subject/topic');
-    err.statusCode = 404;
+  const params = [studentId, subjectId];
+  let filter = 'q.subject_id = $2';
+  if (topicId) { params.push(topicId); filter += ` AND q.topic_id = $${params.length}`; }
+  const qRes = await db.query(`
+    SELECT q.id, q.subject_id, q.topic_id, q.question, q.question_type, q.difficulty, q.options,
+      MAX(a.answered_at) AS last_attempted
+    FROM question_bank q
+    LEFT JOIN student_practice_answers a ON a.question_id = q.id AND a.student_id = $1
+    WHERE q.status = 'active' AND ${filter}
+    GROUP BY q.id
+    ORDER BY last_attempted ASC NULLS FIRST, RANDOM();
+  `, params);
+  if (qRes.rows.length < limit) {
+    const err = new Error(`Only ${qRes.rows.length} questions are available for this course.`);
+    err.statusCode = 400;
     throw err;
   }
 
+  // Round-robin topic buckets; unseen and least recently attempted questions sort first.
+  const buckets = new Map();
+  for (const q of qRes.rows) {
+    const key = q.topic_id || '__untagged__';
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(q);
+  }
+  const selected = [];
+  const topicBuckets = [...buckets.values()];
+  while (selected.length < limit) {
+    let added = false;
+    for (const bucket of topicBuckets) {
+      if (bucket.length && selected.length < limit) { selected.push(bucket.shift()); added = true; }
+    }
+    if (!added) break;
+  }
+  for (let i = selected.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [selected[i], selected[j]] = [selected[j], selected[i]];
+  }
+  const qRows = selected;
+  const subject = await db.query(`SELECT code, name FROM subjects WHERE id = $1;`, [subjectId]);
+
   const attemptId = 'att_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
-  const questionIds = qRes.rows.map(r => r.id);
+  const questionIds = qRows.map(r => r.id);
 
   await db.query(`
     INSERT INTO student_practice_attempts (
       id, student_id, subject_id, topic_id, session_id, status,
-      total_questions, correct_answers_count, question_ids, source, started_at
-    ) VALUES ($1, $2, $3, $4, $5, 'in_progress', $6, 0, $7, 'practice_drill', CURRENT_TIMESTAMP);
+      total_questions, correct_answers_count, question_ids, source, started_at, duration_minutes, expires_at
+    ) VALUES ($1, $2, $3, $4, $5, 'in_progress', $6, 0, $7, 'practice_drill', CURRENT_TIMESTAMP, $8::INT,
+      CURRENT_TIMESTAMP + ($8::INT * INTERVAL '1 minute'));
   `, [
     attemptId,
     studentId,
-    subjectId || qRes.rows[0].subject_id,
-    topicId || qRes.rows[0].topic_id,
+    subjectId,
+    topicId,
     sessionId || null,
     questionIds.length,
-    JSON.stringify(questionIds)
+    JSON.stringify(questionIds),
+    durationMinutes
   ]);
 
   // Clean questions for safe client presentation
-  const safeQuestions = qRes.rows.map(q => {
+  const safeQuestions = qRows.map(q => {
     let opts = q.options;
     if (typeof opts === 'string') {
       try { opts = JSON.parse(opts); } catch { opts = []; }
+    }
+    if (Array.isArray(opts)) {
+      opts = [...opts];
+      for (let i = opts.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1);
+        [opts[i], opts[j]] = [opts[j], opts[i]];
+      }
     }
     return {
       id: q.id,
@@ -397,8 +429,13 @@ export async function startStudentPracticeAttempt(studentId, {
   return {
     attemptId,
     studentId,
-    subjectId: subjectId || qRes.rows[0].subject_id,
-    topicId: topicId || qRes.rows[0].topic_id,
+    subjectId,
+    courseCode: subject.rows[0]?.code || null,
+    courseTitle: subject.rows[0]?.name || null,
+    topicId,
+    startedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + durationMinutes * 60000).toISOString(),
+    durationMinutes,
     totalQuestions: safeQuestions.length,
     questions: safeQuestions
   };
@@ -413,7 +450,7 @@ export async function submitStudentPracticeAttempt(studentId, attemptId, { answe
   if (!studentId || !attemptId) throw new Error('studentId and attemptId are required');
 
   const attRes = await db.query(`
-    SELECT id, student_id, subject_id, topic_id, status, total_questions, question_ids
+    SELECT id, student_id, subject_id, topic_id, status, total_questions, question_ids, started_at
     FROM student_practice_attempts
     WHERE id = $1 AND student_id = $2;
   `, [attemptId, studentId]);
@@ -449,9 +486,9 @@ export async function submitStudentPracticeAttempt(studentId, attemptId, { answe
   }
 
   const qBankRes = await db.query(`
-    SELECT id, subject_id, topic_id, correct_answer, explanation
-    FROM question_bank
-    WHERE id = ANY($1::text[]);
+    SELECT q.id, q.subject_id, q.topic_id, t.name AS topic_name, q.correct_answer, q.explanation
+    FROM question_bank q LEFT JOIN topics t ON t.id = q.topic_id
+    WHERE q.id = ANY($1::text[]);
   `, [qIds]);
 
   const bankMap = new Map();
@@ -459,30 +496,35 @@ export async function submitStudentPracticeAttempt(studentId, attemptId, { answe
     bankMap.set(q.id, q);
   }
 
+  const selected = new Map();
+  for (const item of answers) if (bankMap.has(item.questionId)) selected.set(item.questionId, item.selectedOption);
+  const saved = await db.query(`SELECT question_id, selected_option FROM student_practice_answers WHERE attempt_id = $1;`, [attemptId]);
+  for (const item of saved.rows) if (!selected.has(item.question_id)) selected.set(item.question_id, item.selected_option);
   let correctCount = 0;
   const gradedResults = [];
 
-  for (const item of answers) {
-    const bankItem = bankMap.get(item.questionId);
+  for (const questionId of qIds) {
+    const bankItem = bankMap.get(questionId);
     if (!bankItem) continue;
 
-    const selectedOpt = String(item.selectedOption || '').trim().toUpperCase();
+    const selectedOpt = String(selected.get(questionId) || '').trim().toUpperCase();
     const correctOpt = String(bankItem.correct_answer || '').trim().toUpperCase();
-    const isCorrect = (selectedOpt === correctOpt);
+    const isCorrect = Boolean(selectedOpt) && selectedOpt === correctOpt;
 
     if (isCorrect) correctCount++;
 
-    const ansId = 'ans_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
-    await db.query(`
+    if (selectedOpt) await db.query(`
       INSERT INTO student_practice_answers (id, attempt_id, student_id, question_id, selected_option, is_correct, answered_at)
-      VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP);
-    `, [ansId, attemptId, studentId, item.questionId, selectedOpt, isCorrect]);
+      VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+      ON CONFLICT (attempt_id, question_id) DO UPDATE SET selected_option = EXCLUDED.selected_option, is_correct = EXCLUDED.is_correct, answered_at = CURRENT_TIMESTAMP;
+    `, [`ans_${attemptId}_${questionId}`, attemptId, studentId, questionId, selectedOpt, isCorrect]);
 
     gradedResults.push({
-      questionId: item.questionId,
+      questionId,
       selectedOption: selectedOpt,
       correctAnswer: correctOpt,
       isCorrect,
+      unanswered: !selectedOpt,
       explanation: bankItem.explanation
     });
   }
@@ -498,10 +540,10 @@ export async function submitStudentPracticeAttempt(studentId, attemptId, { answe
         score = $1,
         passed = $2,
         correct_answers_count = $3,
-        time_spent_seconds = $4,
-        completed_at = $5
-    WHERE id = $6;
-  `, [score, passed, correctCount, Number(timeSpentSeconds) || 0, now, attemptId]);
+        time_spent_seconds = GREATEST(0, EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - started_at))::INT),
+        completed_at = $4
+    WHERE id = $5;
+  `, [score, passed, correctCount, now, attemptId]);
 
   // Aggregate and update Student Topic Mastery deterministically
   const topicId = attempt.topic_id;
@@ -510,6 +552,12 @@ export async function submitStudentPracticeAttempt(studentId, attemptId, { answe
 
   if (topicId && subjectId) {
     masteryRecord = await updateTopicMastery(studentId, subjectId, topicId);
+  }
+  const topicMastery = [];
+  if (!topicId && subjectId) {
+    const attemptedTopics = new Set(qIds.filter((id) => selected.has(id)).map((id) => bankMap.get(id)?.topic_id).filter(Boolean));
+    for (const attemptedTopic of attemptedTopics) topicMastery.push(await updateTopicMastery(studentId, subjectId, attemptedTopic));
+    masteryRecord = topicMastery[0] || null;
   }
 
   return {
@@ -523,8 +571,54 @@ export async function submitStudentPracticeAttempt(studentId, attemptId, { answe
     correctCount,
     totalQuestions,
     gradedResults,
+    unansweredCount: gradedResults.filter((item) => item.unanswered).length,
+    incorrectCount: totalQuestions - correctCount - gradedResults.filter((item) => item.unanswered).length,
+    timeSpentSeconds: Math.max(0, Math.floor((Date.now() - new Date(attempt.started_at).getTime()) / 1000)),
+    topicBreakdown: Object.values(gradedResults.reduce((groups, item) => {
+      const q = bankMap.get(item.questionId);
+      const key = q.topic_id || 'General';
+      const group = groups[key] || (groups[key] = { topicId: q.topic_id, topicName: q.topic_name, correct: 0, total: 0 });
+      group.total += 1;
+      group.correct += Number(item.isCorrect);
+      return groups;
+    }, {})).map((group) => ({ ...group, percentage: Number(((group.correct / group.total) * 100).toFixed(1)) })),
+    topicMastery,
     masteryRecord
   };
+}
+
+export async function getStudentPracticeAttempt(studentId, attemptId) {
+  const result = await db.query(`SELECT a.id, a.subject_id, s.code AS subject_code, s.name AS subject_name, a.topic_id, a.status, a.total_questions, a.question_ids, a.started_at, a.duration_minutes, a.expires_at FROM student_practice_attempts a LEFT JOIN subjects s ON s.id = a.subject_id WHERE a.id = $1 AND a.student_id = $2;`, [attemptId, studentId]);
+  if (!result.rows.length) throw Object.assign(new Error('Assessment not found.'), { statusCode: 404 });
+  const attempt = result.rows[0];
+  const ids = typeof attempt.question_ids === 'string' ? JSON.parse(attempt.question_ids) : attempt.question_ids;
+  const [questionResult, answerResult] = await Promise.all([
+    db.query(`SELECT id, subject_id, topic_id, question, question_type, difficulty, options FROM question_bank WHERE id = ANY($1::text[]);`, [ids]),
+    db.query(`SELECT question_id, selected_option FROM student_practice_answers WHERE attempt_id = $1;`, [attemptId])
+  ]);
+  return { attempt, questions: questionResult.rows, answers: answerResult.rows };
+}
+
+export async function getActiveStudentPracticeAttempt(studentId) {
+  const result = await db.query(`SELECT id, expires_at FROM student_practice_attempts WHERE student_id = $1 AND status = 'in_progress' ORDER BY started_at DESC LIMIT 1;`, [studentId]);
+  if (!result.rows[0]) return null;
+  if (new Date(result.rows[0].expires_at).getTime() <= Date.now()) {
+    await submitStudentPracticeAttempt(studentId, result.rows[0].id);
+    return null;
+  }
+  return getStudentPracticeAttempt(studentId, result.rows[0].id);
+}
+
+export async function saveStudentPracticeAnswer(studentId, attemptId, questionId, selectedOption) {
+  const result = await db.query(`SELECT question_ids, expires_at FROM student_practice_attempts WHERE id = $1 AND student_id = $2 AND status = 'in_progress';`, [attemptId, studentId]);
+  if (!result.rows.length) throw Object.assign(new Error('Assessment is no longer active.'), { statusCode: 409 });
+  if (new Date(result.rows[0].expires_at).getTime() <= Date.now()) throw Object.assign(new Error('Assessment time has expired.'), { statusCode: 409 });
+  const ids = typeof result.rows[0].question_ids === 'string' ? JSON.parse(result.rows[0].question_ids) : result.rows[0].question_ids;
+  if (!ids.includes(questionId)) throw Object.assign(new Error('Question does not belong to this assessment.'), { statusCode: 400 });
+  const option = String(selectedOption || '').trim();
+  if (option && !/^[A-Z0-9]+$/.test(option)) throw Object.assign(new Error('Invalid answer option.'), { statusCode: 400 });
+  await db.query(`INSERT INTO student_practice_answers (id, attempt_id, student_id, question_id, selected_option, is_correct, answered_at) VALUES ($1, $2, $3, $4, $5, false, CURRENT_TIMESTAMP) ON CONFLICT (attempt_id, question_id) DO UPDATE SET selected_option = EXCLUDED.selected_option, answered_at = CURRENT_TIMESTAMP;`, [`ans_${attemptId}_${questionId}`, attemptId, studentId, questionId, option || null]);
+  return { saved: true };
 }
 
 /**
@@ -696,10 +790,11 @@ export async function getStudentAcademicProfile(studentId) {
 
   // 4. Recent Practice Attempts
   const attemptsRes = await db.query(`
-    SELECT id, subject_id, topic_id, score, passed, total_questions, correct_answers_count, completed_at
-    FROM student_practice_attempts
-    WHERE student_id = $1 AND status = 'completed'
-    ORDER BY completed_at DESC LIMIT 10;
+    SELECT a.id, a.subject_id, s.code AS subject_code, s.name AS subject_name, a.topic_id, a.score, a.passed,
+      a.total_questions, a.correct_answers_count, a.time_spent_seconds, a.completed_at, a.status
+    FROM student_practice_attempts a LEFT JOIN subjects s ON s.id = a.subject_id
+    WHERE a.student_id = $1 AND a.status = 'completed'
+    ORDER BY a.completed_at DESC LIMIT 50;
   `, [studentId]);
 
   // 5. Active Study Session (if currently ongoing)

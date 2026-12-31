@@ -547,9 +547,15 @@ export async function initializeDatabase() {
       question_ids TEXT NOT NULL DEFAULT '[]',
       source TEXT NOT NULL DEFAULT 'practice_drill',
       started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      duration_minutes INT NOT NULL DEFAULT 15,
+      expires_at TIMESTAMPTZ,
       completed_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    ALTER TABLE student_practice_attempts ADD COLUMN IF NOT EXISTS duration_minutes INT NOT NULL DEFAULT 15;
+    ALTER TABLE student_practice_attempts ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+    UPDATE student_practice_attempts SET expires_at = started_at + (duration_minutes * INTERVAL '1 minute') WHERE expires_at IS NULL;
 
     CREATE INDEX IF NOT EXISTS idx_student_practice_attempts_student ON student_practice_attempts(student_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_student_practice_attempts_topic ON student_practice_attempts(student_id, topic_id);
@@ -567,6 +573,7 @@ export async function initializeDatabase() {
 
     CREATE INDEX IF NOT EXISTS idx_student_practice_answers_attempt ON student_practice_answers(attempt_id);
     CREATE INDEX IF NOT EXISTS idx_student_practice_answers_student ON student_practice_answers(student_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_student_practice_answers_unique_question ON student_practice_answers(attempt_id, question_id);
 
     -- STUDENT TOPIC MASTERY (Empirical mastery ledger)
     CREATE TABLE IF NOT EXISTS student_topic_mastery (
@@ -733,6 +740,19 @@ export async function initializeDatabase() {
     );
 
     CREATE INDEX IF NOT EXISTS idx_student_video_progress_user ON student_video_progress(user_id, status);
+
+    CREATE TABLE IF NOT EXISTS student_video_recommendations (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      video_id TEXT NOT NULL,
+      recommendation_date DATE NOT NULL,
+      position SMALLINT NOT NULL CHECK (position BETWEEN 0 AND 11),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, video_id, recommendation_date),
+      UNIQUE (user_id, recommendation_date, position)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_student_video_recommendations_history
+      ON student_video_recommendations(user_id, recommendation_date DESC);
   `);
 
   // Seed default grading scales

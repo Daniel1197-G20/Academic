@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import './monitoring/sentry';
 import App from './App';
 import '@stream-io/video-react-sdk/dist/css/styles.css';
 import './styles/index.css';

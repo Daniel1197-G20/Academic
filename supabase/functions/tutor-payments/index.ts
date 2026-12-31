@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { withSentry } from '../_shared/sentry.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -114,7 +115,7 @@ async function confirmPayment(admin: ReturnType<typeof adminClient>, reference: 
   return { success: true, status: 'paid', bookingId: booking.id, idempotent: Boolean(result.idempotent) };
 }
 
-Deno.serve(async (request) => {
+Deno.serve(withSentry('tutor-payments', async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
 
@@ -272,4 +273,4 @@ Deno.serve(async (request) => {
     console.error('[tutor-payments] Request failed:', error);
     return json({ error: error instanceof Error ? error.message : 'Payment request failed.' }, status);
   }
-});
+}));

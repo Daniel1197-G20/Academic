@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { Button, Badge, ProgressBar } from '../../components/ui';
 import { api } from '../../services/api/client';
+import { supabase } from '../../lib/supabase/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 
 // Reuse existing proven components
@@ -101,7 +102,9 @@ export function LearningWorkspacePage({
     setQuestionsLoading(true);
     setQuestionsError(false);
     try {
-      const result = await api.request('/api/study/daily-questions');
+      const { data, error } = await supabase.rpc('get_daily_student_questions', { p_limit: 5 });
+      if (error) throw error;
+      const result = { success: true, ...data };
       if (requestId !== questionsRequestIdRef.current) return;
       if (!result?.success) throw new Error(result?.error || 'Daily practice response was invalid.');
       setDailyQuestions(result);
@@ -135,21 +138,28 @@ export function LearningWorkspacePage({
       showToast?.({ type: 'info', title: 'Assessment Drill unavailable', message: 'This drill allowance is unavailable on your plan or has been used for this month.' });
       return;
     }
+    const dailyQuestion = dailyQuestions?.questions?.[0];
+    const subjectId = options.subjectId || dailyQuestion?.subjectId;
+    if (!subjectId) {
+      showToast?.({ type: 'info', title: 'No registered course questions', message: 'Add an active course question bank to start a practice drill.' });
+      return;
+    }
     setDrillLoading(true);
     try {
-      const res = await api.request('/api/practice/start', {
-        method: 'POST',
-        body: JSON.stringify({
-          subjectId: options.subjectId || 'subj_cs',
-          topicId: options.topicId || 'top_algo_sort',
-          limit: options.limit || 5,
-          mode: options.mode || drillMode
-        })
+      const featureCode = (options.mode || drillMode) === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC';
+      const { data, error } = await supabase.rpc('start_student_assessment', {
+        p_subject_id: subjectId,
+        p_topic_id: options.topicId || dailyQuestion?.topicId || null,
+        p_question_count: options.limit || 5,
+        p_duration_minutes: 15,
+        p_feature_code: featureCode
       });
+      if (error) throw error;
+      const drill = { ...data, backend: 'supabase' };
 
-      if (res && res.drill) {
+      if (drill) {
         await refetchBilling();
-        setActiveDrill(res.drill);
+        setActiveDrill(drill);
         setActiveSection('practice');
         showToast?.({
           type: 'success',

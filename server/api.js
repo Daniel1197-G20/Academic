@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import './instrumentation.js';
+import { captureException, withScope, startSpan } from '@sentry/node';
 import ImageKit from '@imagekit/nodejs';
 import { db, hashPassword, verifyPassword } from './db.js';
 import { MAX_PROFILE_AVATAR_BYTES, validateProfileAvatar } from './imagekit-media.js';
@@ -46,6 +48,9 @@ import {
   recordSessionVisibilityChange,
   startStudentPracticeAttempt,
   submitStudentPracticeAttempt,
+  getStudentPracticeAttempt,
+  getActiveStudentPracticeAttempt,
+  saveStudentPracticeAnswer,
   getStudentAcademicProfile
 } from './academic-intelligence-service.js';
 import {
@@ -450,6 +455,16 @@ async function parseProfileAvatar(req) {
 
 // Helper for sending JSON response
 export function sendJson(res, statusCode, data) {
+  if (statusCode >= 500 && !res.__sentryCaptured) {
+    res.__sentryCaptured = true;
+    withScope((scope) => {
+      scope.setTag('feature', featureForPath(res.__sentryPath || '/api'));
+      scope.setTag('http.method', res.__sentryMethod || 'unknown');
+      scope.setTag('http.path', res.__sentryPath || '/api');
+      if (res.__sentryRequestId) scope.setTag('request_id', res.__sentryRequestId);
+      captureException(new Error(`API request failed with HTTP ${statusCode}`));
+    });
+  }
   res.writeHead(statusCode, {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
@@ -534,6 +549,9 @@ export async function handleApiRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
   const method = req.method;
+  res.__sentryPath = safeRoute(pathname);
+  res.__sentryMethod = method;
+  res.__sentryRequestId = String(req.headers['x-request-id'] || req.headers['x-vercel-id'] || '').slice(0, 120) || undefined;
 
   if (method === 'OPTIONS') {
     res.writeHead(204, {
@@ -545,6 +563,7 @@ export async function handleApiRequest(req, res) {
   }
 
   try {
+    return await startSpan({ name: `${method} ${featureForPath(pathname)}`, op: 'http.server', attributes: { 'http.request.method': method, 'http.route': safeRoute(pathname) } }, async () => {
     // --- 1. AUTHENTICATION ---
     if (pathname === '/api/auth/register' && method === 'POST') {
       const { email, password, fullName, institution, department, academicLevel, termsAccepted, analyticsConsent } = await parseJsonBody(req);
@@ -1363,9 +1382,9 @@ export async function handleApiRequest(req, res) {
 
       try {
         const urlObj = new URL(req.url, 'http://localhost');
-        const limitParam = parseInt(urlObj.searchParams.get('limit') || '4', 10);
-        const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 4;
-        const videoData = await getPersonalizedEducationalVideos(authUser.userId, { limit });
+        const limitParam = parseInt(urlObj.searchParams.get('limit') || '12', 10);
+        const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 12) : 12;
+        const videoData = await getPersonalizedEducationalVideos(authUser.userId, { limit, supabaseUserId: authUser.supabaseUid });
         return sendJson(res, 200, { success: true, ...videoData });
       } catch (err) {
         return sendJson(res, 500, { error: err.message });
@@ -1383,7 +1402,7 @@ export async function handleApiRequest(req, res) {
           return sendJson(res, 400, { error: 'videoId is required' });
         }
         const status = body.status === 'completed' ? 'completed' : 'viewed';
-        const progressResult = await trackVideoProgress(authUser.userId, body.videoId, status);
+        const progressResult = await trackVideoProgress(authUser.userId, body.videoId, status, { supabaseUserId: authUser.supabaseUid });
         return sendJson(res, 200, progressResult);
       } catch (err) {
         return sendJson(res, 400, { error: err.message });
@@ -1677,6 +1696,24 @@ export async function handleApiRequest(req, res) {
     }
 
     // POST /api/practice/start — Start practice drill (safely, no answer leak)
+    if (pathname === '/api/practice/courses' && method === 'GET') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
+      const profileRes = await db.query(`SELECT registered_subjects FROM profiles WHERE user_id = $1;`, [authUser.userId]);
+      let subjectIds = profileRes.rows[0]?.registered_subjects || [];
+      if (typeof subjectIds === 'string') { try { subjectIds = JSON.parse(subjectIds); } catch { subjectIds = []; } }
+      if (!Array.isArray(subjectIds) || !subjectIds.length) return sendJson(res, 200, { courses: [] });
+      const courses = await db.query(`SELECT s.id, s.code, s.name AS title, s.description, COUNT(q.id)::INT AS question_count FROM subjects s LEFT JOIN question_bank q ON q.subject_id = s.id AND q.status = 'active' WHERE s.is_active = true AND s.id = ANY($1::text[]) GROUP BY s.id ORDER BY s.display_order, s.code;`, [subjectIds]);
+      return sendJson(res, 200, { courses: courses.rows });
+    }
+
+    if (pathname === '/api/practice/active' && method === 'GET') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
+      try { return sendJson(res, 200, { active: await getActiveStudentPracticeAttempt(authUser.userId) }); }
+      catch (err) { return sendJson(res, 500, { error: err.message }); }
+    }
+
     if (pathname === '/api/practice/start' && method === 'POST') {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
@@ -1685,6 +1722,12 @@ export async function handleApiRequest(req, res) {
       const featureCode = body.mode === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC';
       let usage;
       try {
+        if (body.assessmentMode === 'course_cbt') {
+          const profile = await db.query(`SELECT registered_subjects FROM profiles WHERE user_id = $1;`, [authUser.userId]);
+          let registered = profile.rows[0]?.registered_subjects || [];
+          if (typeof registered === 'string') { try { registered = JSON.parse(registered); } catch { registered = []; } }
+          if (!Array.isArray(registered) || !registered.includes(body.subjectId)) return sendJson(res, 403, { error: 'That course is not registered to your student profile.' });
+        }
         usage = await atomicIncrementUsage(authUser.userId, featureCode);
         const drill = await startStudentPracticeAttempt(authUser.userId, body);
         return sendJson(res, 201, { success: true, drill, usage });
@@ -1692,6 +1735,22 @@ export async function handleApiRequest(req, res) {
         if (usage) await refundReservedFeatureUsage({ userId: authUser.userId, featureCode, usage });
         return sendJson(res, err.statusCode || 500, { error: err.message });
       }
+    }
+
+    const attemptMatch = pathname.match(/^\/api\/practice\/([^/]+)$/);
+    if (attemptMatch && method === 'GET') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
+      try { return sendJson(res, 200, await getStudentPracticeAttempt(authUser.userId, attemptMatch[1])); }
+      catch (err) { return sendJson(res, err.statusCode || 500, { error: err.message }); }
+    }
+
+    if (pathname === '/api/practice/answer' && method === 'POST') {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Unauthorized.' });
+      const { attemptId, questionId, selectedOption } = await parseJsonBody(req).catch(() => ({}));
+      try { return sendJson(res, 200, await saveStudentPracticeAnswer(authUser.userId, attemptId, questionId, selectedOption)); }
+      catch (err) { return sendJson(res, err.statusCode || 500, { error: err.message }); }
     }
 
     // POST /api/practice/submit — Submit practice drill for server-side evaluation & mastery update
@@ -2007,7 +2066,7 @@ export async function handleApiRequest(req, res) {
           const documentBrief = formatDocumentKnowledgeContext(relevantChunks);
 
           // Phase C: Retrieve grounded video recommendations
-          const videoData = await getPersonalizedEducationalVideos(authUser.userId, { limit: 4 }).catch(() => null);
+          const videoData = await getPersonalizedEducationalVideos(authUser.userId, { limit: 4, supabaseUserId: authUser.supabaseUid }).catch(() => null);
           const videoBrief = formatVideoRecommendationsForAi(videoData);
 
           academicContextBrief = `${baseBrief}\n\n${dailyCoachContext}`;
@@ -3305,12 +3364,40 @@ export async function handleApiRequest(req, res) {
     // Default 404
     return sendJson(res, 404, { error: `Endpoint ${method} ${pathname} not found.` });
 
+    });
+
   } catch (error) {
     const statusCode = error.statusCode || 500;
     if (statusCode === 400 || statusCode === 413) {
       return sendJson(res, statusCode, { error: error.message });
     }
     console.error('API Error in handleApiRequest:', error);
+    res.__sentryCaptured = true;
+    withScope((scope) => {
+      scope.setTag('feature', featureForPath(pathname));
+      scope.setTag('http.method', method || 'unknown');
+      scope.setTag('http.path', safeRoute(pathname));
+      if (res.__sentryRequestId) scope.setTag('request_id', res.__sentryRequestId);
+      captureException(error);
+    });
     return sendJson(res, 500, { error: 'Internal Server Error', message: error.message });
   }
+}
+
+function featureForPath(path = '') {
+  if (/nexa|ai|chat/i.test(path)) return 'nexa-ai';
+  if (/tutor|booking|session/i.test(path)) return 'tutoring';
+  if (/paystack|billing|subscription|checkout/i.test(path)) return 'billing';
+  if (/assessment|practice|question/i.test(path)) return 'assessment';
+  if (/auth|profile/i.test(path)) return 'student-account';
+  if (/avatar|image/i.test(path)) return 'avatar-upload';
+  if (/study|cgpa|academic/i.test(path)) return 'study-planning';
+  return 'api';
+}
+
+function safeRoute(path = '') {
+  return path.split('/').map((segment) => {
+    if (/^[0-9]+$/.test(segment) || /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(segment) || /^[A-Za-z0-9_-]{28,}$/.test(segment)) return ':id';
+    return segment.slice(0, 60);
+  }).join('/').slice(0, 180);
 }

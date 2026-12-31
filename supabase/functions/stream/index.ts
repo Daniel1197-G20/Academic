@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { withSentry } from '../_shared/sentry.ts';
 import { StreamChat } from 'npm:stream-chat@9.54.0';
 
 const corsHeaders = {
@@ -44,7 +45,7 @@ function errorResponse(error: unknown) {
   return fail('Stream communication could not be completed. Please try again.', 502, 'STREAM_REQUEST_FAILED');
 }
 
-Deno.serve(async (request) => {
+Deno.serve(withSentry('stream', async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return fail('Method not allowed.', 405);
 
@@ -284,7 +285,7 @@ Deno.serve(async (request) => {
   } catch (error) {
     return errorResponse(error);
   }
-});
+}));
 
 async function pairHash(members: string[]) {
   const sorted = [...members].sort();

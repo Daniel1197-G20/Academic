@@ -6,7 +6,7 @@
  * answers for server-side evaluation and topic mastery updates.
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   FileCheck2,
   CheckCircle2,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Button, Badge } from '../ui';
 import { api } from '../../services/api/client';
+import { supabase } from '../../lib/supabase/client';
 
 export function PracticeDrillRunner({
   drillData,
@@ -31,9 +32,37 @@ export function PracticeDrillRunner({
   const [selectedAnswers, setSelectedAnswers] = useState({}); // { [questionId]: 'A' }
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
+  const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.ceil((new Date(drillData?.expiresAt || Date.now() + 15 * 60000).getTime() - Date.now()) / 1000)));
+  const [marked, setMarked] = useState({});
 
   const questions = drillData?.questions || [];
   const currentQ = questions[currentIndex];
+
+  useEffect(() => {
+    const remote = Object.fromEntries((drillData?.savedAnswers || []).filter((answer) => answer.selected_option).map((answer) => [answer.question_id, answer.selected_option]));
+    let cached = {};
+    try { cached = JSON.parse(window.localStorage.getItem(`sabihub_assessment_${drillData?.attemptId}`) || '{}'); } catch {}
+    const merged = { ...remote, ...cached };
+    setSelectedAnswers(merged);
+    if (drillData?.backend === 'supabase') {
+      Object.entries(cached).forEach(([questionId, selectedOption]) => {
+        supabase.rpc('save_student_assessment_answer', { p_attempt_id: drillData.attemptId, p_question_id: questionId, p_selected_option: selectedOption }).catch(() => {});
+      });
+    }
+  }, [drillData?.attemptId]);
+
+  useEffect(() => {
+    if (!drillData?.attemptId) return;
+    try { window.localStorage.setItem(`sabihub_assessment_${drillData.attemptId}`, JSON.stringify(selectedAnswers)); } catch {}
+  }, [drillData?.attemptId, selectedAnswers]);
+
+  useEffect(() => {
+    if (result || !drillData?.expiresAt) return undefined;
+    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((new Date(drillData.expiresAt).getTime() - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [drillData?.expiresAt, result]);
 
   // Safely parse options whether stringified JSON or native Array
   const currentOptions = useMemo(() => {
@@ -56,6 +85,10 @@ export function PracticeDrillRunner({
       ...prev,
       [currentQ.id]: optId
     }));
+    const saved = drillData.backend === 'supabase'
+      ? supabase.rpc('save_student_assessment_answer', { p_attempt_id: drillData.attemptId, p_question_id: currentQ.id, p_selected_option: optId })
+      : api.request('/api/practice/answer', { method: 'POST', body: JSON.stringify({ attemptId: drillData.attemptId, questionId: currentQ.id, selectedOption: optId }) });
+    saved.then(({ error }) => { if (error) throw error; }).catch((error) => showToast?.({ type: 'error', title: 'Answer not saved', message: error.message }));
   };
 
   const handleSubmit = async () => {
@@ -66,16 +99,23 @@ export function PracticeDrillRunner({
         selectedOption: opt
       }));
 
-      const res = await api.request('/api/practice/submit', {
-        method: 'POST',
-        body: JSON.stringify({
-          attemptId: drillData.attemptId,
-          answers: payloadAnswers,
-          timeSpentSeconds: 60
-        })
-      });
+      let res;
+      if (drillData.backend === 'supabase') {
+        const { data, error } = await supabase.rpc('submit_student_assessment', {
+          p_attempt_id: drillData.attemptId,
+          p_answers: Object.fromEntries(payloadAnswers.map((answer) => [answer.questionId, answer.selectedOption]))
+        });
+        if (error) throw error;
+        res = data;
+      } else {
+        res = await api.request('/api/practice/submit', {
+          method: 'POST',
+          body: JSON.stringify({ attemptId: drillData.attemptId, answers: payloadAnswers, timeSpentSeconds: Math.max(0, (drillData.durationMinutes || 15) * 60 - secondsLeft) })
+        });
+      }
 
       setResult(res);
+      try { window.localStorage.removeItem(`sabihub_assessment_${drillData.attemptId}`); } catch {}
       showToast?.({
         type: 'success',
         title: 'Drill Evaluated',
@@ -88,6 +128,10 @@ export function PracticeDrillRunner({
       setSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (secondsLeft === 0 && !result && !submitting && questions.length) handleSubmit();
+  }, [secondsLeft, result, submitting, questions.length]);
 
   if (!currentQ && !result) {
     return (
@@ -116,7 +160,7 @@ export function PracticeDrillRunner({
                 {result.passed ? 'Drill Completed Successfully' : 'Drill Completed — Review Recommended'}
               </h3>
               <p className="text-xs text-muted dark:text-white/60 mt-0.5">
-                Answered {result.correctCount} of {result.totalQuestions} correctly. Topic mastery has been updated.
+                {result.correctCount} correct · {result.incorrectCount ?? 0} incorrect · {result.unansweredCount ?? 0} unanswered · {Math.ceil((result.timeSpentSeconds || 0) / 60)} min
               </p>
             </div>
           </div>
@@ -124,6 +168,8 @@ export function PracticeDrillRunner({
             {result.passed ? 'Passed' : 'Needs Practice'}
           </Badge>
         </div>
+
+        {result.topicBreakdown?.length > 0 && <div className="grid sm:grid-cols-2 gap-2">{result.topicBreakdown.map((topic) => <div key={topic.topicId || 'general'} className="rounded-lg bg-[#DDEFE5]/60 dark:bg-[#176B4D]/15 p-3 text-xs"><b>{topic.topicName || topic.topicId || 'General'}</b><span className="float-right">{topic.correct}/{topic.total} · {topic.percentage}%</span></div>)}</div>}
 
         {/* Detailed Breakdown */}
         <div className="space-y-4 max-h-[420px] overflow-y-auto pr-1">
@@ -167,9 +213,11 @@ export function PracticeDrillRunner({
       {/* Header with progress */}
       <div className="flex items-center justify-between border-b border-border dark:border-border/15 pb-3 text-xs">
         <div className="flex items-center gap-2">
+          <span className="font-bold text-ink dark:text-white">{drillData.courseCode || ''} {drillData.courseTitle || ''}</span>
           <Badge variant="academic">Question {currentIndex + 1} of {questions.length}</Badge>
           <span className="text-muted dark:text-white/60 capitalize">{currentQ.difficulty}</span>
         </div>
+        <div className={`font-mono font-bold ${secondsLeft < 60 ? 'text-red-600' : 'text-[#176B4D]'}`} aria-live="polite">{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</div>
         <button
           type="button"
           onClick={onCancel}
@@ -178,6 +226,9 @@ export function PracticeDrillRunner({
           Exit Drill
         </button>
       </div>
+
+      <div className="h-1.5 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden"><div className="h-full bg-[#176B4D] transition-all" style={{ width: `${((currentIndex + 1) / Math.max(1, questions.length)) * 100}%` }} /></div>
+      <div className="flex gap-1.5 overflow-x-auto py-1" aria-label="Question navigation">{questions.map((q, index) => <button key={q.id} type="button" onClick={() => setCurrentIndex(index)} aria-label={`Question ${index + 1}${marked[q.id] ? ', marked for review' : ''}`} className={`shrink-0 w-9 h-9 rounded-lg text-xs font-bold ${index === currentIndex ? 'bg-[#176B4D] text-white' : selectedAnswers[q.id] ? 'bg-[#DDEFE5] text-[#176B4D]' : 'bg-gray-100 dark:bg-white/10 text-muted'} ${marked[q.id] ? 'ring-2 ring-amber-400' : ''}`}>{index + 1}</button>)}</div>
 
       {/* Question Prompt */}
       <div>
@@ -207,6 +258,8 @@ export function PracticeDrillRunner({
         })}
       </div>
 
+      <button type="button" onClick={() => setMarked((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))} className="text-xs text-amber-700 dark:text-amber-300 font-semibold">{marked[currentQ.id] ? 'Remove review mark' : 'Mark for review'}</button>
+
       {/* Navigation & Submit Bar */}
       <div className="flex items-center justify-between pt-3 border-t border-border dark:border-border/15">
         <Button
@@ -220,24 +273,17 @@ export function PracticeDrillRunner({
         </Button>
 
         {currentIndex < questions.length - 1 ? (
-          <Button
-            variant="academic"
-            size="sm"
-            onClick={() => setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))}
-            className="cursor-pointer"
-          >
-            Next Question
-          </Button>
+          <Button variant="academic" size="sm" onClick={() => setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))}>Next</Button>
         ) : (
           <Button
             variant="academic"
             size="sm"
             onClick={handleSubmit}
-            disabled={submitting || Object.keys(selectedAnswers).length === 0}
+            disabled={submitting}
             icon={submitting ? Loader2 : CheckCircle2}
             className="bg-[#176B4D] hover:bg-[#12543C] text-white cursor-pointer"
           >
-            Submit for Evaluation
+            Submit Assessment
           </Button>
         )}
       </div>

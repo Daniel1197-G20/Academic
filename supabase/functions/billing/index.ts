@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { withSentry } from '../_shared/sentry.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -43,7 +44,7 @@ function periodActive(sub: any) {
   return inPeriod && ['active', 'trialing', 'non_renewing', 'past_due'].includes(sub.status);
 }
 
-Deno.serve(async (request) => {
+Deno.serve(withSentry('billing', async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return fail('Method not allowed.', 405);
 
@@ -365,4 +366,4 @@ Deno.serve(async (request) => {
     console.error('Billing function error:', error);
     return fail(error instanceof Error ? error.message : 'Billing request failed.', (error as any)?.status || 500, (error as any)?.code);
   }
-});
+}));

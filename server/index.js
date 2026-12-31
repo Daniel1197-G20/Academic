@@ -1,3 +1,4 @@
+import './instrumentation.js';
 import http from 'http';
 import { initializeDatabase } from './db.js';
 import { handleApiRequest } from './api.js';

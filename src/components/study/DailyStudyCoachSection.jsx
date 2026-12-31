@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { Button, Badge, Modal, Input, Select, ProgressBar } from '../ui';
 import { api } from '../../services/api/client';
+import { supabase } from '../../lib/supabase/client';
 import { EducationalVideoRecommendationsSection } from './EducationalVideoRecommendationsSection';
 
 export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDiscussVideo, showToast }) {
@@ -64,7 +65,10 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
       const [planResult, prefResult, questionsResult] = await Promise.allSettled([
         api.request('/api/study/daily-plan'),
         api.request('/api/study/preferences'),
-        api.request('/api/study/daily-questions')
+        supabase.rpc('get_daily_student_questions', { p_limit: 5 }).then(({ data, error }) => {
+          if (error) throw error;
+          return { success: true, ...data };
+        })
       ]);
       if (requestId !== loadRequestIdRef.current) return;
 

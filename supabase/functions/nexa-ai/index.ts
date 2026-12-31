@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { withSentry } from '../_shared/sentry.ts';
 import { VERIFIED_EDUCATIONAL_VIDEOS } from '../../../shared/verified-educational-videos.js';
 
 const corsHeaders = {
@@ -209,7 +210,7 @@ async function refundUsage(userId: string, featureCode: string, periodStart: str
   }
 }
 
-Deno.serve(async (request) => {
+Deno.serve(withSentry('nexa-ai', async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return fail('Method not allowed.', 405);
 
@@ -413,4 +414,4 @@ Deno.serve(async (request) => {
       'X-Accel-Buffering': 'no',
     },
   });
-});
+}));

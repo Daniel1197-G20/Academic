@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { withSentry } from '../_shared/sentry.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -70,7 +71,7 @@ async function markProcessed(admin: ReturnType<typeof adminClient>, eventId: str
   if (error) throw error;
 }
 
-Deno.serve(async (request) => {
+Deno.serve(withSentry('paystack-webhook', async (request) => {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const secret = Deno.env.get('PAYSTACK_WEBHOOK_SECRET');
   if (!secret) return json({ error: 'Webhook signing secret is not configured.' }, 503);
@@ -182,4 +183,4 @@ Deno.serve(async (request) => {
     console.error('Paystack webhook processing failed:', error);
     return json({ error: error instanceof Error ? error.message : 'Webhook processing failed.' }, 500);
   }
-});
+}));

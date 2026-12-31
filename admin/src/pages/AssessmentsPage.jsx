@@ -22,6 +22,7 @@ export function AssessmentsPage() {
   const [activeTab, setActiveTab] = useState('questions'); // 'questions' | 'attempts' | 'subjects'
   const [questions, setQuestions] = useState([]);
   const [subjects, setSubjects] = useState([]);
+  const [topics, setTopics] = useState([]);
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -34,6 +35,8 @@ export function AssessmentsPage() {
   // Question Creator / Editor Modal State
   const [questionModal, setQuestionModal] = useState({ open: false, editingQuestion: null });
   const [formSubjectId, setFormSubjectId] = useState('');
+  const [formTopicId, setFormTopicId] = useState('');
+  const [formCategory, setFormCategory] = useState('');
   const [formQuestionText, setFormQuestionText] = useState('');
   const [formDifficulty, setFormDifficulty] = useState('intermediate');
   const [formOptions, setFormOptions] = useState([
@@ -55,7 +58,7 @@ export function AssessmentsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [questionsRes, subjectsRes, attemptsRes] = await Promise.all([
+      const [questionsRes, subjectsRes, attemptsRes, topicsRes] = await Promise.all([
         supabase
           .from('question_bank')
           .select(`
@@ -68,6 +71,8 @@ export function AssessmentsPage() {
             explanation,
             status,
             subject_id,
+            topic_id,
+            category,
             created_at,
             subjects:subject_id (
               id,
@@ -95,12 +100,14 @@ export function AssessmentsPage() {
             )
           `)
           .order('started_at', { ascending: false }),
+        supabase.from('topics').select('id, subject_id, name').eq('is_active', true).order('display_order'),
       ]);
 
       if (questionsRes.error) throw new Error(questionsRes.error.message);
       setQuestions(questionsRes.data || []);
       setSubjects(subjectsRes.data || []);
       setAttempts(attemptsRes.data || []);
+      setTopics(topicsRes.data || []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -116,6 +123,8 @@ export function AssessmentsPage() {
   const openNewQuestionModal = () => {
     setQuestionModal({ open: true, editingQuestion: null });
     setFormSubjectId(subjects[0]?.id || '');
+    setFormTopicId('');
+    setFormCategory('');
     setFormQuestionText('');
     setFormDifficulty('intermediate');
     setFormOptions([
@@ -133,6 +142,8 @@ export function AssessmentsPage() {
   const openEditQuestionModal = (q) => {
     setQuestionModal({ open: true, editingQuestion: q });
     setFormSubjectId(q.subject_id || '');
+    setFormTopicId(q.topic_id || '');
+    setFormCategory(q.category || '');
     setFormQuestionText(q.question || '');
     setFormDifficulty(q.difficulty || 'intermediate');
     setFormOptions(Array.isArray(q.options) ? q.options : []);
@@ -161,6 +172,8 @@ export function AssessmentsPage() {
     try {
       const payload = {
         subject_id: formSubjectId || null,
+        topic_id: formTopicId || null,
+        category: formCategory.trim() || null,
         question: formQuestionText.trim(),
         difficulty: formDifficulty,
         question_type: 'multiple_choice',
@@ -547,6 +560,11 @@ export function AssessmentsPage() {
               </select>
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+              <label className="space-y-1.5 block"><span className="text-xs font-semibold text-ink">Course Topic</span><select value={formTopicId} onChange={(e) => setFormTopicId(e.target.value)} className="w-full px-3 py-2 rounded-btn border border-border text-xs text-ink bg-canvas"><option value="">No topic</option>{topics.filter((topic) => topic.subject_id === formSubjectId).map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</select></label>
+              <label className="space-y-1.5 block"><span className="text-xs font-semibold text-ink">Category</span><input value={formCategory} onChange={(e) => setFormCategory(e.target.value)} placeholder="e.g. Algorithms" className="w-full px-3 py-2 rounded-btn border border-border text-xs text-ink bg-canvas" /></label>
+            </div>
+
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-ink">Question Prompt</label>
               <textarea
@@ -567,6 +585,9 @@ export function AssessmentsPage() {
                   onChange={(e) => setFormDifficulty(e.target.value)}
                   className="w-full px-3 py-2 rounded-btn border border-border text-xs text-ink bg-canvas"
                 >
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
                   <option value="beginner">Beginner</option>
                   <option value="intermediate">Intermediate</option>
                   <option value="advanced">Advanced</option>
