@@ -195,6 +195,7 @@ function AppContent() {
 
   // Shell State & Modals
   const [activeTab, setActiveTab] = useState(resolveInitialRoute);
+  const [pendingAssessmentTask, setPendingAssessmentTask] = useState(null);
   const [initialChatChannelId, setInitialChatChannelId] = useState(() => new URLSearchParams(window.location.search).get('channel_id'));
   const [selectedPlanForAuth, setSelectedPlanForAuth] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
@@ -978,6 +979,10 @@ function AppContent() {
                     onRefreshData={fetchAllData}
                     onToggleTopic={handleToggleTopic}
                     onNavigateTab={navigateRoute}
+                    onLaunchAssessment={(task) => {
+                      setPendingAssessmentTask(task);
+                      navigateRoute('learning');
+                    }}
                     showToast={addToast}
                   />
                 )}
@@ -1268,6 +1273,8 @@ function AppContent() {
                   <LearningWorkspacePage
                     userProfile={userProfile}
                     onNavigateTab={navigateRoute}
+                    initialAssessmentTask={pendingAssessmentTask}
+                    onClearInitialAssessmentTask={() => setPendingAssessmentTask(null)}
                     showToast={addToast}
                   />
                 )}

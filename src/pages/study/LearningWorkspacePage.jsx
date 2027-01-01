@@ -51,6 +51,7 @@ import { EducationalVideoRecommendationsSection } from '../../components/study/E
 import { AcademicAnalysisSection } from '../../components/study/AcademicAnalysisSection';
 import { DocumentLearningSection } from '../../components/study/DocumentLearningSection';
 import { PracticeDrillRunner } from '../../components/study/PracticeDrillRunner';
+import { ComputerSciencePracticeSection } from '../../components/study/ComputerSciencePracticeSection';
 import { SubscriptionQuotaPanel } from '../../components/billing/SubscriptionQuotaPanel';
 import { useBilling } from '../../context/BillingContext';
 import './nexa-chat.css';
@@ -58,6 +59,8 @@ import './nexa-chat.css';
 export function LearningWorkspacePage({
   userProfile,
   onNavigateTab,
+  initialAssessmentTask,
+  onClearInitialAssessmentTask,
   showToast
 }) {
   const { refetchBilling, canAccess, getRemaining } = useBilling();
@@ -135,6 +138,7 @@ export function LearningWorkspacePage({
 
   // Handle Launching a Practice Drill
   const handleStartDrill = async (options = {}) => {
+    if (drillLoading) return;
     const featureCode = (options.mode || drillMode) === 'advanced' ? 'TEST_PREP_ADVANCED' : 'TEST_PREP_BASIC';
     if (!canAccess(featureCode) || getRemaining(featureCode) === 0) {
       showToast?.({ type: 'info', title: 'Assessment Drill unavailable', message: 'This drill allowance is unavailable on your plan or has been used for this month.' });
@@ -153,11 +157,12 @@ export function LearningWorkspacePage({
         p_subject_id: subjectId,
         p_topic_id: options.topicId || dailyQuestion?.topicId || null,
         p_question_count: options.limit || 5,
-        p_duration_minutes: 15,
-        p_feature_code: featureCode
+        p_duration_minutes: Number(options.durationMinutes) || 15,
+        p_feature_code: featureCode,
+        p_difficulty: options.difficulty || null
       });
       if (error) throw error;
-      const drill = { ...data, backend: 'supabase' };
+      const drill = { ...data, backend: 'supabase', coachTaskId: options.coachTaskId || null };
 
       if (drill) {
         await refetchBilling();
@@ -179,6 +184,17 @@ export function LearningWorkspacePage({
       setDrillLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!initialAssessmentTask) return;
+    onClearInitialAssessmentTask?.();
+    handleStartDrill({
+      subjectId: initialAssessmentTask.subjectId,
+      topicId: initialAssessmentTask.topicId,
+      durationMinutes: initialAssessmentTask.estimatedDurationMinutes,
+      coachTaskId: initialAssessmentTask.id
+    });
+  }, [initialAssessmentTask]);
 
   // Discuss a specific topic or video with NEXA
   const handleDiscussWithNexa = (promptText) => {
@@ -257,6 +273,7 @@ export function LearningWorkspacePage({
           { id: 'overview', label: 'Overview', icon: BookOpen },
           { id: 'nexa', label: 'NEXA Tutor', icon: BrainCircuit },
           { id: 'practice', label: 'Daily Practice', icon: FileCheck2 },
+          { id: 'cs_practice', label: 'CS Practice', icon: FileCheck2 },
           { id: 'videos', label: 'Recommended Videos', icon: Video },
           { id: 'materials', label: 'My Materials', icon: FileText },
           { id: 'progress', label: 'Academic Progress', icon: BarChart2 }
@@ -471,6 +488,15 @@ export function LearningWorkspacePage({
       )}
 
       {/* ── SECTION C: DAILY PRACTICE ── */}
+      {activeSection === 'cs_practice' && (
+        <ComputerSciencePracticeSection
+          onStartDrill={(opts) => handleStartDrill(opts)}
+          drillLoading={drillLoading}
+          canStart={canAccess('TEST_PREP_BASIC') && getRemaining('TEST_PREP_BASIC') !== 0}
+          showToast={showToast}
+        />
+      )}
+
       {activeSection === 'practice' && (
         <div className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -510,7 +536,24 @@ export function LearningWorkspacePage({
 
               <PracticeDrillRunner
                 drillData={activeDrill}
-                onComplete={() => {
+                onComplete={async (result) => {
+                  const coachTaskId = activeDrill?.coachTaskId;
+                  const verifiedAttemptId = result?.attemptId || result?.id || activeDrill?.attemptId || null;
+                  if (coachTaskId && verifiedAttemptId) {
+                    try {
+                      await api.request(`/api/study/daily-tasks/${coachTaskId}/complete`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          verifiedAttemptId,
+                          spentSeconds: result?.timeSpentSeconds || 0
+                        })
+                      });
+                      syncEngine.broadcastUpdate(SYNC_EVENTS.STUDY_PLAN_UPDATED, { action: 'complete_task', taskId: coachTaskId });
+                    } catch (err) {
+                      showToast?.({ type: 'error', title: 'Task Completion Failed', message: err.message });
+                    }
+                  }
+                  syncEngine.broadcastUpdate(SYNC_EVENTS.ACADEMIC_UPDATED, { action: 'assessment_completed' });
                   fetchWorkspaceData();
                   showToast?.({
                     type: 'success',

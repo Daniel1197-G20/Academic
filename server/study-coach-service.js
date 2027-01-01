@@ -519,6 +519,18 @@ export async function completeDailyStudyTask(userId, taskId, {
   }
 
   const task = taskRes.rows[0];
+  if (task.status === 'completed') {
+    const planRes = await db.query(`SELECT plan_date FROM daily_study_plans WHERE id = $1;`, [task.daily_plan_id]);
+    const pDate = planRes.rows[0]?.plan_date ? new Date(planRes.rows[0].plan_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    return fetchPlanWithTasks(userId, pDate);
+  }
+
+  if (!verifiedSessionId && !verifiedAttemptId) {
+    const err = new Error('Verified study session or assessment attempt is required to complete this task');
+    err.statusCode = 400;
+    throw err;
+  }
+
   let actualDuration = Number(spentSeconds || 0);
 
   // If session ID provided, verify against authoritative student_study_sessions
@@ -545,10 +557,8 @@ export async function completeDailyStudyTask(userId, taskId, {
     }
   }
 
-  // Fallback: If student manually toggled with no attached telemetry,
-  // allow with nominal duration clamped to minimum 60s
-  if (actualDuration === 0) {
-    actualDuration = Math.max(60, Number(task.estimated_duration_minutes) * 60);
+  if (actualDuration <= 0) {
+    actualDuration = 60;
   }
 
   const now = new Date().toISOString();

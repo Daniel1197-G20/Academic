@@ -34,6 +34,7 @@ import {
 import { Button, Badge, Modal, Input, Select, ProgressBar } from '../ui';
 import { api } from '../../services/api/client';
 import { supabase } from '../../lib/supabase/client';
+import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { EducationalVideoRecommendationsSection } from './EducationalVideoRecommendationsSection';
 
 export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDiscussVideo, showToast }) {
@@ -44,6 +45,8 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
   const [loadError, setLoadError] = useState(null);
   const loadRequestIdRef = useRef(0);
   const [regenerating, setRegenerating] = useState(false);
+  const [launchingTaskId, setLaunchingTaskId] = useState(null);
+  const [skippingTaskId, setSkippingTaskId] = useState(null);
   const [isPrefsModalOpen, setIsPrefsModalOpen] = useState(false);
   const [showQuestionsPreview, setShowQuestionsPreview] = useState(false);
 
@@ -114,6 +117,16 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
 
   useEffect(() => {
     fetchDailyPlanAndPrefs();
+    const unsubPlan = syncEngine.subscribe(SYNC_EVENTS.STUDY_PLAN_UPDATED, () => {
+      fetchDailyPlanAndPrefs();
+    });
+    const unsubAcademic = syncEngine.subscribe(SYNC_EVENTS.ACADEMIC_UPDATED, () => {
+      fetchDailyPlanAndPrefs();
+    });
+    return () => {
+      unsubPlan();
+      unsubAcademic();
+    };
   }, [fetchDailyPlanAndPrefs]);
 
   const handleRegeneratePlan = async () => {
@@ -131,22 +144,24 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
     }
   };
 
-  const handleCompleteTask = async (task) => {
+  const handleLaunchTask = async (task) => {
+    if (launchingTaskId || task.status === 'completed' || task.status === 'skipped') return;
+    const isDiagnostic = task.activityType === 'practice_drill' || task.actionRoute === '/study/drill';
+    setLaunchingTaskId(task.id);
     try {
-      const res = await api.request(`/api/study/daily-tasks/${task.id}/complete`, {
-        method: 'POST',
-        body: JSON.stringify({ spentSeconds: task.estimatedDurationMinutes * 60 })
-      });
-      if (res && res.plan) {
-        setDailyPlan(res.plan);
-        showToast?.({ type: 'success', title: 'Task Completed! 🎉', message: `Great work on "${task.title}".` });
+      if (isDiagnostic) {
+        await onOpenDrill?.(task);
+      } else {
+        await onStartTaskSession?.(task);
       }
-    } catch (err) {
-      showToast?.({ type: 'error', title: 'Error', message: err.message });
+    } finally {
+      setLaunchingTaskId(null);
     }
   };
 
   const handleSkipTask = async (taskId) => {
+    if (skippingTaskId) return;
+    setSkippingTaskId(taskId);
     try {
       const res = await api.request(`/api/study/daily-tasks/${taskId}/status`, {
         method: 'PATCH',
@@ -158,6 +173,8 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
       }
     } catch (err) {
       showToast?.({ type: 'error', title: 'Error', message: err.message });
+    } finally {
+      setSkippingTaskId(null);
     }
   };
 
@@ -208,8 +225,9 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
   }
 
   const tasks = dailyPlan?.tasks || [];
-  const completedTasks = tasks.filter(t => t.status === 'completed');
-  const pendingTasks = tasks.filter(t => t.status !== 'completed');
+  const actionableTasks = tasks.filter(t => t.status !== 'skipped');
+  const completedTasks = actionableTasks.filter(t => t.status === 'completed');
+  const pendingTasks = actionableTasks.filter(t => t.status !== 'completed');
 
   return (
     <div className="space-y-4">
@@ -375,7 +393,7 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
 
       {/* ── Today's Tasks List ── */}
       <div className="space-y-2.5">
-        {tasks.length === 0 ? (
+        {actionableTasks.length === 0 ? (
           <div className="bg-white dark:bg-surface-raised border border-border dark:border-border/15 rounded-card p-8 text-center space-y-3">
             <div className="w-10 h-10 rounded-2xl bg-academic-50 text-academic flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-5 h-5 text-academic" />
@@ -386,10 +404,13 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
             </Button>
           </div>
         ) : (
-          tasks.map((task) => {
+          actionableTasks.map((task) => {
             const isCompleted = task.status === 'completed';
             const isUrgent = task.priority === 'urgent';
             const isHigh = task.priority === 'high';
+            const isDiagnostic = task.activityType === 'practice_drill' || task.actionRoute === '/study/drill';
+            const isLaunching = launchingTaskId === task.id;
+            const isSkipping = skippingTaskId === task.id;
 
             return (
               <div
@@ -405,18 +426,17 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <button
-                    type="button"
-                    onClick={() => !isCompleted && handleCompleteTask(task)}
+                  <div
                     className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                       isCompleted
                         ? 'bg-emerald-600 text-white'
-                        : 'border border-border dark:border-[#8FC9AE]/35 hover:border-academic dark:hover:border-[#8FC9AE] text-transparent hover:text-academic dark:hover:text-[#8FC9AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-academic'
+                        : 'border border-border dark:border-[#8FC9AE]/35 text-transparent'
                     }`}
-                    title={isCompleted ? 'Completed' : 'Mark Task as Completed'}
+                    title={isCompleted ? 'Completed' : 'Pending'}
+                    aria-label={isCompleted ? 'Completed' : 'Pending'}
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                  </button>
+                  </div>
 
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -447,19 +467,21 @@ export function DailyStudyCoachSection({ onStartTaskSession, onOpenDrill, onDisc
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                     <button
                       type="button"
+                      disabled={isSkipping || isLaunching}
                       onClick={() => handleSkipTask(task.id)}
-                      className="px-2.5 py-1 text-[11px] text-muted dark:text-[#A8B8AE] hover:text-ink dark:hover:text-white transition-colors"
+                      className="px-2.5 py-1 text-[11px] text-muted dark:text-[#A8B8AE] hover:text-ink dark:hover:text-white transition-colors disabled:opacity-50"
                     >
-                      Skip
+                      {isSkipping ? 'Skipping...' : 'Skip'}
                     </button>
                     <Button
                       variant="academic"
                       size="sm"
-                      onClick={() => onStartTaskSession?.(task)}
+                      disabled={isLaunching || isSkipping}
+                      onClick={() => handleLaunchTask(task)}
                       icon={Play}
                       className="shadow-tactile-btn text-xs py-1.5"
                     >
-                      Start Task
+                      {isLaunching ? 'Starting...' : isDiagnostic ? 'Start Assessment' : 'Start Studying'}
                     </Button>
                   </div>
                 )}

@@ -13,10 +13,28 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../services/api/client';
 
+const SESSION_STORAGE_KEY = 'sabihub_active_study_session';
+
+function readPersistedSession() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.activeSession && (parsed.sessionStatus === 'active' || parsed.sessionStatus === 'paused')) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 export function useStudySessionTracker({ showToast, onSessionCompleted } = {}) {
-  const [activeSession, setActiveSession] = useState(null);
-  const [sessionStatus, setSessionStatus] = useState('idle'); // 'idle' | 'active' | 'paused' | 'completed'
-  const [activeSeconds, setActiveSeconds] = useState(0);
+  const persisted = useRef(readPersistedSession());
+  const [activeSession, setActiveSession] = useState(() => persisted.current?.activeSession || null);
+  const [sessionStatus, setSessionStatus] = useState(() => persisted.current?.sessionStatus || 'idle'); // 'idle' | 'active' | 'paused' | 'completed'
+  const [activeSeconds, setActiveSeconds] = useState(() => Number(persisted.current?.activeSeconds || 0));
   const [isTabVisible, setIsTabVisible] = useState(true);
   const [isUserActive, setIsUserActive] = useState(true);
   const [recentSessions, setRecentSessions] = useState([]);
@@ -132,9 +150,26 @@ export function useStudySessionTracker({ showToast, onSessionCompleted } = {}) {
     };
   }, [sessionStatus, activeSession, isUserActive]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (activeSession && (sessionStatus === 'active' || sessionStatus === 'paused')) {
+        window.localStorage.setItem(
+          SESSION_STORAGE_KEY,
+          JSON.stringify({ activeSession, sessionStatus, activeSeconds })
+        );
+      } else {
+        window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeSession, sessionStatus, activeSeconds]);
+
   // ── Actions ──
 
-  const startSession = async ({ subjectId = null, topicId = null, studyPlanId = null } = {}) => {
+  const startSession = async ({ subjectId = null, topicId = null, studyPlanId = null, source = 'study_timer', taskId = null } = {}) => {
+    if (activeSession || loading) return;
     setLoading(true);
     try {
       const data = await api.request('/api/study/sessions/start', {
@@ -143,7 +178,8 @@ export function useStudySessionTracker({ showToast, onSessionCompleted } = {}) {
           subjectId,
           topicId,
           studyPlanId,
-          source: 'study_timer',
+          taskId,
+          source,
           deviceInfo: {
             userAgent: navigator.userAgent,
             screenWidth: window.innerWidth
@@ -152,7 +188,7 @@ export function useStudySessionTracker({ showToast, onSessionCompleted } = {}) {
       });
 
       if (data && data.session) {
-        setActiveSession(data.session);
+        setActiveSession({ ...data.session, taskId: taskId || data.session.taskId || null });
         setSessionStatus('active');
         setActiveSeconds(0);
         showToast?.({
@@ -198,6 +234,7 @@ export function useStudySessionTracker({ showToast, onSessionCompleted } = {}) {
     setLoading(true);
     try {
       const res = await api.request(`/api/study/sessions/${sessionId}/complete`, { method: 'POST' });
+      const completedTaskId = activeSession.taskId || null;
       setSessionStatus('completed');
       setActiveSession(null);
       showToast?.({
@@ -206,7 +243,7 @@ export function useStudySessionTracker({ showToast, onSessionCompleted } = {}) {
         message: `Saved ${Math.round((res.activeDurationSeconds || activeSeconds) / 60)} minutes of active study.`
       });
       fetchSessionHistory();
-      onSessionCompleted?.(res);
+      onSessionCompleted?.({ ...res, sessionId, taskId: completedTaskId });
     } catch (err) {
       showToast?.({ type: 'error', title: 'Error', message: err.message });
     } finally {

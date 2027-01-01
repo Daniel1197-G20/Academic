@@ -31,6 +31,8 @@ import { useStudySessionTracker } from '../../hooks/useStudySessionTracker';
 import { StudySessionTimerWidget } from '../../components/study/StudySessionTimerWidget';
 import { DailyStudyCoachSection } from '../../components/study/DailyStudyCoachSection';
 import { LearningStreakCard } from '../../components/study/LearningStreakCard';
+import { useLearningActivityTracker } from '../../hooks/useLearningActivityTracker';
+import { getTodayObjectives, getCalendarActivityMap, toDateKey } from '../../lib/study/studyPlannerUtils';
 
 export function StudyPlannerPage({
   studyPlans = [],
@@ -38,8 +40,10 @@ export function StudyPlannerPage({
   onRefreshData,
   onToggleTopic,
   onNavigateTab,
+  onLaunchAssessment,
   showToast
 }) {
+  useLearningActivityTracker('study_plan_task');
   // Calendar month state
   const [viewDate, setViewDate] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
@@ -52,7 +56,21 @@ export function StudyPlannerPage({
   // Active study session telemetry tracker hook
   const studyTracker = useStudySessionTracker({
     showToast,
-    onSessionCompleted: () => {
+    onSessionCompleted: async (res) => {
+      if (res?.taskId && (res?.sessionId || res?.id)) {
+        try {
+          await api.request(`/api/study/daily-tasks/${res.taskId}/complete`, {
+            method: 'POST',
+            body: JSON.stringify({
+              verifiedSessionId: res.sessionId || res.id,
+              spentSeconds: res.activeDurationSeconds || 0
+            })
+          });
+          syncEngine.broadcastUpdate(SYNC_EVENTS.STUDY_PLAN_UPDATED, { action: 'complete_task', taskId: res.taskId });
+        } catch (err) {
+          showToast?.({ type: 'error', title: 'Task Completion Failed', message: err.message });
+        }
+      }
       onRefreshData?.();
     }
   });
@@ -99,24 +117,14 @@ export function StudyPlannerPage({
     return activeStudyPlans.reduce((sum, p) => sum + (p.topics ? p.topics.filter(t => t.is_completed).length : 0), 0);
   }, [activeStudyPlans]);
 
-  // Focus objectives from active study plans (no artificial times/durations)
+  // Focus objectives genuinely scheduled or due today
   const todayObjectives = useMemo(() => {
-    const objectives = [];
-    for (const plan of activeStudyPlans) {
-      if (plan.topics) {
-        for (const topic of plan.topics) {
-          objectives.push({
-            id: topic.id,
-            subject: plan.subject,
-            topicTitle: topic.title,
-            isCompleted: !!topic.is_completed,
-            planId: plan.id
-          });
-        }
-      }
-    }
-    return objectives;
+    return getTodayObjectives(activeStudyPlans);
   }, [activeStudyPlans]);
+
+  const calendarActivityMap = useMemo(() => {
+    return getCalendarActivityMap(activeStudyPlans, studyTracker.recentSessions || []);
+  }, [activeStudyPlans, studyTracker.recentSessions]);
 
   // Calendar calculations
   const year = viewDate.getFullYear();
@@ -130,8 +138,21 @@ export function StudyPlannerPage({
   for (let i = 0; i < firstDay; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
-  const prevMonth = () => setViewDate(new Date(year, month - 1, 1));
-  const nextMonth = () => setViewDate(new Date(year, month + 1, 1));
+  const prevMonth = () => {
+    const next = new Date(year, month - 1, 1);
+    const maxDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    setViewDate(next);
+    setSelectedDay((d) => Math.min(d, maxDay));
+  };
+  const nextMonth = () => {
+    const next = new Date(year, month + 1, 1);
+    const maxDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    setViewDate(next);
+    setSelectedDay((d) => Math.min(d, maxDay));
+  };
+
+  const selectedDateKey = toDateKey(new Date(year, month, selectedDay));
+  const selectedAgenda = calendarActivityMap.get(selectedDateKey) || { sessions: [], deadlines: [] };
 
   // Handle Toggle Topic with Optimistic UI
   const handleToggleTopic = async (topicId, planSubject) => {
@@ -174,7 +195,7 @@ export function StudyPlannerPage({
     setIsCreatingPlan(true);
     try {
       const topicList = topicsInput
-        .split('\\n')
+        .split('\n')
         .map(t => t.trim())
         .filter(Boolean);
 
@@ -306,39 +327,49 @@ export function StudyPlannerPage({
         }}
       />
 
-      <section aria-label="Study overview" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
+      <section aria-label="Study overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="glass-stat rounded-2xl p-3.5 shadow-sm">
+          <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Study Streak</span>
+          <p className="mt-1 font-mono text-xl font-bold text-[#111827] dark:text-white">
+            {Number(streakData?.streak || 0)}d
+          </p>
+        </div>
+        <div className="glass-stat rounded-2xl p-3.5 shadow-sm">
           <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Total Study Hours</span>
           <p className="mt-1 font-mono text-xl font-bold text-[#111827] dark:text-white">
             {Number(streakData?.totalHours || 0).toFixed(1)}h
           </p>
         </div>
-        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
+        <div className="glass-stat rounded-2xl p-3.5 shadow-sm">
           <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Completed Topics</span>
           <p className="mt-1 font-mono text-xl font-bold text-[#176B4D] dark:text-[#8AC9A2]">
-            {completedTopics}
+            {completedTopics} <span className="text-xs font-normal text-[#667085] dark:text-white/50">/ {totalTopics}</span>
           </p>
         </div>
-        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
-          <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Total Objectives</span>
-          <p className="mt-1 font-mono text-xl font-bold text-[#111827] dark:text-white">
-            {totalTopics}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-black/5 bg-white/80 p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0D251B]/75">
+        <div className="glass-stat rounded-2xl p-3.5 shadow-sm">
           <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Completion</span>
           <p className="mt-1 font-mono text-xl font-bold text-[#176B4D] dark:text-[#8AC9A2]">
             {totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0}%
+          </p>
+        </div>
+        <div className="glass-stat col-span-2 rounded-2xl p-3.5 shadow-sm sm:col-span-1">
+          <span className="text-[11px] font-semibold text-[#667085] dark:text-white/60">Active Plans</span>
+          <p className="mt-1 font-mono text-xl font-bold text-[#111827] dark:text-white">
+            {activeStudyPlans.length}
           </p>
         </div>
       </section>
 
       {/* ── 2. DAILY AI STUDY COACH ─────────────────────────────────────── */}
       <DailyStudyCoachSection
+        onOpenDrill={(task) => {
+          onLaunchAssessment?.(task);
+        }}
         onStartTaskSession={(task) => {
           studyTracker.startSession({
             subjectId: task.subjectId,
             topicId: task.topicId,
+            taskId: task.id,
             source: 'study_coach_task'
           });
           showToast?.({
@@ -364,45 +395,6 @@ export function StudyPlannerPage({
         studyPlans={studyPlans}
         onFinish={onRefreshData}
       />
-
-      {/* ── 2. METRIC STRIP (Matching Section 2_1) ────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="glass-stat rounded-2xl p-4 flex flex-col justify-between">
-          <span className="text-[11px] font-bold text-[#667085] dark:text-white/60">Study Streak</span>
-          <div className="flex items-baseline gap-2 my-1">
-            <span className="text-2xl font-extrabold text-[#111827] dark:text-white font-mono">{streakData.streak}</span>
-            <span className="text-xs text-[#176B4D] dark:text-[#A7F3D0] font-semibold">days active</span>
-          </div>
-          <span className="text-[10px] text-[#667085] dark:text-white/50">Daily review cadence</span>
-        </div>
-
-        <div className="glass-stat rounded-2xl p-4 flex flex-col justify-between">
-          <span className="text-[11px] font-bold text-[#667085] dark:text-white/60">Hours Logged</span>
-          <div className="flex items-baseline gap-2 my-1">
-            <span className="text-2xl font-extrabold text-[#111827] dark:text-white font-mono">{streakData.totalHours}</span>
-            <span className="text-xs text-[#176B4D] dark:text-[#A7F3D0] font-semibold">hours total</span>
-          </div>
-          <span className="text-[10px] text-[#667085] dark:text-white/50">Tracked study sessions</span>
-        </div>
-
-        <div className="glass-stat rounded-2xl p-4 flex flex-col justify-between">
-          <span className="text-[11px] font-bold text-[#667085] dark:text-white/60">Topics Mastered</span>
-          <div className="flex items-baseline gap-2 my-1">
-            <span className="text-2xl font-extrabold text-[#111827] dark:text-white font-mono">{completedTopics}</span>
-            <span className="text-xs text-[#667085] dark:text-white/60 font-mono">of {totalTopics}</span>
-          </div>
-          <span className="text-[10px] text-[#667085] dark:text-white/50">{totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0}% syllabus covered</span>
-        </div>
-
-        <div className="glass-stat rounded-2xl p-4 flex flex-col justify-between">
-          <span className="text-[11px] font-bold text-[#667085] dark:text-white/60">Active Plans</span>
-          <div className="flex items-baseline gap-2 my-1">
-            <span className="text-2xl font-extrabold text-[#111827] dark:text-white font-mono">{studyPlans.length}</span>
-            <span className="text-xs text-[#176B4D] dark:text-[#A7F3D0] font-semibold">courses</span>
-          </div>
-          <span className="text-[10px] text-[#667085] dark:text-white/50">Current semester load</span>
-        </div>
-      </div>
 
       {/* ── 3. MAIN WORKSPACE (2-COLUMN REFERENCE LAYOUT) ─────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -446,21 +438,78 @@ export function StudyPlannerPage({
               {cells.map((d, i) => {
                 if (!d) return <div key={`empty-${i}`} className="h-9" />;
                 const isSelected = d === selectedDay;
+                const cellKey = toDateKey(new Date(year, month, d));
+                const cellActivity = calendarActivityMap.get(cellKey);
+                const hasActivity = Boolean(
+                  cellActivity && (cellActivity.sessions.length > 0 || cellActivity.deadlines.length > 0)
+                );
                 return (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setSelectedDay(d)}
-                    className={`h-9 rounded-xl text-xs font-semibold flex items-center justify-center transition-all ${
+                    className={`relative h-9 rounded-xl text-xs font-semibold flex items-center justify-center transition-all ${
                       isSelected
                         ? 'bg-[#176B4D] text-white font-bold shadow-sm'
                         : 'text-[#111827] dark:text-white/80 hover:bg-black/5 dark:hover:bg-white/10'
                     }`}
                   >
                     {d}
+                    {hasActivity && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute bottom-1 h-1 w-1 rounded-full ${
+                          isSelected ? 'bg-white' : 'bg-[#176B4D] dark:bg-[#8AC9A2]'
+                        }`}
+                      />
+                    )}
                   </button>
                 );
               })}
+            </div>
+
+            {/* Selected Date Agenda */}
+            <div className="mt-4 pt-3 border-t border-gray-200 dark:border-gray-800 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[#111827] dark:text-white">
+                  Agenda for {monthName} {selectedDay}, {year}
+                </span>
+                <span className="font-mono text-[11px] text-[#667085] dark:text-white/60">
+                  {selectedAgenda.sessions.length} sessions · {selectedAgenda.deadlines.length} due
+                </span>
+              </div>
+              {selectedAgenda.sessions.length === 0 && selectedAgenda.deadlines.length === 0 ? (
+                <p className="text-[11px] text-[#667085] dark:text-white/50">
+                  No study sessions or plan deadlines recorded for this date.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {selectedAgenda.deadlines.map((plan) => (
+                    <div
+                      key={`due-${plan.id}`}
+                      className="flex items-center justify-between rounded-lg bg-[#DDEFE5]/60 dark:bg-[#176B4D]/20 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="font-semibold text-[#176B4D] dark:text-[#8AC9A2]">
+                        Due: {plan.subject}
+                      </span>
+                      <span className="text-[#667085] dark:text-white/60">{plan.goal}</span>
+                    </div>
+                  ))}
+                  {selectedAgenda.sessions.map((sess, idx) => (
+                    <div
+                      key={`sess-${sess.id || idx}`}
+                      className="flex items-center justify-between rounded-lg bg-black/5 dark:bg-white/5 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="font-medium text-[#111827] dark:text-white">
+                        Study session ({Math.max(1, Math.round((sess.active_duration_seconds || sess.duration_minutes * 60 || 0) / 60))} min)
+                      </span>
+                      <span className="font-mono text-[#667085] dark:text-white/60">
+                        {sess.status || 'completed'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -481,7 +530,7 @@ export function StudyPlannerPage({
               </div>
             ) : (
               <div className="space-y-3">
-                {studyPlans.map((plan) => {
+                {activeStudyPlans.map((plan) => {
                   const topics = plan.topics || [];
                   const doneCount = topics.filter(t => t.is_completed).length;
                   const percent = topics.length > 0 ? Math.round((doneCount / topics.length) * 100) : 0;
@@ -506,6 +555,14 @@ export function StudyPlannerPage({
                             className="min-h-11 min-w-11 rounded-lg bg-[#DDEFE5] px-3 text-[11px] font-bold text-[#176B4D] transition-colors hover:bg-[#176B4D] hover:text-white"
                           >
                             Log
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePlan(plan.id, plan.subject)}
+                            aria-label={`Delete ${plan.subject}`}
+                            className="min-h-11 min-w-11 rounded-lg text-[#667085] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 dark:hover:text-red-400 flex items-center justify-center transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
                           </button>
                           <span className="text-xs font-mono font-bold text-[#176B4D] dark:text-[#8FC9AE]">
                             {percent}%
