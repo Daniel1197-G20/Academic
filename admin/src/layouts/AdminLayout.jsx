@@ -5,7 +5,7 @@ import { AdminPaymentNotifications } from '../components/AdminPaymentNotificatio
 
 export function AdminLayout() {
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex flex-col md:flex-row min-h-screen bg-canvas">
       <AdminSidebar />
       <main className="flex-1 overflow-y-auto min-w-0">
         <AdminPaymentNotifications />
