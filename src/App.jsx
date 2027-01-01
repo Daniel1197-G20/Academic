@@ -847,6 +847,7 @@ function AppContent() {
     404: 'Page Not Found'
   };
   const isCommunicationTab = ['messages', 'community', 'calls'].includes(activeTab);
+  const isNexaTab = activeTab === 'ai-tutor';
 
   return (
     <BillingProvider currentUser={currentUser} showToast={addToast}>
@@ -918,7 +919,9 @@ function AppContent() {
           {/* Page Container */}
           <main className={`flex-1 w-full mx-auto ${isCommunicationTab
               ? 'relative z-10 p-0 sm:p-3 md:p-5 lg:p-6 max-w-[1520px] flex flex-col min-h-0 h-full'
-              : 'relative z-10 p-4 sm:p-6 lg:p-8 max-w-7xl mobile-nav-pb'
+              : isNexaTab
+                ? 'relative z-10 p-0 md:p-6 lg:p-8 max-w-7xl flex flex-col min-h-0'
+                : 'relative z-10 p-4 sm:p-6 lg:p-8 max-w-7xl mobile-nav-pb'
             }`}>
             <div key={activeTab} className={`route-transition ${isCommunicationTab ? 'is-communication-route' : ''}`} data-route={activeTab}>
             <ErrorBoundary key={activeTab} onGoHome={() => navigateRoute('dashboard')}>

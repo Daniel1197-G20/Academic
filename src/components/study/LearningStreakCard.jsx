@@ -1,27 +1,19 @@
 import React from 'react';
-import { Flame, CheckCircle2, AlertTriangle, Trophy, Sparkles } from 'lucide-react';
+import { Flame, CheckCircle2, AlertTriangle, Trophy, Sparkles, Clock } from 'lucide-react';
+import {
+  evaluateDailyProgress,
+  getStreakMotivation,
+  formatLearningMinutes,
+} from '../../lib/study/learningActivityTracker';
 
 const MILESTONES = [3, 7, 14, 30, 60, 100];
-
-function getMotivation(streak, todayCompleted, atRisk) {
-  if (atRisk) {
-    return 'Your streak is at risk! Complete one qualifying activity today to keep it alive.';
-  }
-  if (todayCompleted) {
-    if (streak >= 30) return 'Unstoppable consistency. Your daily learning habit is paying off.';
-    if (streak >= 7) return 'Today is secured. Keep this momentum going!';
-    return 'Great work today — your learning streak is secured.';
-  }
-  if (streak === 0) {
-    return 'Complete an assessment, study task, drill, or NEXA session to start your streak.';
-  }
-  return 'Complete one learning activity today to extend your streak.';
-}
 
 export function LearningStreakCard({ streakData, onAction }) {
   const streak = Number(streakData?.streak ?? streakData?.current_streak ?? 0);
   const bestStreak = Math.max(streak, Number(streakData?.bestStreak ?? streakData?.best_streak ?? 0));
-  const todayCompleted = Boolean(streakData?.todayCompleted ?? streakData?.today_completed);
+  const todaySeconds = Number(streakData?.todaySeconds ?? streakData?.today_seconds ?? 0);
+  const progress = evaluateDailyProgress(todaySeconds);
+  const todayCompleted = Boolean(streakData?.todayCompleted ?? streakData?.today_completed) || progress.streakEarned;
   const atRisk = Boolean(streakData?.atRisk ?? streakData?.at_risk);
   const weeklyDays = Array.isArray(streakData?.weeklyDays ?? streakData?.weekly_days)
     ? (streakData?.weeklyDays ?? streakData?.weekly_days)
@@ -29,7 +21,7 @@ export function LearningStreakCard({ streakData, onAction }) {
 
   const hitMilestone = MILESTONES.includes(streak) ? streak : null;
   const nextMilestone = MILESTONES.find((m) => m > streak) || null;
-  const motivation = getMotivation(streak, todayCompleted, atRisk);
+  const motivation = getStreakMotivation(todaySeconds, streak, atRisk);
 
   return (
     <section
@@ -77,6 +69,42 @@ export function LearningStreakCard({ streakData, onAction }) {
               {todayCompleted ? 'Keep learning' : 'Study now'}
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Daily 15-minute goal progress with 10-minute streak threshold */}
+      <div className="mt-3.5 rounded-xl border border-[#176B4D]/10 bg-[#F6F7F3]/80 p-3 dark:border-white/10 dark:bg-white/5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#172033] dark:text-white">
+            <Clock className="h-3.5 w-3.5 text-[#176B4D] dark:text-[#8AC9A2]" aria-hidden="true" />
+            Today: <span className="font-mono">{formatLearningMinutes(todaySeconds)}</span> / 15 min
+          </span>
+          <span className="text-[11px] font-medium text-muted dark:text-white/65">
+            {progress.goalCompleted
+              ? '15 min goal complete'
+              : progress.streakEarned
+                ? '10 min streak earned'
+                : '10 min to earn streak'}
+          </span>
+        </div>
+        <div
+          className="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-[#176B4D]/12 dark:bg-white/10"
+          role="progressbar"
+          aria-label="Daily learning goal progress"
+          aria-valuemin={0}
+          aria-valuemax={15}
+          aria-valuenow={Math.min(15, progress.minutes)}
+        >
+          <div
+            className="h-full rounded-full bg-[#176B4D] transition-[width] duration-300 dark:bg-[#38946B]"
+            style={{ width: `${progress.progressPercent}%` }}
+          />
+          <div
+            className="absolute top-0 bottom-0 w-0.5 bg-white/90 dark:bg-[#0D251B]/90"
+            style={{ left: `${progress.thresholdPercent}%` }}
+            title="10-minute streak threshold"
+            aria-hidden="true"
+          />
         </div>
       </div>
 

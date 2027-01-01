@@ -608,6 +608,20 @@ class ApiClient {
     });
   }
 
+  async recordLearningHeartbeat(activityType, sessionId, idempotencyKey) {
+    const session = await this.getSupabaseSession();
+    if (!session?.user?.id) return null;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const { data, error } = await supabase.rpc('record_learning_heartbeat', {
+      p_activity_type: activityType,
+      p_session_id: String(sessionId || ''),
+      p_idempotency_key: String(idempotencyKey || ''),
+      p_timezone: timezone
+    });
+    if (error) return null;
+    return data;
+  }
+
   async recordStreakActivity(activityType, sourceId = '') {
     const session = await this.getSupabaseSession();
     if (!session?.user?.id) return null;
@@ -633,6 +647,10 @@ class ApiClient {
           streak: Number(rpcData.current_streak || 0),
           bestStreak: Number(rpcData.best_streak || 0),
           todayCompleted: Boolean(rpcData.today_completed),
+          goalCompleted: Boolean(rpcData.goal_completed),
+          todaySeconds: Number(rpcData.today_seconds || 0),
+          streakThresholdSeconds: Number(rpcData.streak_threshold_seconds || 600),
+          dailyGoalSeconds: Number(rpcData.daily_goal_seconds || 900),
           atRisk: Boolean(rpcData.at_risk),
           weeklyDays: Array.isArray(rpcData.weekly_days) ? rpcData.weekly_days : [],
           lastActivityDate: rpcData.last_activity_date || null,

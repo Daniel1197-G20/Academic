@@ -43,6 +43,8 @@ import {
   Copy,
   ChevronRight,
   RefreshCw,
+  Crown,
+  ArrowRight,
   BarChart2,
   FileText,
   X,
@@ -52,6 +54,7 @@ import { Button, Badge } from '../../components/ui';
 import { api } from '../../services/api/client';
 import { syncEngine, SYNC_EVENTS } from '../../lib/sync/syncEngine';
 import { useBilling } from '../../context/BillingContext';
+import { useLearningActivityTracker } from '../../hooks/useLearningActivityTracker';
 import { AcademicAnalysisSection } from '../../components/study/AcademicAnalysisSection';
 import { DocumentLearningSection } from '../../components/study/DocumentLearningSection';
 import './nexa-chat.css';
@@ -194,6 +197,7 @@ const ChatMessage = React.memo(function ChatMessage({ message, streaming, copied
 });
 
 export function AiTutorPage({ onNavigate, showToast }) {
+  useLearningActivityTracker('nexa_session');
   const { canAccess, getLimit, getUsage, getRemaining, entitlements, plans, refetchBilling, loading: billingLoading } = useBilling();
   const [activeTab, setActiveTab] = useState('tutor'); // 'tutor' | 'analysis' | 'documents'
   const [nexaMode, setNexaMode] = useState('standard');
@@ -545,8 +549,10 @@ export function AiTutorPage({ onNavigate, showToast }) {
     setActiveTab('tutor');
   };
 
-  const planCode = entitlements?.plan?.effectiveCode || entitlements?.plan?.code || 'basic';
+  const verifiedPlanCode = entitlements?.plan?.effectiveCode || entitlements?.plan?.code || null;
+  const planCode = verifiedPlanCode || 'basic';
   const planName = plans.find((plan) => plan.code === planCode)?.name || `${planCode[0]?.toUpperCase()}${planCode.slice(1)}`;
+  const showGetProBanner = !billingLoading && String(verifiedPlanCode || '').toLowerCase() === 'basic';
   const aiLimit = getLimit('AI_TUTOR');
   const aiUsage = getUsage('AI_TUTOR');
   const aiRemaining = getRemaining('AI_TUTOR');
@@ -596,6 +602,27 @@ export function AiTutorPage({ onNavigate, showToast }) {
           </div>
           <p className="flex items-center gap-1.5 text-xs text-muted"><CalendarDays className="h-4 w-4 text-academic" aria-hidden="true" /> Resets {nextResetDate}</p>
         </section>
+      )}
+
+      {showGetProBanner && (
+        <button
+          type="button"
+          onClick={() => onNavigate?.('settings/subscription')}
+          className="nexa-pro-banner"
+          aria-label="Get Pro. Unlock more powerful learning with NEXA"
+        >
+          <span className="nexa-pro-banner-icon" aria-hidden="true">
+            <Crown className="h-4 w-4" />
+          </span>
+          <span className="nexa-pro-banner-copy">
+            <span className="nexa-pro-banner-title">Get Pro</span>
+            <span className="nexa-pro-banner-sub">Unlock more powerful learning with NEXA.</span>
+          </span>
+          <span className="nexa-pro-banner-cta" aria-hidden="true">
+            <span>Upgrade</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+        </button>
       )}
 
       {/* ── Tab Switcher ── */}
