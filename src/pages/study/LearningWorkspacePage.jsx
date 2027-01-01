@@ -491,6 +491,7 @@ export function LearningWorkspacePage({
       {activeSection === 'cs_practice' && (
         <ComputerSciencePracticeSection
           onStartDrill={(opts) => handleStartDrill(opts)}
+          onCancel={() => setActiveSection('overview')}
           drillLoading={drillLoading}
           canStart={canAccess('TEST_PREP_BASIC') && getRemaining('TEST_PREP_BASIC') !== 0}
           showToast={showToast}

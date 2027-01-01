@@ -27,7 +27,7 @@ export function AssessmentCoursePicker({ onStart, showToast }) {
   const start = async () => {
     setStarting(true);
     try {
-      const { data, error } = await supabase.rpc('start_student_assessment', { p_subject_id: selected, p_question_count: Number(count), p_duration_minutes: Number(duration) });
+      const { data, error } = await supabase.rpc('start_student_assessment', { p_subject_id: selected, p_question_count: Number(count), p_duration_minutes: Number(duration), p_difficulty: null });
       if (error) throw error;
       const drill = { ...data, backend: 'supabase', courseCode: course?.code, courseTitle: course?.title };
       onStart?.(drill);

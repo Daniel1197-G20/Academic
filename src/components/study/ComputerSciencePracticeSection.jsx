@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase/client';
 
 export function ComputerSciencePracticeSection({
   onStartDrill,
+  onCancel,
   drillLoading = false,
   canStart = true,
   showToast,
@@ -203,7 +204,18 @@ export function ComputerSciencePracticeSection({
           </select>
         </div>
 
-        <div className="flex items-end">
+        <div className="flex items-end gap-2">
+          {onCancel && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={drillLoading}
+              onClick={onCancel}
+              className="min-h-10"
+            >
+              Cancel
+            </Button>
+          )}
           <Button
             variant="academic"
             size="sm"
